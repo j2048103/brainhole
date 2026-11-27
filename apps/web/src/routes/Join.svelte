@@ -74,7 +74,7 @@
     {#if loadErr}
       <div class="flex flex-col gap-4">
         <p class="m-0 text-[length:var(--fs-h2)] font-semibold text-danger" role="alert">⚠ {loadErr}</p>
-        <a class="text-primary underline" href="/" use:link>{t.home}</a>
+        <a class="text-primary-ink underline" href="/" use:link>{t.home}</a>
       </div>
     {:else if !info}
       <p class="m-0 text-muted">{t.loading}</p>

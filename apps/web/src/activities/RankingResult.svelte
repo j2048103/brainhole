@@ -19,7 +19,7 @@
 <div class="flex flex-col gap-3 {big ? 'text-[length:var(--fs-stage-body)]' : ''}">
   {#each rows as r, k (r.i)}
     <div class="grid grid-cols-[2.2em_minmax(0,1fr)] items-center gap-3">
-      <span class="text-[1.3em] font-bold text-primary tabular-nums">{k + 1}</span>
+      <span class="text-[1.3em] font-bold text-primary-ink tabular-nums">{k + 1}</span>
       <div>
         <div class="mb-1 flex items-baseline justify-between gap-3">
           <span class="font-semibold break-words">{r.o || `選項 ${r.i + 1}`}</span>

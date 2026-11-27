@@ -19,6 +19,7 @@
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
+  <h1 class="sr-only">{t.brand} {t.brandEn}</h1>
   <Brand size={56} tagline />
   <Card>
     <form class="flex flex-col gap-4" onsubmit={goJoin}>
@@ -39,6 +40,6 @@
     </form>
   </Card>
   <p class="text-center">
-    <a class="text-primary underline" href="/host" use:link>{t.joinPage.teacherLink}</a>
+    <a class="text-primary-ink underline" href="/host" use:link>{t.joinPage.teacherLink}</a>
   </p>
 </main>

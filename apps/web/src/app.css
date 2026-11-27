@@ -17,7 +17,7 @@
   --c-text-muted: #4f5b69;
   --c-focus: #1a5fd0;
   /* 狀態色（一律搭配圖示與文字） */
-  --c-ok: #1b7f45;
+  --c-ok: #17723d;
   --c-warn: #8a5a00;
   --c-danger: #c42b2b;
   --c-ok-soft: #e3f5ea;
@@ -195,6 +195,8 @@
   --color-on-primary: var(--c-on-primary);
   --color-primary-soft: var(--c-primary-soft);
   --color-on-primary-soft: var(--c-on-primary-soft);
+  /* 主題色的文字（連結、強調）：一般底色上也有 4.5:1 對比，玉米黃主題也看得清楚 */
+  --color-primary-ink: var(--c-on-primary-soft);
   --color-ok: var(--c-ok);
   --color-warn: var(--c-warn);
   --color-danger: var(--c-danger);

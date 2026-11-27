@@ -66,7 +66,8 @@
 </script>
 
 {#if room.session?.pulse && room.session.status === 'live'}
-  <div
+  <aside
+    aria-label={t.pulse.title}
     class="no-select fixed right-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2"
   >
     {#if open}
@@ -128,7 +129,7 @@
         ><span aria-hidden="true">{mine ? t.pulse.icon[mine] : '💬'}</span>{t.pulse.open}</button
       >
     </div>
-  </div>
+  </aside>
 {/if}
 
 <style>

@@ -54,7 +54,7 @@
         <div class="text-[length:var(--fs-stage-title)] leading-tight font-bold">{t.waiting}</div>
         <div class="text-[length:var(--fs-stage-body)]">{joinUrl.replace(/^https?:\/\//, '')}</div>
         <div class="text-[length:var(--fs-stage-body)]">
-          {t.joinCode} <b class="tracking-[0.2em] text-primary">{code}</b>
+          {t.joinCode} <b class="tracking-[0.2em] text-primary-ink">{code}</b>
         </div>
         <div class="text-[length:var(--fs-stage-body)]" aria-live="polite">
           ● {t.online} <b>{room.byRole.participant}</b>
@@ -81,7 +81,7 @@
             <div class="text-[length:var(--fs-small)] text-muted">
               {joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/.*/, '/j')}
             </div>
-            <b class="tracking-[0.15em] text-primary">{code}</b>
+            <b class="tracking-[0.15em] text-primary-ink">{code}</b>
           </div>
           <div class="w-[min(9vw,15vh)] rounded-xl bg-white p-1.5">{@html qr}</div>
         </div>

@@ -148,7 +148,7 @@
     </header>
 
     <!-- 手機：底部分頁；桌面：三欄 -->
-    <div class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
+    <main class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
       <aside class="{tab === 'agenda' ? '' : 'hidden'} lg:block">
         <Agenda {room} {sel} onselect={select} />
         <div class="mt-6 hidden lg:block"><People {room} /></div>
@@ -226,7 +226,7 @@
         </div>
       </aside>
       <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>
-    </div>
+    </main>
 
     <PickDialog {room} bind:open={picking} />
     <EmoteLayer {room} />
@@ -238,7 +238,7 @@
         <button
           type="button"
           class="min-h-14 border-0 bg-transparent text-[length:var(--fs-small)] font-semibold {tab === k
-            ? 'text-primary'
+            ? 'text-primary-ink'
             : 'text-muted'}"
           aria-current={tab === k ? 'page' : undefined}
           onclick={() => (tab = k)}>{label}</button

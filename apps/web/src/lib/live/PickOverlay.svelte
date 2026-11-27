@@ -44,7 +44,7 @@
       {:else}
         <div class="text-[length:var(--fs-stage-body)] text-muted">🎯 {t.pick.stage}</div>
         <div
-          class="pop mt-[2vh] text-[clamp(56px,9vw,200px)] leading-tight font-bold break-words text-primary"
+          class="pop mt-[2vh] text-[clamp(56px,9vw,200px)] leading-tight font-bold break-words text-primary-ink"
         >
           {show.name}
         </div>

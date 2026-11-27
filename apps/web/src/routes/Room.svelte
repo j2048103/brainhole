@@ -100,7 +100,7 @@
     {:else if !act}
       <Card class="py-12 text-center">
         <div class="text-6xl" aria-hidden="true">🎩</div>
-        <h2 class="mt-3">{t.waiting}</h2>
+        <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.waiting}</h1>
         <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
       </Card>

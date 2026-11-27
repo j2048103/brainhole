@@ -96,7 +96,7 @@
       >
         {#if it.pinned || it.answered || it.hidden}
           <div class="mb-1 flex flex-wrap gap-2 text-[length:var(--fs-small)] font-semibold">
-            {#if it.pinned}<span class="text-primary">📌 {t.host.pin}</span>{/if}
+            {#if it.pinned}<span class="text-primary-ink">📌 {t.host.pin}</span>{/if}
             {#if it.answered}<span class="text-ok">✓ {t.host.answered}</span>{/if}
             {#if it.hidden}<span class="text-warn">🙈 {t.host.hidden}</span>{/if}
           </div>
