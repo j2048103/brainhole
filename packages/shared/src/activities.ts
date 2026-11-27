@@ -1,0 +1,217 @@
+/**
+ * 活動定義（規格第 3、10 節）。每種活動有自己的設定格式與學員送出格式，
+ * 前後端共用這份定義；房間負責驗證、權限、限流、寫入與廣播。
+ */
+import { z } from 'zod';
+
+export const ACTIVITY_TYPES = ['poll', 'wordcloud', 'opentext', 'scale', 'qa', 'board'] as const;
+export const ActivityType = z.enum(ACTIVITY_TYPES);
+export type ActivityType = z.infer<typeof ActivityType>;
+
+/** 草稿（學員看不到）、開放（可作答）、已截止（不再收答）、已公布（顯示最終結果） */
+export const ActivityStatus = z.enum(['draft', 'open', 'closed', 'revealed']);
+export type ActivityStatus = z.infer<typeof ActivityStatus>;
+
+export const IdentityMode = z.enum(['anonymous', 'named']);
+export type IdentityMode = z.infer<typeof IdentityMode>;
+
+export const THEME_IDS = ['blue', 'olive', 'coral', 'amber', 'violet', 'teal', 'corn', 'graphite'] as const;
+export const ThemeId = z.enum(THEME_IDS);
+export type ThemeId = z.infer<typeof ThemeId>;
+
+const text = (max: number) => z.string().trim().max(max);
+const line = (max: number) => text(max).transform((s) => s.replace(/\s+/g, ' '));
+
+/** 跨活動的共同設定（規格第 3 節「跨活動的共同行為」） */
+export const CommonSettings = z.object({
+  /** 實名場次：大螢幕與其他學員是否看到姓名 */
+  showNames: z.boolean().default(false),
+  /** 學員可以修改或刪除自己的答案 */
+  allowEdit: z.boolean().default(true),
+  /** 作答期間隱藏結果（避免跟風），截止或公布後才顯示 */
+  hideResults: z.boolean().default(false),
+  /** 限時秒數，0 = 不限時；開放時開始倒數，時間到自動截止 */
+  timeLimit: z.number().int().min(0).max(3600).default(0),
+});
+export type CommonSettings = z.infer<typeof CommonSettings>;
+export const defaultCommon = (): CommonSettings => CommonSettings.parse({});
+
+/* ---------- 投票 ---------- */
+export const PollConfig = z.object({
+  question: text(200),
+  options: z.array(line(80)).min(2).max(10),
+  multi: z.boolean().default(false),
+  /** 多選時最多選幾項 */
+  maxChoices: z.number().int().min(1).max(10).default(2),
+  chart: z.enum(['bar', 'donut']).default('bar'),
+});
+export type PollConfig = z.infer<typeof PollConfig>;
+export const PollSubmit = z.object({ choices: z.array(z.number().int().min(0).max(9)).min(1).max(10) });
+
+/** 舊版的 4 組題型範本，保留為預設範本 */
+export const POLL_TEMPLATES: { name: string; options: string[] }[] = [
+  { name: '是／否', options: ['是', '否'] },
+  { name: '同意程度', options: ['非常同意', '同意', '普通', '不同意', '非常不同意'] },
+  { name: '滿意度', options: ['非常滿意', '滿意', '普通', '不滿意'] },
+  { name: 'ABCD', options: ['A', 'B', 'C', 'D'] },
+];
+
+/* ---------- 文字雲 ---------- */
+export const WordcloudConfig = z.object({
+  question: text(200),
+  suggestions: z.array(line(20)).max(20).default([]),
+  /** 每人最多送出幾個詞 */
+  perPerson: z.number().int().min(1).max(10).default(3),
+});
+export type WordcloudConfig = z.infer<typeof WordcloudConfig>;
+export const WORD_MAX = 20;
+export const WordcloudSubmit = z.object({ word: line(WORD_MAX).pipe(z.string().min(1)) });
+
+/** 詞彙合併：大小寫、全形半形、空白正規化（規格第 3 節） */
+export function normalizeWord(w: string): string {
+  return w
+    .normalize('NFKC')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+    .toLowerCase();
+}
+
+/* ---------- 開放問答卡（破冰暖身卡） ---------- */
+export const OpenTextConfig = z.object({
+  prompt: text(200),
+  /** 題庫：講師可一鍵抽題 */
+  bank: z.array(line(200)).max(50).default([]),
+  perPerson: z.number().int().min(1).max(5).default(1),
+});
+export type OpenTextConfig = z.infer<typeof OpenTextConfig>;
+export const TEXT_MAX = 280;
+export const TextSubmit = z.object({ text: text(TEXT_MAX).pipe(z.string().min(1)) });
+
+/** 預設破冰題庫 */
+export const ICEBREAKER_BANK = [
+  '用三個詞形容你今天的心情',
+  '你最近學到最有用的一件事是什麼？',
+  '如果可以瞬間學會一項技能，你想學什麼？',
+  '你最喜歡的一本書或一部電影？為什麼？',
+  '今天的研習，你最想帶走什麼？',
+  '分享一個讓你印象深刻的教學時刻',
+  '你的工作中最有成就感的是什麼？',
+  '假如明天放假一天，你會做什麼？',
+];
+
+/* ---------- 量表 ---------- */
+export const ScaleConfig = z.object({
+  question: text(200),
+  items: z.array(line(80)).min(1).max(8),
+  max: z.union([z.literal(5), z.literal(10)]).default(5),
+  minLabel: line(20).default('非常不同意'),
+  maxLabel: line(20).default('非常同意'),
+});
+export type ScaleConfig = z.infer<typeof ScaleConfig>;
+export const ScaleSubmit = z.object({
+  ratings: z.array(z.number().int().min(1).max(10).nullable()).min(1).max(8),
+});
+
+/* ---------- QA 提問 ---------- */
+export const QaConfig = z.object({
+  prompt: text(200),
+  perPerson: z.number().int().min(1).max(20).default(5),
+});
+export type QaConfig = z.infer<typeof QaConfig>;
+
+/* ---------- 協作白板（設定；物件定義在 board.ts） ---------- */
+export const BG_TEMPLATES = ['blank', 'grid', 'cols2', 'cols3', 'quad', 'kwl', 'proscons'] as const;
+export const BgTemplate = z.enum(BG_TEMPLATES);
+export type BgTemplate = z.infer<typeof BgTemplate>;
+export const BoardMode = z.enum(['all', 'own', 'add', 'readonly']);
+export type BoardMode = z.infer<typeof BoardMode>;
+export const MAX_FRAMES = 20;
+export const BoardFrame = z.object({ id: z.string().min(1).max(16), bg: BgTemplate.default('blank') });
+export type BoardFrame = z.infer<typeof BoardFrame>;
+export const BoardConfig = z.object({
+  prompt: text(200).default(''),
+  frames: z.array(BoardFrame).min(1).max(MAX_FRAMES),
+  /** 權限模式：人人可編輯全部、只能動自己的（預設）、只能新增不能動、唯讀 */
+  mode: BoardMode.default('own'),
+  /** 盲寫：學員只看得到自己的便利貼，講師按揭曉後全部顯示 */
+  blind: z.boolean().default(false),
+  revealed: z.boolean().default(false),
+  /** 講師翻頁時學員跟隨 */
+  follow: z.boolean().default(true),
+  /** 講師目前所在頁（frames 的索引） */
+  page: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_FRAMES - 1)
+    .default(0),
+});
+export type BoardConfig = z.infer<typeof BoardConfig>;
+
+export const CONFIG_SCHEMAS = {
+  poll: PollConfig,
+  wordcloud: WordcloudConfig,
+  opentext: OpenTextConfig,
+  scale: ScaleConfig,
+  qa: QaConfig,
+  board: BoardConfig,
+} as const;
+
+export type ConfigOf<T extends ActivityType> = z.infer<(typeof CONFIG_SCHEMAS)[T]>;
+export type AnyConfig = ConfigOf<ActivityType>;
+
+export function defaultConfig(type: ActivityType): AnyConfig {
+  switch (type) {
+    case 'poll':
+      return PollConfig.parse({ question: '', options: ['', ''] });
+    case 'wordcloud':
+      return WordcloudConfig.parse({ question: '' });
+    case 'opentext':
+      return OpenTextConfig.parse({ prompt: '', bank: ICEBREAKER_BANK });
+    case 'scale':
+      return ScaleConfig.parse({ question: '', items: [''] });
+    case 'qa':
+      return QaConfig.parse({ prompt: '' });
+    case 'board':
+      return BoardConfig.parse({ frames: [{ id: 'f1', bg: 'blank' }] });
+  }
+}
+
+/** 驗證講師送來的設定；失敗回傳 null */
+export function parseConfig(type: ActivityType, raw: unknown): AnyConfig | null {
+  const r = CONFIG_SCHEMAS[type].safeParse(raw);
+  return r.success ? r.data : null;
+}
+
+/** 活動在議程中的摘要（講師看全部、學員與舞台只看目前活動） */
+export const ActivityInfo = z.object({
+  id: z.string(),
+  type: ActivityType,
+  title: z.string(),
+  status: ActivityStatus,
+  common: CommonSettings,
+  config: z.unknown(),
+  /** 限時截止時間（毫秒）；null = 不限時或未開放 */
+  closesAt: z.number().nullable(),
+  /** 作答人數（或物件數） */
+  count: z.number().int(),
+});
+export type ActivityInfo = Omit<z.infer<typeof ActivityInfo>, 'config'> & { config: AnyConfig };
+
+/** 每種活動的「結果」形狀：agg 只傳聚合、items 傳公開物件 */
+export const ACTIVITY_KIND: Record<ActivityType, 'agg' | 'items'> = {
+  poll: 'agg',
+  wordcloud: 'agg',
+  scale: 'agg',
+  opentext: 'items',
+  qa: 'items',
+  board: 'items',
+};
+
+/** 活動標題（沒填時用題目） */
+export function activityHeadline(a: { title: string; type: ActivityType; config: unknown }): string {
+  if (a.title) return a.title;
+  const c = a.config as Record<string, unknown>;
+  return String(c.question || c.prompt || '');
+}

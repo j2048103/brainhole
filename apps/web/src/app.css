@@ -29,6 +29,18 @@
   --c-on-primary: #ffffff;
   --c-primary-soft: #e4edfc;
   --c-on-primary-soft: #173f8a;
+  /* 圖表系列色（第一個永遠是主題色） */
+  --c-series-2: #e07a1f;
+  --c-series-3: #2a9d6f;
+  --c-series-4: #c2417a;
+  --c-series-5: #6b5bd2;
+  --c-series-6: #8a8f2a;
+  /* 白板畫布（投影時也保持淺底，便利貼色票才看得清楚） */
+  --c-board: #fbfbf8;
+  --c-board-line: #e3e6ea;
+  --c-board-label: #8a94a0;
+  --c-ink: #1d1d1d;
+  --c-overlay: rgb(10 15 20 / 0.5);
 
   /* 字級與尺寸（規格第 9 節：學員內文 ≥18px、按鈕 ≥20px、點擊區 ≥48px） */
   --fs-scale: 1;
@@ -70,6 +82,11 @@
     --c-ok-soft: #12321f;
     --c-warn-soft: #3a2d0c;
     --c-danger-soft: #3d1717;
+    --c-series-2: #f19a4a;
+    --c-series-3: #4cc48f;
+    --c-series-4: #e9689f;
+    --c-series-5: #9a8cf0;
+    --c-series-6: #c2c85a;
     color-scheme: dark;
   }
 }
@@ -87,6 +104,11 @@
   --c-ok-soft: #12321f;
   --c-warn-soft: #3a2d0c;
   --c-danger-soft: #3d1717;
+  --c-series-2: #f19a4a;
+  --c-series-3: #4cc48f;
+  --c-series-4: #e9689f;
+  --c-series-5: #9a8cf0;
+  --c-series-6: #c2c85a;
   color-scheme: dark;
 }
 
@@ -179,38 +201,42 @@
   --color-ok-soft: var(--c-ok-soft);
   --color-warn-soft: var(--c-warn-soft);
   --color-danger-soft: var(--c-danger-soft);
+  --color-board: var(--c-board);
+  --color-ink: var(--c-ink);
   --font-sans: var(--font);
   --radius-card: var(--radius);
 }
 
-html,
-body {
-  margin: 0;
-  background: var(--c-bg);
-  color: var(--c-text);
-  font-family: var(--font);
-  font-size: var(--fs-body);
-  line-height: 1.5;
-}
-body {
-  min-height: 100dvh;
-  -webkit-text-size-adjust: 100%;
-}
-h1 {
-  font-size: var(--fs-h1);
-  line-height: 1.25;
-  margin: 0;
-  font-weight: 700;
-}
-h2 {
-  font-size: var(--fs-h2);
-  line-height: 1.3;
-  margin: 0;
-  font-weight: 700;
-}
-:focus-visible {
-  outline: 3px solid var(--c-focus);
-  outline-offset: 2px;
+@layer base {
+  html,
+  body {
+    margin: 0;
+    background: var(--c-bg);
+    color: var(--c-text);
+    font-family: var(--font);
+    font-size: var(--fs-body);
+    line-height: 1.5;
+  }
+  body {
+    min-height: 100dvh;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1 {
+    font-size: var(--fs-h1);
+    line-height: 1.25;
+    margin: 0;
+    font-weight: 700;
+  }
+  h2 {
+    font-size: var(--fs-h2);
+    line-height: 1.3;
+    margin: 0;
+    font-weight: 700;
+  }
+  :focus-visible {
+    outline: 3px solid var(--c-focus);
+    outline-offset: 2px;
+  }
 }
 
 /* PWA：長按不選字／不跳拷貝選單（輸入框除外） */

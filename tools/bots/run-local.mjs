@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /** CI 用：建置前端、啟動 wrangler dev（本機 Durable Object），跑機器人測試，結束後關閉。 */
 import { spawn, execSync } from 'node:child_process';
-import { existsSync, copyFileSync } from 'node:fs';
+import { existsSync, copyFileSync, mkdirSync } from 'node:fs';
 
 const N = process.env.BOTS || '50';
 const PORT = 8787;
-execSync('pnpm --filter @irs/web build', { stdio: 'inherit' });
+if (!process.env.SKIP_BUILD) execSync('pnpm --filter @irs/web build', { stdio: 'inherit' });
+else mkdirSync('apps/web/dist', { recursive: true });
 if (!existsSync('apps/edge/.dev.vars')) copyFileSync('apps/edge/.dev.vars.example', 'apps/edge/.dev.vars');
 
 const dev = spawn(
@@ -41,11 +42,9 @@ for (;;) {
   await new Promise((r) => setTimeout(r, 500));
 }
 
-const bots = spawn(
-  'node',
-  ['tools/bots/bots.mjs', '--url', `http://127.0.0.1:${PORT}`, '--n', N, '--admin', 'dev'],
-  { stdio: 'inherit' },
-);
+const bots = spawn('node', ['tools/bots/bots.mjs', '--url', `http://127.0.0.1:${PORT}`, '--n', N], {
+  stdio: 'inherit',
+});
 bots.on('exit', (code) => {
   if (code) console.error(log.slice(-4000));
   stop();

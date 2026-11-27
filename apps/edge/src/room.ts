@@ -1,82 +1,507 @@
 /**
- * 場次房間（規格第 4、6 節）：每個場次一個 Durable Object，是那場課唯一的裁判。
- * 所有 WebSocket 連到這裡，依序處理訊息、寫入自己的 SQLite、再合併廣播。
- * 使用 WebSocket Hibernation：沒有訊息時可以休眠，連線不中斷。
+ * 場次房間（規格第 4、6、7 節）：每個場次一個 Durable Object，是那場課唯一的裁判。
+ * 所有 WebSocket 連到這裡，依序處理訊息、寫入自己的 SQLite、再每 100 毫秒合併廣播。
+ * 所有權限判斷都在這裡，前端只是提示。使用 WebSocket Hibernation：沒有訊息時可以休眠。
  */
 import { DurableObject } from 'cloudflare:workers';
 import {
+  ACTIVITY_KIND,
+  BoardConfig,
+  CommonSettings,
+  MAX_NOTES_PER_FRAME,
+  MAX_OBJECTS_PER_PERSON_FRAME,
+  NOTE_TEXT_MAX,
+  OpenTextConfig,
+  PollConfig,
+  PollSubmit,
+  QaConfig,
+  ScaleConfig,
+  ScaleSubmit,
+  TEXT_MAX,
+  TextSubmit,
+  WordcloudConfig,
+  WordcloudSubmit,
+  activityHeadline,
+  defaultCommon,
+  defaultConfig,
+  normalizeWord,
   parseClientMessage,
+  parseConfig,
+  toCsv,
+  type ActivityStatus,
+  type ActivityType,
+  type ActivityView,
+  type Agg,
+  type AnyConfig,
+  type BoardObj,
+  type BoardOp,
   type ClientMessage,
+  type ClientOpMessage,
+  type ErrCode,
+  type IdentityMode,
+  type Item,
+  type Mine,
   type Role,
-  type RoomEvent,
   type ServerMessage,
+  type SessionState,
+  type SessionStatus,
+  type TextItem,
+  type ThemeId,
 } from '@irs/shared';
 import type { Env } from './env';
+import {
+  arrange,
+  canAdd,
+  canTouch,
+  checkPoll,
+  checkScale,
+  idFromOp,
+  matchesIgnore,
+  pollAgg,
+  scaleAgg,
+  wordAgg,
+} from './logic';
 import { RateLimiter } from './ratelimit';
+import { randomId } from './token';
 
 /** 合併廣播的間隔（規格：100–250 毫秒） */
 const FLUSH_MS = 100;
-/** snapshot 附帶的最近事件數 */
-const RECENT_EVENTS = 50;
-/** 補送上限，超過就請客戶端重拿 snapshot */
-const MAX_RESEND = 500;
+/** 記住最近處理過的 op，重送時回同一個 ack */
+const RECENT_ACKS = 3000;
 
 interface Attachment {
   pid: string;
   role: Role;
   name: string;
-  joinedAt: number;
-  page?: number;
+  /** 講師正在看的活動；null = 跟著目前活動 */
+  watch: string | null;
+  /** 上次送出完整 view 的活動 */
+  viewAid?: string | null;
+  /** 舞台憑證的金鑰版本 */
+  k?: string;
 }
 
-interface Meta {
+export interface Meta {
+  id: string;
   code: string;
   title: string;
+  mode: IdentityMode;
+  theme: ThemeId;
+  status: SessionStatus;
+  locked: boolean;
+  current: string | null;
+  ignoreWords: string[];
+  ownerId: string;
   createdAt: number;
+  stageKey: string;
 }
+
+interface ActRow {
+  id: string;
+  ord: number;
+  type: ActivityType;
+  title: string;
+  status: ActivityStatus;
+  common: CommonSettings;
+  config: AnyConfig;
+  closesAt: number | null;
+}
+
+type RespRow = {
+  id: string;
+  aid: string;
+  pid: string;
+  payload: string;
+  word: string | null;
+  hidden: number;
+  pinned: number;
+  answered: number;
+  created_at: number;
+};
+
+type ObjRow = {
+  id: string;
+  aid: string;
+  frame: string;
+  kind: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+  data: string;
+  pid: string;
+  ver: number;
+  locked: number;
+  hidden: number;
+  pinned: number;
+};
+
+class OpError extends Error {
+  constructor(
+    public code: ErrCode,
+    msg?: string,
+  ) {
+    super(msg ?? code);
+  }
+}
+const fail = (code: ErrCode, msg?: string): never => {
+  throw new OpError(code, msg);
+};
 
 export class RoomDO extends DurableObject<Env> {
   private sql: SqlStorage;
   private meta: Meta | null = null;
+  private acts = new Map<string, ActRow>();
+  private names = new Map<string, { name: string; blocked: boolean }>();
   private seq = 0;
-  private pending: { seq: number; ev: RoomEvent }[] = [];
+
+  /* 合併廣播用的「待送」清單 */
+  private stateDirty = false;
   private presenceDirty = false;
+  private aggDirty = new Set<string>();
+  private viewDirty = new Set<string>();
+  private itemsDirty = new Map<string, Set<string>>();
+  private drags = new Map<string, Map<string, { x: number; y: number; from: WebSocket }>>();
+  private editing = new Map<string, Map<string, { name: string; ws: WebSocket }>>();
+  private editingDirty = new Set<string>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
-  private limiter = new RateLimiter(10, 1000);
+  private closing = new Set<WebSocket>();
+
+  private writeLimiter = new RateLimiter(10, 1000);
+  private dragLimiter = new RateLimiter(40, 1000);
+  private acks = new Map<string, ServerMessage>();
+  private maxZ = new Map<string, number>();
+  private objCache = new Map<string, { aid: string; pid: string; locked: boolean; frame: string }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     // 保活不喚醒 DO、不算請求
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
-    ctx.blockConcurrencyWhile(async () => {
-      this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
-      this.sql.exec(
-        `CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)`,
-      );
-      this.sql.exec(`CREATE TABLE IF NOT EXISTS ops (op TEXT PRIMARY KEY, seq INTEGER, at INTEGER NOT NULL)`);
-      const m = this.sql.exec<{ v: string }>(`SELECT v FROM meta WHERE k = 'meta'`).toArray()[0];
-      this.meta = m ? (JSON.parse(m.v) as Meta) : null;
-      const s = this.sql.exec<{ s: number | null }>(`SELECT MAX(seq) AS s FROM events`).one();
-      this.seq = s.s ?? 0;
-    });
+    ctx.blockConcurrencyWhile(async () => this.load());
   }
 
-  /* ---------- 由 Worker 呼叫的 RPC ---------- */
+  private load() {
+    const s = this.sql;
+    s.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS participants (
+      pid TEXT PRIMARY KEY, name TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0,
+      first_at INTEGER NOT NULL, last_at INTEGER NOT NULL)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS activities (
+      id TEXT PRIMARY KEY, ord REAL NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL,
+      common TEXT NOT NULL, config TEXT NOT NULL, closes_at INTEGER, created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL)`);
+    // single = 1：每人每活動一筆（投票、量表），用唯一索引強制，不靠前端判斷
+    s.exec(`CREATE TABLE IF NOT EXISTS responses (
+      id TEXT PRIMARY KEY, aid TEXT NOT NULL, pid TEXT NOT NULL, single INTEGER NOT NULL DEFAULT 0,
+      payload TEXT NOT NULL, word TEXT, hidden INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
+      answered INTEGER NOT NULL DEFAULT 0, ver INTEGER NOT NULL DEFAULT 1, schema INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS responses_aid ON responses (aid, pid)`);
+    s.exec(`CREATE UNIQUE INDEX IF NOT EXISTS responses_one ON responses (aid, pid) WHERE single = 1`);
+    s.exec(`CREATE TABLE IF NOT EXISTS reactions (
+      aid TEXT NOT NULL, target TEXT NOT NULL, pid TEXT NOT NULL, PRIMARY KEY (aid, target, pid))`);
+    s.exec(
+      `CREATE TABLE IF NOT EXISTS hidden_words (aid TEXT NOT NULL, word TEXT NOT NULL, PRIMARY KEY (aid, word))`,
+    );
+    s.exec(`CREATE TABLE IF NOT EXISTS board_objects (
+      id TEXT PRIMARY KEY, aid TEXT NOT NULL, frame TEXT NOT NULL, kind TEXT NOT NULL,
+      x REAL NOT NULL, y REAL NOT NULL, w REAL NOT NULL, h REAL NOT NULL, z INTEGER NOT NULL,
+      data TEXT NOT NULL, pid TEXT NOT NULL, ver INTEGER NOT NULL DEFAULT 1,
+      locked INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
+      schema INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS board_aid ON board_objects (aid, frame)`);
+    s.exec(
+      `CREATE TABLE IF NOT EXISTS audit_log (at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT)`,
+    );
 
-  async init(code: string, title: string): Promise<Meta> {
-    if (this.meta) return this.meta;
-    this.meta = { code, title, createdAt: Date.now() };
+    const m = s.exec<{ v: string }>(`SELECT v FROM meta WHERE k = 'meta'`).toArray()[0];
+    this.meta = m ? (JSON.parse(m.v) as Meta) : null;
+    for (const r of s.exec<{
+      id: string;
+      ord: number;
+      type: string;
+      title: string;
+      status: string;
+      common: string;
+      config: string;
+      closes_at: number | null;
+    }>(`SELECT * FROM activities ORDER BY ord`)) {
+      this.acts.set(r.id, {
+        id: r.id,
+        ord: r.ord,
+        type: r.type as ActivityType,
+        title: r.title,
+        status: r.status as ActivityStatus,
+        common: JSON.parse(r.common),
+        config: JSON.parse(r.config),
+        closesAt: r.closes_at,
+      });
+    }
+    for (const r of s.exec<{ pid: string; name: string; blocked: number }>(
+      `SELECT pid, name, blocked FROM participants`,
+    ))
+      this.names.set(r.pid, { name: r.name, blocked: !!r.blocked });
+  }
+
+  private saveMeta() {
     this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('meta', ?)`, JSON.stringify(this.meta));
+  }
+
+  /* ================= 由 Worker 呼叫的 RPC ================= */
+
+  async init(
+    m: Omit<Meta, 'status' | 'locked' | 'current' | 'ignoreWords' | 'createdAt' | 'stageKey'>,
+  ): Promise<Meta> {
+    if (this.meta) return this.meta;
+    this.meta = {
+      ...m,
+      status: 'live',
+      locked: false,
+      current: null,
+      ignoreWords: [],
+      createdAt: Date.now(),
+      stageKey: randomId(9),
+    };
+    this.saveMeta();
     this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', '1')`);
     return this.meta;
   }
 
-  async getMeta(): Promise<Meta | null> {
+  async info(): Promise<Meta | null> {
     return this.meta;
   }
 
-  /* ---------- WebSocket ---------- */
+  /** 學員加入時登記（實名存姓名，匿名存隨機代號）；被封鎖回傳 false */
+  async register(pid: string, name: string): Promise<{ ok: boolean; count: number }> {
+    const ex = this.names.get(pid);
+    if (ex?.blocked) return { ok: false, count: this.names.size };
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT INTO participants (pid, name, first_at, last_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(pid) DO UPDATE SET last_at = excluded.last_at`,
+      pid,
+      name,
+      now,
+      now,
+    );
+    if (!ex) this.names.set(pid, { name, blocked: false });
+    this.presenceDirty = true;
+    this.scheduleFlush();
+    return { ok: true, count: this.names.size };
+  }
+
+  async setStatus(status: SessionStatus): Promise<void> {
+    if (!this.meta) return;
+    this.meta.status = status;
+    this.saveMeta();
+    this.markState();
+  }
+
+  async setCode(code: string): Promise<void> {
+    if (!this.meta) return;
+    this.meta.code = code;
+    this.saveMeta();
+    this.markState();
+  }
+
+  async setTitle(title: string): Promise<void> {
+    if (!this.meta) return;
+    this.meta.title = title;
+    this.saveMeta();
+    this.markState();
+  }
+
+  /** 重新產生舞台金鑰，舊的舞台連結立即失效 */
+  async resetStage(): Promise<string> {
+    if (!this.meta) throw new Error('no room');
+    this.meta.stageKey = randomId(9);
+    this.saveMeta();
+    for (const ws of this.ctx.getWebSockets('stage')) {
+      this.send(ws, { t: 'bye', reason: 'stage_reset' });
+      try {
+        ws.close(4001, 'stage reset');
+      } catch {}
+    }
+    return this.meta.stageKey;
+  }
+
+  /** 議程（複製場次用，不帶學員資料） */
+  async agendaDefs(): Promise<
+    { type: ActivityType; title: string; common: CommonSettings; config: AnyConfig }[]
+  > {
+    return this.sortedActs().map((a) => {
+      let config = a.config;
+      if (a.type === 'board') config = { ...(config as BoardConfig), revealed: false, page: 0 };
+      return { type: a.type, title: a.title, common: a.common, config };
+    });
+  }
+
+  async importAgenda(
+    defs: { type: ActivityType; title: string; common: CommonSettings; config: AnyConfig }[],
+  ) {
+    let ord = 1;
+    for (const d of defs) {
+      const cfg = parseConfig(d.type, d.config);
+      if (!cfg) continue;
+      this.insertActivity(randomId(6), ord++, d.type, d.title, CommonSettings.parse(d.common ?? {}), cfg);
+    }
+    this.markState();
+  }
+
+  /** 刪除整場：關閉所有連線並清除這個房間的全部資料 */
+  async destroy(): Promise<void> {
+    for (const ws of this.ctx.getWebSockets()) {
+      this.send(ws, { t: 'bye', reason: 'deleted' });
+      try {
+        ws.close(4004, 'deleted');
+      } catch {}
+    }
+    this.meta = null;
+    this.acts.clear();
+    this.names.clear();
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  /* ---------- 匯出 ---------- */
+
+  private displayName(pid: string): string {
+    if (pid.startsWith('host')) return '講師';
+    return this.names.get(pid)?.name ?? '';
+  }
+
+  /** 每個活動一份 CSV；沒指定活動就整場合併成一份 */
+  async exportCsv(aid?: string): Promise<{ filename: string; csv: string } | null> {
+    if (!this.meta) return null;
+    const list = aid ? [this.acts.get(aid)].filter((a): a is ActRow => !!a) : this.sortedActs();
+    if (aid && !list.length) return null;
+    const rows: (string | number | null)[][] = [];
+    const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+    list.forEach((a, idx) => {
+      if (idx) rows.push([]);
+      rows.push([`#${idx + 1} ${typeLabel(a.type)}`, activityHeadline(a)]);
+      if (a.type === 'board') {
+        const cfg = a.config as BoardConfig;
+        rows.push(['頁', '類型', '文字', '顏色', '作者', '隱藏', '時間']);
+        const objs = this.sql
+          .exec<ObjRow & { created_at: number }>(
+            `SELECT * FROM board_objects WHERE aid = ? AND kind IN ('note', 'text') ORDER BY frame, created_at`,
+            a.id,
+          )
+          .toArray();
+        for (const o of objs) {
+          const d = JSON.parse(o.data) as { text?: string; color?: string };
+          const page = cfg.frames.findIndex((f) => f.id === o.frame) + 1;
+          rows.push([
+            page,
+            o.kind === 'note' ? '便利貼' : '文字',
+            d.text ?? '',
+            d.color ?? '',
+            this.displayName(o.pid),
+            o.hidden ? '是' : '',
+            fmt(o.created_at),
+          ]);
+        }
+        return;
+      }
+      const resp = this.sql
+        .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, a.id)
+        .toArray();
+      if (a.type === 'poll') {
+        const cfg = a.config as PollConfig;
+        const agg = pollAgg(
+          cfg,
+          resp.map((r) => (JSON.parse(r.payload) as { choices: number[] }).choices),
+        );
+        rows.push(['選項', '票數']);
+        cfg.options.forEach((o, i) => rows.push([o, agg.counts[i] ?? 0]));
+        rows.push(['投票人數', agg.voters], []);
+        rows.push(['時間', '參與者', '選擇']);
+        for (const r of resp) {
+          const ch = (JSON.parse(r.payload) as { choices: number[] }).choices
+            .map((c) => cfg.options[c])
+            .join('、');
+          rows.push([fmt(r.created_at), this.displayName(r.pid), ch]);
+        }
+      } else if (a.type === 'scale') {
+        const cfg = a.config as ScaleConfig;
+        const all = resp.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings);
+        const agg = scaleAgg(cfg, all);
+        rows.push(['項目', '平均', '人數', ...Array.from({ length: cfg.max }, (_, i) => `${i + 1} 分`)]);
+        cfg.items.forEach((it, i) => {
+          const x = agg.items[i]!;
+          rows.push([it, x.avg, x.n, ...x.dist]);
+        });
+        rows.push([]);
+        rows.push(['時間', '參與者', ...cfg.items]);
+        resp.forEach((r, i) => rows.push([fmt(r.created_at), this.displayName(r.pid), ...all[i]!]));
+      } else {
+        const likes = new Map<string, number>();
+        for (const r of this.sql.exec<{ target: string; n: number }>(
+          `SELECT target, COUNT(*) AS n FROM reactions WHERE aid = ? GROUP BY target`,
+          a.id,
+        ))
+          likes.set(r.target, r.n);
+        const head =
+          a.type === 'wordcloud'
+            ? ['時間', '參與者', '詞', '隱藏']
+            : a.type === 'qa'
+              ? ['時間', '參與者', '問題', '贊同', '已回答', '置頂', '隱藏']
+              : ['時間', '參與者', '題目', '回覆', '讚', '隱藏'];
+        rows.push(head);
+        for (const r of resp) {
+          const p = JSON.parse(r.payload) as { text?: string; w?: string; prompt?: string };
+          const hid = r.hidden ? '是' : '';
+          if (a.type === 'wordcloud') rows.push([fmt(r.created_at), this.displayName(r.pid), p.w ?? '', hid]);
+          else if (a.type === 'qa')
+            rows.push([
+              fmt(r.created_at),
+              this.displayName(r.pid),
+              p.text ?? '',
+              likes.get(r.id) ?? 0,
+              r.answered ? '是' : '',
+              r.pinned ? '是' : '',
+              hid,
+            ]);
+          else
+            rows.push([
+              fmt(r.created_at),
+              this.displayName(r.pid),
+              p.prompt ?? '',
+              p.text ?? '',
+              likes.get(r.id) ?? 0,
+              hid,
+            ]);
+        }
+      }
+    });
+    const base = aid ? `${this.meta.title}-${idx(list[0]!, this.sortedActs())}` : this.meta.title;
+    return { filename: `${base}.csv`, csv: toCsv(rows) };
+  }
+
+  /** 整場完整備份（JSON） */
+  async exportJson(): Promise<unknown> {
+    if (!this.meta) return null;
+    const all = (q: string) => this.sql.exec(q).toArray();
+    const { stageKey: _k, ...meta } = this.meta;
+    return {
+      format: 'brainhole-session',
+      version: 1,
+      exportedAt: Date.now(),
+      meta,
+      activities: this.sortedActs(),
+      participants: all(`SELECT * FROM participants`),
+      responses: all(`SELECT * FROM responses`),
+      reactions: all(`SELECT * FROM reactions`),
+      hiddenWords: all(`SELECT * FROM hidden_words`),
+      boardObjects: all(`SELECT * FROM board_objects`),
+      audit: all(`SELECT * FROM audit_log`),
+    };
+  }
+
+  /* ================= WebSocket ================= */
 
   override async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket')
@@ -86,112 +511,1086 @@ export class RoomDO extends DurableObject<Env> {
       pid: req.headers.get('X-IRS-Pid') ?? '',
       role: (req.headers.get('X-IRS-Role') as Role) ?? 'participant',
       name: decodeURIComponent(req.headers.get('X-IRS-Name') ?? ''),
-      joinedAt: Date.now(),
+      watch: null,
+      k: req.headers.get('X-IRS-Key') ?? undefined,
     };
+    if (att.role === 'stage' && att.k !== this.meta.stageKey)
+      return new Response('stage reset', { status: 403 });
+    if (att.role === 'participant' && this.names.get(att.pid)?.blocked)
+      return new Response('blocked', { status: 403 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [att.role]);
     server.serializeAttachment(att);
-    this.markPresence();
+    this.presenceDirty = true;
+    this.scheduleFlush();
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     const msg = parseClientMessage(raw);
-    if (!msg) return this.send(ws, { t: 'err', code: 'bad_message' });
+    if (!msg) {
+      const size = typeof raw === 'string' ? raw.length : raw.byteLength;
+      let op: string | undefined;
+      try {
+        op = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw))?.op;
+      } catch {}
+      return this.send(ws, {
+        t: 'err',
+        op: typeof op === 'string' ? op : undefined,
+        code: size > 64 * 1024 ? 'too_large' : 'bad_message',
+      });
+    }
+    if (!this.meta) return;
     const att = ws.deserializeAttachment() as Attachment;
-    this.handle(ws, att, msg);
+    try {
+      this.handle(ws, att, msg);
+    } catch (e) {
+      const op = 'op' in msg ? msg.op : undefined;
+      if (e instanceof OpError) this.send(ws, { t: 'err', op, code: e.code, msg: e.message });
+      else {
+        console.error(e);
+        this.send(ws, { t: 'err', op, code: 'invalid' });
+      }
+    }
   }
 
   override async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye');
     } catch {}
-    this.markPresence(ws);
+    this.onGone(ws);
   }
 
   override async webSocketError(ws: WebSocket): Promise<void> {
-    this.markPresence(ws);
+    this.onGone(ws);
   }
+
+  private onGone(ws: WebSocket) {
+    this.closing.add(ws);
+    for (const [aid, m] of this.editing)
+      for (const [id, e] of m)
+        if (e.ws === ws) {
+          m.delete(id);
+          this.editingDirty.add(aid);
+        }
+    this.presenceDirty = true;
+    this.scheduleFlush();
+  }
+
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    let next = Infinity;
+    for (const a of this.acts.values()) {
+      if (a.status !== 'open' || a.closesAt == null) continue;
+      if (a.closesAt <= now + 200) this.setActStatus(a, 'closed', 'timer');
+      else next = Math.min(next, a.closesAt);
+    }
+    if (next < Infinity) await this.ctx.storage.setAlarm(next);
+  }
+
+  /* ================= 訊息處理 ================= */
 
   private handle(ws: WebSocket, att: Attachment, msg: ClientMessage) {
     switch (msg.t) {
       case 'ping':
         return this.send(ws, { t: 'pong' });
       case 'hello':
-        return this.sendSnapshot(ws, att);
-      case 'resync': {
-        if (this.seq - msg.fromSeq > MAX_RESEND) return this.send(ws, { t: 'err', code: 'gap' });
-        const events = this.eventsAfter(msg.fromSeq, MAX_RESEND);
-        return this.send(ws, { t: 'patch', seq: this.seq, events });
-      }
-      case 'presence': {
-        att.page = msg.page;
+        att.viewAid = undefined;
         ws.serializeAttachment(att);
+        this.sendState(ws, att);
+        return this.sendView(ws, att);
+      case 'presence':
+        return;
+      case 'watch': {
+        if (att.role !== 'host') return;
+        att.watch = msg.aid && this.acts.has(msg.aid) ? msg.aid : null;
+        ws.serializeAttachment(att);
+        return this.sendView(ws, att);
+      }
+      case 'board.drag':
+        return this.onDrag(ws, att, msg.aid, msg.id, msg.x, msg.y);
+      case 'board.editing':
+        return this.onEditing(ws, att, msg.aid, msg.id);
+    }
+
+    // 以下都是寫入：帶 op、需要 ack
+    const m = msg as ClientOpMessage;
+    const seen = this.acks.get(att.pid + ':' + m.op);
+    if (seen) return this.send(ws, seen);
+    if (att.role === 'stage') fail('forbidden');
+    if (m.t.startsWith('host.') && att.role !== 'host') fail('forbidden', '只有講師可以這樣做');
+    if (att.role === 'participant') {
+      if (this.names.get(att.pid)?.blocked) fail('forbidden');
+      if (this.meta!.status !== 'live') fail('closed', '場次已結束');
+    }
+    if (!this.writeLimiter.allow(att.pid)) fail('rate_limited', '太快了，請稍等一下');
+
+    const res = this.handleOp(att, m);
+    const ack: ServerMessage = res && res.t === 'ack' ? { ...res, op: m.op } : { t: 'ack', op: m.op };
+    this.remember(att.pid + ':' + m.op, ack);
+    this.send(ws, ack);
+  }
+
+  private remember(key: string, ack: ServerMessage) {
+    this.acks.set(key, ack);
+    if (this.acks.size > RECENT_ACKS) {
+      const first = this.acks.keys().next().value;
+      if (first) this.acks.delete(first);
+    }
+  }
+
+  private handleOp(att: Attachment, m: ClientOpMessage): ServerMessage | void {
+    const host = att.role === 'host';
+    switch (m.t) {
+      case 'submit':
+        return this.onSubmit(att, m.op, this.writable(m.aid, host), m.data);
+      case 'edit':
+        return this.onEdit(att, this.writable(m.aid, host), m.id, m.text);
+      case 'remove':
+        return this.onRemove(att, this.writable(m.aid, host), m.id);
+      case 'react':
+        return this.onReact(att, this.writable(m.aid, host, true), m.id, m.on);
+      case 'board.op':
+        return this.onBoardOps(att, this.writable(m.aid, host), m.ops);
+
+      case 'host.session': {
+        const meta = this.meta!;
+        const p = m.patch;
+        if (p.title != null) meta.title = p.title;
+        if (p.theme != null) meta.theme = p.theme;
+        if (p.locked != null) meta.locked = p.locked;
+        if (p.ignoreWords != null) meta.ignoreWords = p.ignoreWords;
+        this.saveMeta();
+        if (p.title != null)
+          void this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('dir')).updateSession(meta.id, {
+            title: p.title,
+          });
+        return this.markState();
+      }
+      case 'host.add': {
+        const cfg = m.config == null ? defaultConfig(m.type) : parseConfig(m.type, m.config);
+        if (!cfg) fail('invalid', '設定格式不正確');
+        if (this.acts.size >= 100) fail('limit', '一個場次最多 100 個活動');
+        const list = this.sortedActs();
+        let ord = (list.at(-1)?.ord ?? 0) + 1;
+        if (m.after) {
+          const i = list.findIndex((a) => a.id === m.after);
+          if (i >= 0) ord = list[i + 1] ? (list[i]!.ord + list[i + 1]!.ord) / 2 : list[i]!.ord + 1;
+        }
+        const id = idFromOp('a', m.op).slice(0, 12);
+        if (this.acts.has(id)) return { t: 'ack', op: m.op, id };
+        this.insertActivity(
+          id,
+          ord,
+          m.type,
+          m.title,
+          CommonSettings.parse({ ...defaultCommon(), ...m.common }),
+          cfg!,
+        );
+        this.audit(att, 'add', id);
+        this.markState();
+        return { t: 'ack', op: m.op, id };
+      }
+      case 'host.update': {
+        const a = this.act(m.aid);
+        if (m.config) {
+          const merged = parseConfig(a.type, { ...(a.config as object), ...m.config });
+          if (!merged) fail('invalid', '設定格式不正確');
+          if (a.type === 'board') this.onBoardConfig(a, a.config as BoardConfig, merged as BoardConfig);
+          if (a.type === 'poll' || a.type === 'scale') this.aggDirty.add(a.id);
+          a.config = merged!;
+        }
+        if (m.common) {
+          const before = a.common;
+          a.common = CommonSettings.parse({ ...a.common, ...m.common });
+          if (before.showNames !== a.common.showNames || before.hideResults !== a.common.hideResults)
+            this.viewDirty.add(a.id);
+        }
+        if (m.title != null) a.title = m.title;
+        this.saveAct(a);
+        return this.markState();
+      }
+      case 'host.remove': {
+        const a = this.act(m.aid);
+        this.acts.delete(a.id);
+        this.sql.exec(`DELETE FROM activities WHERE id = ?`, a.id);
+        this.sql.exec(`DELETE FROM responses WHERE aid = ?`, a.id);
+        this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
+        this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
+        this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
+        if (this.meta!.current === a.id) {
+          this.meta!.current = null;
+          this.saveMeta();
+        }
+        this.audit(att, 'remove', a.id);
+        return this.markState();
+      }
+      case 'host.move': {
+        const a = this.act(m.aid);
+        const list = this.sortedActs().filter((x) => x.id !== a.id);
+        const to = Math.min(m.to, list.length);
+        list.splice(to, 0, a);
+        list.forEach((x, i) => {
+          if (x.ord !== i + 1) {
+            x.ord = i + 1;
+            this.saveAct(x);
+          }
+        });
+        return this.markState();
+      }
+      case 'host.status': {
+        this.setActStatus(this.act(m.aid), m.status, att.pid);
         return;
       }
-      case 'host.announce': {
-        if (att.role !== 'host') return this.send(ws, { t: 'err', op: msg.op, code: 'forbidden' });
-        if (!this.limiter.allow(att.pid))
-          return this.send(ws, { t: 'err', op: msg.op, code: 'rate_limited' });
-        // 冪等：同一個 op 重送時回同一個 ack
-        const seen = this.sql.exec<{ seq: number }>(`SELECT seq FROM ops WHERE op = ?`, msg.op).toArray()[0];
-        if (seen) return this.send(ws, { t: 'ack', op: msg.op, seq: seen.seq });
-        const seq = this.append({ k: 'announce', id: msg.op, text: msg.text, at: Date.now() });
-        this.sql.exec(`INSERT INTO ops (op, seq, at) VALUES (?, ?, ?)`, msg.op, seq, Date.now());
-        return this.send(ws, { t: 'ack', op: msg.op, seq });
+      case 'host.current': {
+        if (m.aid) this.act(m.aid);
+        this.meta!.current = m.aid;
+        this.saveMeta();
+        return this.markState();
+      }
+      case 'host.moderate':
+        return this.onModerate(att, this.act(m.aid), m);
+      case 'host.word': {
+        const a = this.act(m.aid);
+        const key = normalizeWord(m.word);
+        if (m.hidden)
+          this.sql.exec(`INSERT OR IGNORE INTO hidden_words (aid, word) VALUES (?, ?)`, a.id, key);
+        else {
+          this.sql.exec(`DELETE FROM hidden_words WHERE aid = ? AND word = ?`, a.id, key);
+          this.sql.exec(`UPDATE responses SET hidden = 0 WHERE aid = ? AND word = ?`, a.id, key);
+        }
+        this.audit(att, m.hidden ? 'hide-word' : 'show-word', `${a.id}:${key}`);
+        this.aggDirty.add(a.id);
+        return this.scheduleFlush();
+      }
+      case 'host.clear': {
+        const a = this.act(m.aid);
+        if (a.type === 'board') {
+          if (m.frame) this.sql.exec(`DELETE FROM board_objects WHERE aid = ? AND frame = ?`, a.id, m.frame);
+          else this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
+          for (const [id, o] of this.objCache)
+            if (o.aid === a.id && (!m.frame || o.frame === m.frame)) this.objCache.delete(id);
+        } else {
+          this.sql.exec(`DELETE FROM responses WHERE aid = ?`, a.id);
+          this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
+          this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
+        }
+        this.audit(att, 'clear', m.frame ? `${a.id}:${m.frame}` : a.id);
+        this.viewDirty.add(a.id);
+        return this.markState();
+      }
+      case 'host.draw': {
+        const a = this.act(m.aid);
+        if (a.type !== 'opentext') fail('invalid');
+        const cfg = a.config as OpenTextConfig;
+        const pool = cfg.bank.filter((q) => q && q !== cfg.prompt);
+        if (!pool.length) fail('invalid', '題庫是空的');
+        cfg.prompt = pool[Math.floor(Math.random() * pool.length)]!;
+        this.saveAct(a);
+        return this.markState();
+      }
+      case 'host.arrange': {
+        const a = this.act(m.aid);
+        if (a.type !== 'board') fail('invalid');
+        const cfg = a.config as BoardConfig;
+        const frame = cfg.frames.find((f) => f.id === m.frame) ?? fail('not_found');
+        const notes = this.sql
+          .exec<ObjRow>(
+            `SELECT * FROM board_objects WHERE aid = ? AND frame = ? AND kind = 'note' AND hidden = 0`,
+            a.id,
+            frame.id,
+          )
+          .toArray();
+        const pos = arrange(
+          notes.map((n) => ({ ...n, color: (JSON.parse(n.data) as { color?: string }).color })),
+          m.by,
+          frame.bg,
+        );
+        const now = Date.now();
+        for (const [id, p] of pos) {
+          this.sql.exec(
+            `UPDATE board_objects SET x = ?, y = ?, ver = ver + 1, updated_at = ? WHERE id = ?`,
+            p.x,
+            p.y,
+            now,
+            id,
+          );
+          this.dirtyItem(a.id, id);
+        }
+        this.audit(att, 'arrange', `${a.id}:${frame.id}`);
+        return;
+      }
+      case 'host.block': {
+        const p = this.names.get(m.pid) ?? fail('not_found');
+        p.blocked = m.blocked;
+        this.sql.exec(`UPDATE participants SET blocked = ? WHERE pid = ?`, m.blocked ? 1 : 0, m.pid);
+        if (m.blocked)
+          for (const ws of this.ctx.getWebSockets('participant'))
+            if ((ws.deserializeAttachment() as Attachment).pid === m.pid) {
+              this.send(ws, { t: 'bye', reason: 'blocked' });
+              try {
+                ws.close(4003, 'blocked');
+              } catch {}
+            }
+        this.audit(att, m.blocked ? 'block' : 'unblock', m.pid);
+        this.presenceDirty = true;
+        return this.scheduleFlush();
       }
     }
   }
 
-  /* ---------- 事件與廣播 ---------- */
-
-  private append(ev: RoomEvent): number {
-    const seq = ++this.seq;
-    this.sql.exec(`INSERT INTO events (seq, json, at) VALUES (?, ?, ?)`, seq, JSON.stringify(ev), Date.now());
-    this.pending.push({ seq, ev });
-    this.scheduleFlush();
-    return seq;
+  /** 取得可以寫入的活動：學員只能寫「開放」中的活動 */
+  private writable(aid: string, host: boolean, allowClosedReact = false): ActRow {
+    const a = this.act(aid);
+    if (host) return a;
+    if (a.status === 'draft') fail('not_found');
+    if (a.status !== 'open' && !(allowClosedReact && a.status !== 'closed')) fail('closed', '這個活動已截止');
+    return a;
   }
 
-  private eventsAfter(fromSeq: number, limit: number) {
+  private act(aid: string): ActRow {
+    return this.acts.get(aid) ?? fail('not_found', '找不到這個活動');
+  }
+
+  private setActStatus(a: ActRow, status: ActivityStatus, actor: string) {
+    const before = a.status;
+    a.status = status;
+    if (status === 'open') {
+      a.closesAt = a.common.timeLimit > 0 ? Date.now() + a.common.timeLimit * 1000 : null;
+      if (a.closesAt) void this.scheduleAlarm(a.closesAt);
+    } else a.closesAt = null;
+    this.saveAct(a);
+    if (before !== status)
+      this.sql.exec(
+        `INSERT INTO audit_log (at, actor, action, target) VALUES (?, ?, ?, ?)`,
+        Date.now(),
+        actor,
+        'status:' + status,
+        a.id,
+      );
+    this.viewDirty.add(a.id);
+    this.markState();
+  }
+
+  private async scheduleAlarm(at: number) {
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  private audit(att: Attachment, action: string, target: string) {
+    this.sql.exec(
+      `INSERT INTO audit_log (at, actor, action, target) VALUES (?, ?, ?, ?)`,
+      Date.now(),
+      att.pid,
+      action,
+      target,
+    );
+  }
+
+  private insertActivity(
+    id: string,
+    ord: number,
+    type: ActivityType,
+    title: string,
+    common: CommonSettings,
+    config: AnyConfig,
+  ) {
+    const a: ActRow = { id, ord, type, title, status: 'draft', common, config, closesAt: null };
+    this.acts.set(id, a);
+    const now = Date.now();
+    this.sql.exec(
+      `INSERT INTO activities (id, ord, type, title, status, common, config, closes_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+      id,
+      ord,
+      type,
+      title,
+      a.status,
+      JSON.stringify(common),
+      JSON.stringify(config),
+      now,
+      now,
+    );
+  }
+
+  private saveAct(a: ActRow) {
+    this.sql.exec(
+      `UPDATE activities SET ord = ?, title = ?, status = ?, common = ?, config = ?, closes_at = ?, updated_at = ? WHERE id = ?`,
+      a.ord,
+      a.title,
+      a.status,
+      JSON.stringify(a.common),
+      JSON.stringify(a.config),
+      a.closesAt,
+      Date.now(),
+      a.id,
+    );
+  }
+
+  private sortedActs(): ActRow[] {
+    return [...this.acts.values()].sort((a, b) => a.ord - b.ord);
+  }
+
+  /* ---------- 作答 ---------- */
+
+  private countOwn(aid: string, pid: string): number {
     return this.sql
-      .exec<{ seq: number; json: string }>(
-        `SELECT seq, json FROM events WHERE seq > ? ORDER BY seq LIMIT ?`,
-        fromSeq,
-        limit,
-      )
-      .toArray()
-      .map((r) => ({ seq: r.seq, ev: JSON.parse(r.json) as RoomEvent }));
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM responses WHERE aid = ? AND pid = ?`, aid, pid)
+      .one().n;
   }
 
-  private sendSnapshot(ws: WebSocket, att: Attachment) {
-    const recent = this.sql
-      .exec<{ seq: number; json: string }>(
-        `SELECT seq, json FROM events ORDER BY seq DESC LIMIT ?`,
-        RECENT_EVENTS,
-      )
-      .toArray()
-      .reverse()
-      .map((r) => ({ seq: r.seq, ev: JSON.parse(r.json) as RoomEvent }));
-    this.send(ws, {
-      t: 'snapshot',
-      seq: this.seq,
-      room: this.meta!,
-      you: { pid: att.pid, role: att.role, name: att.name },
-      online: this.openSockets().length,
-      recent,
+  private onSubmit(att: Attachment, op: string, a: ActRow, data: unknown): ServerMessage {
+    const now = Date.now();
+    const ignore = this.meta!.ignoreWords;
+    const ack = (extra: Partial<Extract<ServerMessage, { t: 'ack' }>> = {}): ServerMessage => ({
+      t: 'ack',
+      op,
+      ...extra,
     });
+    switch (a.type) {
+      case 'poll': {
+        const d = PollSubmit.safeParse(data);
+        if (!d.success) fail('invalid');
+        const choices = checkPoll(a.config as PollConfig, d.data!.choices);
+        if (choices === 'invalid') fail('invalid', '選項不正確');
+        this.upsertSingle(a, att.pid, JSON.stringify({ choices }), now);
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { choices: choices as number[] } });
+      }
+      case 'scale': {
+        const d = ScaleSubmit.safeParse(data);
+        if (!d.success) fail('invalid');
+        const ratings = checkScale(a.config as ScaleConfig, d.data!.ratings);
+        if (ratings === 'invalid') fail('invalid', '分數不正確');
+        this.upsertSingle(a, att.pid, JSON.stringify({ ratings }), now);
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { ratings: ratings as (number | null)[] } });
+      }
+      case 'wordcloud': {
+        const d = WordcloudSubmit.safeParse(data);
+        if (!d.success) fail('invalid', '請輸入 1–20 個字');
+        const w = d.data!.word;
+        const key = normalizeWord(w);
+        if (!key) fail('invalid', '請輸入文字');
+        const cfg = a.config as WordcloudConfig;
+        const mine = this.myWords(a.id, att.pid);
+        if (mine.some((x) => normalizeWord(x.w) === key)) return ack({ mine: { words: mine } });
+        if (mine.length >= cfg.perPerson && att.role !== 'host')
+          fail('limit', `每人最多 ${cfg.perPerson} 個詞`);
+        const hidden = matchesIgnore(w, ignore) ? 1 : 0;
+        this.sql.exec(
+          `INSERT OR IGNORE INTO responses (id, aid, pid, payload, word, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          op,
+          a.id,
+          att.pid,
+          JSON.stringify({ w }),
+          key,
+          hidden,
+          now,
+          now,
+        );
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { words: this.myWords(a.id, att.pid) }, id: op });
+      }
+      case 'opentext':
+      case 'qa': {
+        const d = TextSubmit.safeParse(data);
+        if (!d.success) fail('invalid', `請輸入 1–${TEXT_MAX} 個字`);
+        const cfg = a.config as OpenTextConfig | QaConfig;
+        if (att.role !== 'host' && this.countOwn(a.id, att.pid) >= cfg.perPerson)
+          fail('limit', `每人最多 ${cfg.perPerson} 則`);
+        const payload: { text: string; prompt?: string } = { text: d.data!.text };
+        if (a.type === 'opentext') payload.prompt = (cfg as OpenTextConfig).prompt;
+        this.sql.exec(
+          `INSERT OR IGNORE INTO responses (id, aid, pid, payload, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          op,
+          a.id,
+          att.pid,
+          JSON.stringify(payload),
+          matchesIgnore(payload.text, ignore) ? 1 : 0,
+          now,
+          now,
+        );
+        this.dirtyItem(a.id, op);
+        this.markState();
+        return ack({ id: op });
+      }
+      case 'board':
+        fail('invalid');
+    }
+    return ack();
   }
 
-  private markPresence(closing?: WebSocket) {
-    this.presenceDirty = true;
-    this.scheduleFlush(closing);
+  private upsertSingle(a: ActRow, pid: string, payload: string, now: number) {
+    const ex = this.sql
+      .exec<{ id: string }>(`SELECT id FROM responses WHERE aid = ? AND pid = ? AND single = 1`, a.id, pid)
+      .toArray()[0];
+    if (ex) {
+      if (!a.common.allowEdit && !pid.startsWith('host')) fail('forbidden', '這題不能改答案');
+      this.sql.exec(
+        `UPDATE responses SET payload = ?, ver = ver + 1, updated_at = ? WHERE id = ?`,
+        payload,
+        now,
+        ex.id,
+      );
+    } else {
+      this.sql.exec(
+        `INSERT INTO responses (id, aid, pid, single, payload, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?)`,
+        randomId(9),
+        a.id,
+        pid,
+        payload,
+        now,
+        now,
+      );
+      this.markState();
+    }
   }
 
-  private closing = new Set<WebSocket>();
-  private scheduleFlush(closing?: WebSocket) {
-    if (closing) this.closing.add(closing);
+  private myWords(aid: string, pid: string): { id: string; w: string }[] {
+    return this.sql
+      .exec<{ id: string; payload: string }>(
+        `SELECT id, payload FROM responses WHERE aid = ? AND pid = ? ORDER BY created_at`,
+        aid,
+        pid,
+      )
+      .toArray()
+      .map((r) => ({ id: r.id, w: (JSON.parse(r.payload) as { w: string }).w }));
+  }
+
+  private ownResponse(a: ActRow, att: Attachment, id: string): RespRow {
+    const r =
+      this.sql.exec<RespRow>(`SELECT * FROM responses WHERE id = ? AND aid = ?`, id, a.id).toArray()[0] ??
+      fail('not_found');
+    if (att.role !== 'host') {
+      if (r!.pid !== att.pid) fail('forbidden', '只能改自己的內容');
+      if (!a.common.allowEdit) fail('forbidden', '這個活動不能修改');
+    }
+    return r!;
+  }
+
+  private onEdit(att: Attachment, a: ActRow, id: string, text: string): ServerMessage | void {
+    if (a.type !== 'opentext' && a.type !== 'qa') fail('invalid');
+    const r = this.ownResponse(a, att, id);
+    const t = text.trim();
+    if (!t || t.length > TEXT_MAX) fail('invalid', `請輸入 1–${TEXT_MAX} 個字`);
+    const payload = { ...(JSON.parse(r.payload) as object), text: t };
+    const hidden = r.hidden || (matchesIgnore(t, this.meta!.ignoreWords) ? 1 : 0);
+    this.sql.exec(
+      `UPDATE responses SET payload = ?, hidden = ?, ver = ver + 1, updated_at = ? WHERE id = ?`,
+      JSON.stringify(payload),
+      hidden,
+      Date.now(),
+      id,
+    );
+    this.dirtyItem(a.id, id);
+  }
+
+  private onRemove(att: Attachment, a: ActRow, id: string): ServerMessage | void {
+    const r = this.ownResponse(a, att, id);
+    this.sql.exec(`DELETE FROM responses WHERE id = ?`, r.id);
+    this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r.id);
+    if (a.type === 'wordcloud') {
+      this.aggDirty.add(a.id);
+      this.scheduleFlush();
+      return { t: 'ack', op: '', mine: { words: this.myWords(a.id, att.pid) } };
+    }
+    this.dirtyItem(a.id, id);
+    this.markState();
+  }
+
+  private onReact(att: Attachment, a: ActRow, id: string, on: boolean) {
+    if (a.type !== 'opentext' && a.type !== 'qa') fail('invalid');
+    const exists = this.sql
+      .exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ? AND hidden = 0`, id, a.id)
+      .toArray().length;
+    if (!exists && on) fail('not_found');
+    // 複合主鍵防重複：每人對每則只能讚一次
+    if (on)
+      this.sql.exec(`INSERT OR IGNORE INTO reactions (aid, target, pid) VALUES (?, ?, ?)`, a.id, id, att.pid);
+    else this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ? AND pid = ?`, a.id, id, att.pid);
+    this.dirtyItem(a.id, id);
+  }
+
+  private onModerate(att: Attachment, a: ActRow, m: Extract<ClientMessage, { t: 'host.moderate' }>) {
+    if (a.type === 'board') {
+      const o =
+        this.sql
+          .exec<ObjRow>(`SELECT * FROM board_objects WHERE id = ? AND aid = ?`, m.id, a.id)
+          .toArray()[0] ?? fail('not_found');
+      if (m.remove) {
+        this.sql.exec(`DELETE FROM board_objects WHERE id = ?`, o!.id);
+        this.objCache.delete(o!.id);
+      } else {
+        const sets: string[] = [];
+        const args: (number | string)[] = [];
+        if (m.hidden != null) (sets.push('hidden = ?'), args.push(m.hidden ? 1 : 0));
+        if (m.locked != null) (sets.push('locked = ?'), args.push(m.locked ? 1 : 0));
+        if (m.pinned != null) {
+          (sets.push('pinned = ?'), args.push(m.pinned ? 1 : 0));
+          if (m.pinned) (sets.push('z = ?'), args.push(this.nextZ(a.id)));
+        }
+        if (!sets.length) return;
+        this.sql.exec(
+          `UPDATE board_objects SET ${sets.join(', ')}, ver = ver + 1, updated_at = ? WHERE id = ?`,
+          ...args,
+          Date.now(),
+          o!.id,
+        );
+        const c = this.objCache.get(o!.id);
+        if (c && m.locked != null) c.locked = m.locked;
+      }
+      this.audit(att, m.remove ? 'delete' : 'moderate', `${a.id}:${m.id}`);
+      return this.dirtyItem(a.id, m.id);
+    }
+    const r =
+      this.sql.exec<RespRow>(`SELECT * FROM responses WHERE id = ? AND aid = ?`, m.id, a.id).toArray()[0] ??
+      fail('not_found');
+    if (m.remove) {
+      this.sql.exec(`DELETE FROM responses WHERE id = ?`, r!.id);
+      this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r!.id);
+    } else {
+      const sets: string[] = [];
+      const args: number[] = [];
+      if (m.hidden != null) (sets.push('hidden = ?'), args.push(m.hidden ? 1 : 0));
+      if (m.pinned != null) (sets.push('pinned = ?'), args.push(m.pinned ? 1 : 0));
+      if (m.answered != null) (sets.push('answered = ?'), args.push(m.answered ? 1 : 0));
+      if (!sets.length) return;
+      this.sql.exec(
+        `UPDATE responses SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`,
+        ...args,
+        Date.now(),
+        r!.id,
+      );
+    }
+    this.audit(att, m.remove ? 'delete' : 'moderate', `${a.id}:${m.id}`);
+    if (ACTIVITY_KIND[a.type] === 'agg') this.aggDirty.add(a.id);
+    else this.dirtyItem(a.id, m.id);
+    this.markState();
+  }
+
+  /* ---------- 白板 ---------- */
+
+  private nextZ(aid: string): number {
+    let z = this.maxZ.get(aid);
+    if (z == null)
+      z =
+        this.sql.exec<{ z: number | null }>(`SELECT MAX(z) AS z FROM board_objects WHERE aid = ?`, aid).one()
+          .z ?? 0;
+    this.maxZ.set(aid, ++z);
+    return z;
+  }
+
+  private objMeta(id: string): { aid: string; pid: string; locked: boolean; frame: string } | null {
+    let c = this.objCache.get(id);
+    if (!c) {
+      const r = this.sql
+        .exec<{ aid: string; pid: string; locked: number; frame: string }>(
+          `SELECT aid, pid, locked, frame FROM board_objects WHERE id = ?`,
+          id,
+        )
+        .toArray()[0];
+      if (!r) return null;
+      c = { aid: r.aid, pid: r.pid, locked: !!r.locked, frame: r.frame };
+      this.objCache.set(id, c);
+      if (this.objCache.size > 20000) this.objCache.clear();
+    }
+    return c;
+  }
+
+  private onBoardOps(att: Attachment, a: ActRow, ops: BoardOp[]) {
+    if (a.type !== 'board') fail('invalid');
+    const cfg = a.config as BoardConfig;
+    const host = att.role === 'host';
+    const now = Date.now();
+    for (const op of ops) {
+      if (op.k === 'add') {
+        const o = op.obj;
+        if (!host && !canAdd(cfg.mode)) fail('forbidden', '白板目前不能新增');
+        if (!cfg.frames.some((f) => f.id === o.frame)) fail('not_found', '找不到這一頁');
+        if (this.objMeta(o.id)) continue; // 重送：已經有了
+        if (o.kind === 'note') {
+          const n = this.sql
+            .exec<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM board_objects WHERE aid = ? AND frame = ? AND kind = 'note'`,
+              a.id,
+              o.frame,
+            )
+            .one().n;
+          if (n >= MAX_NOTES_PER_FRAME)
+            fail('limit', `每頁最多 ${MAX_NOTES_PER_FRAME} 張便利貼，請講師開新的一頁`);
+        }
+        if (!host) {
+          const mine = this.sql
+            .exec<{ n: number }>(
+              `SELECT COUNT(*) AS n FROM board_objects WHERE aid = ? AND frame = ? AND pid = ?`,
+              a.id,
+              o.frame,
+              att.pid,
+            )
+            .one().n;
+          if (mine >= MAX_OBJECTS_PER_PERSON_FRAME)
+            fail('limit', `每人每頁最多 ${MAX_OBJECTS_PER_PERSON_FRAME} 個物件`);
+        }
+        const { id, frame, kind, x, y, w, h, ...rest } = o;
+        if (rest.text && rest.text.length > NOTE_TEXT_MAX) fail('invalid');
+        const hidden = rest.text && matchesIgnore(rest.text, this.meta!.ignoreWords) ? 1 : 0;
+        this.sql.exec(
+          `INSERT INTO board_objects (id, aid, frame, kind, x, y, w, h, z, data, pid, hidden, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          id,
+          a.id,
+          frame,
+          kind,
+          x,
+          y,
+          w,
+          h,
+          this.nextZ(a.id),
+          JSON.stringify(rest),
+          att.pid,
+          hidden,
+          now,
+          now,
+        );
+        this.objCache.set(id, { aid: a.id, pid: att.pid, locked: false, frame });
+        this.dirtyItem(a.id, id);
+        continue;
+      }
+      const meta = this.objMeta(op.id);
+      if (!meta || meta.aid !== a.id) {
+        if (op.k === 'del') continue; // 已經刪掉了
+        fail('not_found', '這個物件已被刪除');
+      }
+      if (!host && !canTouch(cfg.mode, meta!, att.pid))
+        fail('forbidden', meta!.locked ? '這個物件被講師鎖定了' : '只能移動自己的物件');
+      if (op.k === 'del') {
+        this.sql.exec(`DELETE FROM board_objects WHERE id = ?`, op.id);
+        this.objCache.delete(op.id);
+        this.dirtyItem(a.id, op.id);
+        continue;
+      }
+      // 以欄位為單位「後到者為準」：一人改文字、一人改位置，兩者都保留
+      const row = this.sql.exec<ObjRow>(`SELECT * FROM board_objects WHERE id = ?`, op.id).one();
+      const { top, x, y, w, h, ...rest } = op.patch;
+      const data = { ...(JSON.parse(row.data) as object), ...rest };
+      const text = (data as { text?: string }).text;
+      const hidden =
+        row.hidden || (rest.text != null && matchesIgnore(rest.text, this.meta!.ignoreWords) ? 1 : 0);
+      this.sql.exec(
+        `UPDATE board_objects SET x = ?, y = ?, w = ?, h = ?, z = ?, data = ?, hidden = ?, ver = ver + 1, updated_at = ? WHERE id = ?`,
+        x ?? row.x,
+        y ?? row.y,
+        w ?? row.w,
+        h ?? row.h,
+        top ? this.nextZ(a.id) : row.z,
+        JSON.stringify(data),
+        hidden,
+        now,
+        op.id,
+      );
+      void text;
+      this.drags.get(a.id)?.delete(op.id);
+      this.dirtyItem(a.id, op.id);
+    }
+    this.markState();
+  }
+
+  /** 白板設定變了：刪掉被移除的頁、揭曉或權限改變時重送現狀 */
+  private onBoardConfig(a: ActRow, before: BoardConfig, after: BoardConfig) {
+    const keep = new Set(after.frames.map((f) => f.id));
+    for (const f of before.frames)
+      if (!keep.has(f.id)) {
+        this.sql.exec(`DELETE FROM board_objects WHERE aid = ? AND frame = ?`, a.id, f.id);
+        for (const [id, o] of this.objCache) if (o.aid === a.id && o.frame === f.id) this.objCache.delete(id);
+      }
+    if (after.page >= after.frames.length) after.page = after.frames.length - 1;
+    if (
+      before.blind !== after.blind ||
+      before.revealed !== after.revealed ||
+      before.frames.length !== after.frames.length
+    )
+      this.viewDirty.add(a.id);
+  }
+
+  private onDrag(ws: WebSocket, att: Attachment, aid: string, id: string, x: number, y: number) {
+    if (att.role === 'stage' || !this.dragLimiter.allow(att.pid)) return;
+    const a = this.acts.get(aid);
+    if (!a || a.type !== 'board') return;
+    if (att.role !== 'host') {
+      if (a.status !== 'open') return;
+      const meta = this.objMeta(id);
+      if (!meta || meta.aid !== aid || !canTouch((a.config as BoardConfig).mode, meta, att.pid)) return;
+    }
+    let m = this.drags.get(aid);
+    if (!m) this.drags.set(aid, (m = new Map()));
+    m.set(id, { x, y, from: ws });
+    this.scheduleFlush();
+  }
+
+  private onEditing(ws: WebSocket, att: Attachment, aid: string, id: string | null) {
+    if (att.role === 'stage') return;
+    let m = this.editing.get(aid);
+    if (!m) this.editing.set(aid, (m = new Map()));
+    for (const [k, e] of m) if (e.ws === ws) m.delete(k);
+    if (id)
+      m.set(id, { name: att.role === 'host' ? '講師' : (this.names.get(att.pid)?.name ?? att.name), ws });
+    this.editingDirty.add(aid);
+    this.scheduleFlush();
+  }
+
+  /* ================= 檢視（依角色過濾） ================= */
+
+  private targetAid(att: Attachment): string | null {
+    const cur = this.meta?.current ?? null;
+    const aid = att.role === 'host' ? (att.watch ?? cur) : cur;
+    if (!aid) return null;
+    const a = this.acts.get(aid);
+    if (!a) return null;
+    if (att.role !== 'host' && a.status === 'draft') return null;
+    return aid;
+  }
+
+  private sessionState(att: Attachment): SessionState {
+    const m = this.meta!;
+    return {
+      id: m.id,
+      code: m.code,
+      title: m.title,
+      mode: m.mode,
+      theme: m.theme,
+      status: m.status,
+      locked: m.locked,
+      current: m.current,
+      ignoreWords: att.role === 'host' ? m.ignoreWords : undefined,
+      createdAt: m.createdAt,
+    };
+  }
+
+  private counts(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const r of this.sql.exec<{ aid: string; n: number }>(
+      `SELECT aid, COUNT(DISTINCT pid) AS n FROM responses GROUP BY aid`,
+    ))
+      out.set(r.aid, r.n);
+    for (const r of this.sql.exec<{ aid: string; n: number }>(
+      `SELECT aid, COUNT(*) AS n FROM board_objects GROUP BY aid`,
+    ))
+      out.set(r.aid, r.n);
+    return out;
+  }
+
+  private stateMsg(att: Attachment, counts: Map<string, number>): ServerMessage {
+    const info = (a: ActRow) => ({
+      id: a.id,
+      type: a.type,
+      title: a.title,
+      status: a.status,
+      common: a.common,
+      config: a.config,
+      closesAt: a.closesAt,
+      count: counts.get(a.id) ?? 0,
+    });
+    let agenda: ReturnType<typeof info>[];
+    if (att.role === 'host') agenda = this.sortedActs().map(info);
+    else {
+      const aid = this.targetAid(att);
+      const a = aid ? this.acts.get(aid) : null;
+      agenda = a ? [info(this.publicAct(a))] : [];
+    }
+    return {
+      t: 'state',
+      seq: ++this.seq,
+      session: this.sessionState(att),
+      agenda,
+      you: {
+        pid: att.pid,
+        role: att.role,
+        name: att.role === 'participant' ? (this.names.get(att.pid)?.name ?? att.name) : att.name,
+      },
+    };
+  }
+
+  /** 給學員與舞台的活動設定：拿掉只有講師需要的欄位 */
+  private publicAct(a: ActRow): ActRow {
+    if (a.type === 'opentext') return { ...a, config: { ...(a.config as OpenTextConfig), bank: [] } };
+    return a;
+  }
+
+  private sendState(ws: WebSocket, att: Attachment) {
+    this.send(ws, this.stateMsg(att, this.counts()));
+  }
+
+  private resultsHidden(a: ActRow, att: Attachment): boolean {
+    return att.role !== 'host' && a.common.hideResults && a.status === 'open';
+  }
+
+  private aggFor(a: ActRow, att: Attachment): Agg | null {
+    if (this.resultsHidden(a, att)) return null;
+    const rows = this.sql.exec<RespRow>(`SELECT * FROM responses WHERE aid = ?`, a.id).toArray();
+    if (a.type === 'poll')
+      return pollAgg(
+        a.config as PollConfig,
+        rows.map((r) => (JSON.parse(r.payload) as { choices: number[] }).choices),
+      );
+    if (a.type === 'scale')
+      return scaleAgg(
+        a.config as ScaleConfig,
+        rows.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings),
+      );
+    const hiddenWords = new Set(
+      this.sql
+        .exec<{ word: string }>(`SELECT word FROM hidden_words WHERE aid = ?`, a.id)
+        .toArray()
+        .map((r) => r.word),
+    );
+    return wordAgg(
+      rows.map((r) => ({
+        pid: r.pid,
+        w: (JSON.parse(r.payload) as { w: string }).w,
+        key: r.word ?? '',
+        hidden: !!r.hidden,
+      })),
+      hiddenWords,
+      att.role === 'host',
+    );
+  }
+
+  private mineFor(a: ActRow, pid: string): Mine | undefined {
+    if (a.type === 'wordcloud') return { words: this.myWords(a.id, pid) };
+    if (a.type !== 'poll' && a.type !== 'scale') return undefined;
+    const r = this.sql
+      .exec<{ payload: string }>(
+        `SELECT payload FROM responses WHERE aid = ? AND pid = ? AND single = 1`,
+        a.id,
+        pid,
+      )
+      .toArray()[0];
+    return r ? (JSON.parse(r.payload) as Mine) : {};
+  }
+
+  private showName(a: ActRow, att: Attachment): boolean {
+    return att.role === 'host' || (this.meta!.mode === 'named' && a.common.showNames);
+  }
+
+  /** 一筆文字項目（開放問答卡、QA）給某個人看的樣子；看不到回傳 null */
+  private textItem(a: ActRow, r: RespRow, att: Attachment, likes: number, liked: boolean): TextItem | null {
+    const own = r.pid === att.pid;
+    if (att.role !== 'host') {
+      if (r.hidden && !own) return null;
+      if (this.resultsHidden(a, att) && !own) return null;
+    }
+    const p = JSON.parse(r.payload) as { text: string; prompt?: string };
+    return {
+      id: r.id,
+      text: p.text,
+      prompt: p.prompt,
+      name: this.showName(a, att) ? this.displayName(r.pid) : undefined,
+      own,
+      likes,
+      liked,
+      hidden: !!r.hidden,
+      pinned: !!r.pinned,
+      answered: !!r.answered,
+      at: r.created_at,
+    };
+  }
+
+  private boardItem(a: ActRow, o: ObjRow, att: Attachment): BoardObj | null {
+    const own = o.pid === att.pid;
+    const cfg = a.config as BoardConfig;
+    if (att.role !== 'host') {
+      if (o.hidden && !own) return null;
+      if (cfg.blind && !cfg.revealed && !own) return null;
+    }
+    return {
+      ...(JSON.parse(o.data) as object),
+      id: o.id,
+      frame: o.frame,
+      kind: o.kind as BoardObj['kind'],
+      x: o.x,
+      y: o.y,
+      w: o.w,
+      h: o.h,
+      z: o.z,
+      ver: o.ver,
+      name: this.showName(a, att) ? this.displayName(o.pid) : undefined,
+      own,
+      locked: !!o.locked,
+      hidden: !!o.hidden,
+      pinned: !!o.pinned,
+    };
+  }
+
+  private likesFor(aid: string, pid: string, ids?: string[]) {
+    const likes = new Map<string, number>();
+    const liked = new Set<string>();
+    const filter = ids ? ` AND target IN (${ids.map(() => '?').join(',')})` : '';
+    for (const r of this.sql.exec<{ target: string; n: number; me: number }>(
+      `SELECT target, COUNT(*) AS n, SUM(pid = ?) AS me FROM reactions WHERE aid = ?${filter} GROUP BY target`,
+      pid,
+      aid,
+      ...(ids ?? []),
+    )) {
+      likes.set(r.target, r.n);
+      if (r.me) liked.add(r.target);
+    }
+    return { likes, liked };
+  }
+
+  private buildView(aid: string, att: Attachment): ActivityView {
+    const a = this.acts.get(aid)!;
+    const view: ActivityView = { aid };
+    if (ACTIVITY_KIND[a.type] === 'agg') {
+      view.agg = this.aggFor(a, att);
+      view.mine = this.mineFor(a, att.pid);
+    } else if (a.type === 'board') {
+      view.items = this.sql
+        .exec<ObjRow>(`SELECT * FROM board_objects WHERE aid = ? ORDER BY z`, aid)
+        .toArray()
+        .map((o) => this.boardItem(a, o, att))
+        .filter((x): x is BoardObj => !!x);
+    } else {
+      const { likes, liked } = this.likesFor(aid, att.pid);
+      view.items = this.sql
+        .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, aid)
+        .toArray()
+        .map((r) => this.textItem(a, r, att, likes.get(r.id) ?? 0, liked.has(r.id)))
+        .filter((x): x is TextItem => !!x);
+    }
+    return view;
+  }
+
+  private sendView(ws: WebSocket, att: Attachment) {
+    const aid = this.targetAid(att);
+    att.viewAid = aid;
+    ws.serializeAttachment(att);
+    if (!aid) return;
+    this.send(ws, { t: 'view', seq: ++this.seq, view: this.buildView(aid, att) });
+    const ed = this.editing.get(aid);
+    if (ed?.size)
+      this.send(ws, { t: 'editing', aid, by: Object.fromEntries([...ed].map(([k, v]) => [k, v.name])) });
+  }
+
+  /* ================= 合併廣播 ================= */
+
+  private markState() {
+    this.stateDirty = true;
+    this.scheduleFlush();
+  }
+
+  private dirtyItem(aid: string, id: string) {
+    let s = this.itemsDirty.get(aid);
+    if (!s) this.itemsDirty.set(aid, (s = new Set()));
+    s.add(id);
+    this.scheduleFlush();
+  }
+
+  private scheduleFlush() {
     if (this.flushTimer) return;
     this.flushTimer = setTimeout(() => this.flush(), FLUSH_MS);
   }
@@ -202,23 +1601,125 @@ export class RoomDO extends DurableObject<Env> {
 
   private flush() {
     this.flushTimer = null;
+    if (!this.meta) return;
     const sockets = this.openSockets();
     this.closing.clear();
-    const msgs: string[] = [];
-    if (this.pending.length) {
-      const events = this.pending;
-      this.pending = [];
-      msgs.push(
-        JSON.stringify({ t: 'patch', seq: events[events.length - 1]!.seq, events } satisfies ServerMessage),
-      );
+    const stateDirty = this.stateDirty;
+    const aggDirty = this.aggDirty;
+    const viewDirty = this.viewDirty;
+    const itemsDirty = this.itemsDirty;
+    const drags = this.drags;
+    const editingDirty = this.editingDirty;
+    this.stateDirty = false;
+    this.aggDirty = new Set();
+    this.viewDirty = new Set();
+    this.itemsDirty = new Map();
+    this.drags = new Map();
+    this.editingDirty = new Set();
+
+    const counts = stateDirty ? this.counts() : new Map<string, number>();
+    // 同一種角色看到的聚合結果相同，只算一次
+    const aggCache = new Map<string, string>();
+    // 變動的原始資料只讀一次
+    const rawItems = new Map<string, { rows: Map<string, RespRow | ObjRow>; gone: string[] }>();
+    const loadRaw = (aid: string) => {
+      let r = rawItems.get(aid);
+      if (r) return r;
+      const a = this.acts.get(aid);
+      const ids = [...(itemsDirty.get(aid) ?? [])];
+      const rows = new Map<string, RespRow | ObjRow>();
+      if (a && ids.length) {
+        const q = ids.map(() => '?').join(',');
+        const table = a.type === 'board' ? 'board_objects' : 'responses';
+        for (const row of this.sql.exec<RespRow | ObjRow>(
+          `SELECT * FROM ${table} WHERE id IN (${q})`,
+          ...ids,
+        ))
+          rows.set(row.id, row);
+      }
+      r = { rows, gone: ids.filter((id) => !rows.has(id)) };
+      rawItems.set(aid, r);
+      return r;
+    };
+
+    for (const ws of sockets) {
+      const att = ws.deserializeAttachment() as Attachment;
+      if (stateDirty) this.send(ws, this.stateMsg(att, counts));
+      const aid = this.targetAid(att);
+      if (aid !== att.viewAid || (aid && viewDirty.has(aid))) {
+        this.sendView(ws, att);
+        continue;
+      }
+      if (!aid) continue;
+      const a = this.acts.get(aid)!;
+      if (aggDirty.has(aid)) {
+        const key = `${aid}:${att.role}:${this.resultsHidden(a, att)}`;
+        let json = aggCache.get(key);
+        if (!json) {
+          json = JSON.stringify({ t: 'agg', seq: 0, aid, agg: this.aggFor(a, att) } satisfies ServerMessage);
+          aggCache.set(key, json);
+        }
+        this.rawSend(ws, json);
+      }
+      if (itemsDirty.has(aid)) {
+        const { rows, gone } = loadRaw(aid);
+        const up: Item[] = [];
+        const rm = [...gone];
+        const isBoard = a.type === 'board';
+        const textIds = isBoard ? [] : [...rows.keys()];
+        const lk = isBoard ? null : this.likesFor(aid, att.pid, textIds);
+        for (const [id, row] of rows) {
+          const it = isBoard
+            ? this.boardItem(a, row as ObjRow, att)
+            : this.textItem(a, row as RespRow, att, lk!.likes.get(id) ?? 0, lk!.liked.has(id));
+          if (it) up.push(it);
+          else rm.push(id);
+        }
+        this.send(ws, { t: 'items', seq: ++this.seq, aid, up, rm });
+      }
+      const d = drags.get(aid);
+      if (d?.size) {
+        const moves = [...d].filter(([, v]) => v.from !== ws).map(([id, v]) => ({ id, x: v.x, y: v.y }));
+        if (moves.length) this.send(ws, { t: 'drag', aid, moves });
+      }
+      if (editingDirty.has(aid)) {
+        const ed = this.editing.get(aid) ?? new Map();
+        this.send(ws, {
+          t: 'editing',
+          aid,
+          by: Object.fromEntries([...ed].filter(([, v]) => v.ws !== ws).map(([k, v]) => [k, v.name])),
+        });
+      }
     }
+
     if (this.presenceDirty) {
       this.presenceDirty = false;
       const byRole = { host: 0, stage: 0, participant: 0 };
-      for (const w of sockets) byRole[(w.deserializeAttachment() as Attachment).role]++;
-      msgs.push(JSON.stringify({ t: 'presence', online: sockets.length, byRole } satisfies ServerMessage));
+      const onlinePids = new Set<string>();
+      for (const w of sockets) {
+        const att = w.deserializeAttachment() as Attachment;
+        byRole[att.role]++;
+        if (att.role === 'participant') onlinePids.add(att.pid);
+      }
+      const base = { t: 'presence', online: sockets.length, byRole } as const;
+      const pub = JSON.stringify(base);
+      let hostMsg: string | null = null;
+      for (const w of sockets) {
+        const att = w.deserializeAttachment() as Attachment;
+        if (att.role === 'host') {
+          hostMsg ??= JSON.stringify({
+            ...base,
+            people: [...this.names].map(([pid, p]) => ({
+              pid,
+              name: p.name,
+              online: onlinePids.has(pid),
+              blocked: p.blocked,
+            })),
+          } satisfies ServerMessage);
+          this.rawSend(w, hostMsg);
+        } else this.rawSend(w, pub);
+      }
     }
-    for (const w of sockets) for (const m of msgs) this.rawSend(w, m);
   }
 
   private send(ws: WebSocket, msg: ServerMessage) {
@@ -231,4 +1732,18 @@ export class RoomDO extends DurableObject<Env> {
       /* 連線已關閉，下次 presence 會更新 */
     }
   }
+}
+
+function typeLabel(t: ActivityType): string {
+  return {
+    poll: '投票',
+    wordcloud: '文字雲',
+    opentext: '開放問答卡',
+    scale: '量表',
+    qa: 'QA 提問',
+    board: '協作白板',
+  }[t];
+}
+function idx(a: ActRow, list: ActRow[]): number {
+  return list.findIndex((x) => x.id === a.id) + 1;
 }

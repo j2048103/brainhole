@@ -1,0 +1,151 @@
+/**
+ * 講師登入（規格第 4、7 節）：Google 登入後由 Worker 驗證，再發放自己的 session cookie。
+ *
+ * 用「授權碼流程」：瀏覽器導向 Google → Google 帶 code 回到 /api/auth/callback →
+ * Worker 用 client secret 直接向 Google 換 ID token（伺服器對伺服器，不經過瀏覽器），
+ * 所以頁面不必載入 Google 的程式，內容安全政策維持只允許自己的網域。
+ */
+import type { Env } from './env';
+import { randomId, sign, verify } from './token';
+
+export const SESSION_COOKIE = 'irs_s';
+const STATE_COOKIE = 'irs_oauth';
+const DAY = 24 * 60 * 60 * 1000;
+/** 講師 session 7 天，可滑動延長 */
+export const SESSION_TTL = 7 * DAY;
+
+export interface TeacherSession {
+  /** Google 的不變代碼 sub */
+  sub: string;
+  email: string;
+  name: string;
+  exp: number;
+}
+
+export function getCookie(req: Request, name: string): string | null {
+  const raw = req.headers.get('cookie') ?? '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return null;
+}
+
+export function cookie(name: string, value: string, maxAgeSec: number, secure: boolean): string {
+  return [
+    `${name}=${encodeURIComponent(value)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    secure ? 'Secure' : '',
+    `Max-Age=${maxAgeSec}`,
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
+const isSecure = (req: Request) => new URL(req.url).protocol === 'https:';
+
+export async function readSession(req: Request, env: Env): Promise<TeacherSession | null> {
+  const v = getCookie(req, SESSION_COOKIE);
+  return v ? verify<TeacherSession>(v, env.TOKEN_SECRET) : null;
+}
+
+export async function sessionCookie(req: Request, env: Env, t: Omit<TeacherSession, 'exp'>): Promise<string> {
+  const value = await sign({ ...t, exp: Date.now() + SESSION_TTL }, env.TOKEN_SECRET);
+  return cookie(SESSION_COOKIE, value, SESSION_TTL / 1000, isSecure(req));
+}
+
+/** 滑動延長：剩不到一半時效時換一張新的 */
+export async function maybeRefresh(req: Request, env: Env, s: TeacherSession): Promise<string | null> {
+  if (s.exp - Date.now() > SESSION_TTL / 2) return null;
+  return sessionCookie(req, env, { sub: s.sub, email: s.email, name: s.name });
+}
+
+export function clearSession(req: Request): string {
+  return cookie(SESSION_COOKIE, '', 0, isSecure(req));
+}
+
+export const googleConfigured = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+
+const redirectUri = (req: Request) => `${new URL(req.url).origin}/api/auth/callback`;
+
+/** 第一步：導向 Google */
+export async function startLogin(req: Request, env: Env): Promise<Response> {
+  const state = randomId(16);
+  const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  u.searchParams.set('client_id', env.GOOGLE_CLIENT_ID!);
+  u.searchParams.set('redirect_uri', redirectUri(req));
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('scope', 'openid email profile');
+  u.searchParams.set('state', state);
+  u.searchParams.set('prompt', 'select_account');
+  const signed = await sign({ s: state, exp: Date.now() + 10 * 60 * 1000 }, env.TOKEN_SECRET);
+  return new Response(null, {
+    status: 302,
+    headers: { location: u.toString(), 'set-cookie': cookie(STATE_COOKIE, signed, 600, isSecure(req)) },
+  });
+}
+
+/** 第二步：Google 帶 code 回來，換 ID token 並取得身分 */
+export async function finishLogin(
+  req: Request,
+  env: Env,
+): Promise<{ ok: true; user: Omit<TeacherSession, 'exp'> } | { ok: false; reason: string }> {
+  const url = new URL(req.url);
+  const code = url.searchParams.get('code');
+  const state = url.searchParams.get('state');
+  const stateCookie = getCookie(req, STATE_COOKIE);
+  const st = stateCookie ? await verify<{ s: string; exp: number }>(stateCookie, env.TOKEN_SECRET) : null;
+  if (!code || !state || !st || st.s !== state) return { ok: false, reason: 'state' };
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID!,
+      client_secret: env.GOOGLE_CLIENT_SECRET!,
+      redirect_uri: redirectUri(req),
+      grant_type: 'authorization_code',
+    }),
+  });
+  if (!res.ok) return { ok: false, reason: 'exchange' };
+  const data = (await res.json()) as { id_token?: string };
+  if (!data.id_token) return { ok: false, reason: 'exchange' };
+  // ID token 直接從 Google 的 token 端點以 TLS 取得，依 OpenID 規範可不再驗簽，只檢查內容
+  const claims = decodeJwtPayload(data.id_token);
+  if (
+    !claims ||
+    claims.aud !== env.GOOGLE_CLIENT_ID ||
+    !['https://accounts.google.com', 'accounts.google.com'].includes(String(claims.iss)) ||
+    typeof claims.exp !== 'number' ||
+    claims.exp * 1000 < Date.now() ||
+    claims.email_verified !== true ||
+    typeof claims.sub !== 'string' ||
+    typeof claims.email !== 'string'
+  )
+    return { ok: false, reason: 'claims' };
+  return {
+    ok: true,
+    user: {
+      sub: 'g:' + claims.sub,
+      email: claims.email.toLowerCase(),
+      name: String(claims.name ?? claims.email).slice(0, 60),
+    },
+  };
+}
+
+export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
+  const part = jwt.split('.')[1];
+  if (!part) return null;
+  try {
+    const bin = atob(part.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((part.length + 3) % 4));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export const clearStateCookie = (req: Request) => cookie(STATE_COOKIE, '', 0, isSecure(req));

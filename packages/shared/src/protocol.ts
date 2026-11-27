@@ -1,93 +1,349 @@
 /**
  * 即時協定（規格第 6 節）。前端與房間之間只用一條 WebSocket，
  * 每則訊息都是帶 `t`（type）的 JSON，進出都經 Zod 驗證。
- * 第 0 階段只實作連線、在線狀態與講師廣播；活動訊息在第 1 階段加入。
+ *
+ * 同步方式：
+ * - 連線（或重連）時，房間送 `state`（場次與議程）與目前活動的 `view`（完整現狀）。
+ * - 之後房間每 100 毫秒把變化合併廣播：聚合型活動送 `agg`，物件型活動送 `items`。
+ * - 重連時一律重新拿完整現狀，所以不需要序號；畫面以最後收到的現狀為準。
+ * - 每筆寫入帶 `op`，房間記住處理過的 op，重送時回同一個 ack（冪等）。
  */
 import { z } from 'zod';
+import {
+  ActivityInfo,
+  ActivityStatus,
+  ActivityType,
+  CommonSettings,
+  IdentityMode,
+  ThemeId,
+} from './activities';
+import { BoardObj, BoardOp, objId } from './board';
 
-export const PROTOCOL_VERSION = 1;
-export const MAX_MESSAGE_BYTES = 16 * 1024;
+export const PROTOCOL_VERSION = 2;
+export const MAX_MESSAGE_BYTES = 64 * 1024;
 
 export const Role = z.enum(['host', 'stage', 'participant']);
 export type Role = z.infer<typeof Role>;
 
-const opId = z.string().min(6).max(64);
+const op = z.string().min(6).max(64);
+const aid = z.string().min(1).max(24);
+const itemId = z.string().min(1).max(64);
 
 /* ---------- 客戶端 → 房間 ---------- */
-export const ClientHello = z.object({
-  t: z.literal('hello'),
-  v: z.literal(PROTOCOL_VERSION),
-  /** 上次收到的序號，重連時用來補送 */
-  lastSeq: z.number().int().nonnegative().optional(),
-});
+export const ClientHello = z.object({ t: z.literal('hello'), v: z.literal(PROTOCOL_VERSION) });
+export const ClientPing = z.object({ t: z.literal('ping') });
 export const ClientPresence = z.object({
   t: z.literal('presence'),
   page: z.number().int().min(0).max(99).optional(),
-  editing: z.boolean().optional(),
 });
-export const ClientResync = z.object({ t: z.literal('resync'), fromSeq: z.number().int().nonnegative() });
-export const HostAnnounce = z.object({
-  t: z.literal('host.announce'),
-  op: opId,
-  text: z.string().trim().min(1).max(280),
+/** 講師預覽其他活動（學員與舞台永遠跟著目前活動） */
+export const ClientWatch = z.object({ t: z.literal('watch'), aid: aid.nullable() });
+
+/** 送出答案：data 依活動類型驗證（poll/scale/wordcloud/opentext/qa） */
+export const ClientSubmit = z.object({ t: z.literal('submit'), op, aid, data: z.unknown() });
+/** 修改、刪除自己的內容（開放問答卡、QA、文字雲的詞） */
+export const ClientEdit = z.object({ t: z.literal('edit'), op, aid, id: itemId, text: z.string().max(400) });
+export const ClientRemove = z.object({ t: z.literal('remove'), op, aid, id: itemId });
+/** 按讚、QA 贊同 */
+export const ClientReact = z.object({ t: z.literal('react'), op, aid, id: itemId, on: z.boolean() });
+
+export const ClientBoardOp = z.object({
+  t: z.literal('board.op'),
+  op,
+  aid,
+  ops: z.array(BoardOp).min(1).max(50),
 });
-export const ClientPing = z.object({ t: z.literal('ping') });
+/** 拖曳中的暫時位置：不寫入資料庫，合併後轉播 */
+export const ClientBoardDrag = z.object({
+  t: z.literal('board.drag'),
+  aid,
+  id: objId,
+  x: z.number().finite(),
+  y: z.number().finite(),
+});
+/** 「某人正在編輯」標示 */
+export const ClientBoardEditing = z.object({ t: z.literal('board.editing'), aid, id: objId.nullable() });
+
+/* --- 講師（只有講師憑證才會被接受） --- */
+export const SessionPatch = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  theme: ThemeId.optional(),
+  /** 不再接受新學員 */
+  locked: z.boolean().optional(),
+  /** 忽略詞：符合的內容自動隱藏，等待講師決定 */
+  ignoreWords: z.array(z.string().trim().min(1).max(30)).max(100).optional(),
+});
+export type SessionPatch = z.infer<typeof SessionPatch>;
+
+export const HostSession = z.object({ t: z.literal('host.session'), op, patch: SessionPatch });
+export const HostAdd = z.object({
+  t: z.literal('host.add'),
+  op,
+  type: ActivityType,
+  title: z.string().trim().max(80).default(''),
+  config: z.unknown().optional(),
+  common: CommonSettings.partial().optional(),
+  /** 放在哪個活動後面；沒給就放最後 */
+  after: aid.nullable().optional(),
+});
+export const HostUpdate = z.object({
+  t: z.literal('host.update'),
+  op,
+  aid,
+  title: z.string().trim().max(80).optional(),
+  /** 設定的部分欄位，房間會合併後重新驗證 */
+  config: z.record(z.string(), z.unknown()).optional(),
+  common: CommonSettings.partial().optional(),
+});
+export const HostRemove = z.object({ t: z.literal('host.remove'), op, aid });
+export const HostMove = z.object({ t: z.literal('host.move'), op, aid, to: z.number().int().min(0) });
+export const HostStatus = z.object({ t: z.literal('host.status'), op, aid, status: ActivityStatus });
+/** 切換目前活動（所有學員與舞台同步跳轉）；null = 回等待畫面 */
+export const HostCurrent = z.object({ t: z.literal('host.current'), op, aid: aid.nullable() });
+/** 審核：隱藏、置頂、標記已回答、鎖定、刪除任何內容 */
+export const HostModerate = z.object({
+  t: z.literal('host.moderate'),
+  op,
+  aid,
+  id: itemId,
+  hidden: z.boolean().optional(),
+  pinned: z.boolean().optional(),
+  answered: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  remove: z.boolean().optional(),
+});
+/** 文字雲：一鍵隱藏某個詞 */
+export const HostWord = z.object({
+  t: z.literal('host.word'),
+  op,
+  aid,
+  word: z.string().max(40),
+  hidden: z.boolean(),
+});
+/** 清除活動的所有作答（白板可只清一頁） */
+export const HostClear = z.object({
+  t: z.literal('host.clear'),
+  op,
+  aid,
+  frame: z.string().max(16).optional(),
+});
+/** 開放問答卡：從題庫隨機抽一題 */
+export const HostDraw = z.object({ t: z.literal('host.draw'), op, aid });
+/** 白板：依顏色或背景欄位自動排列 */
+export const HostArrange = z.object({
+  t: z.literal('host.arrange'),
+  op,
+  aid,
+  frame: z.string().max(16),
+  by: z.enum(['color', 'region']),
+});
+/** 封鎖學員（之後的寫入一律拒絕） */
+export const HostBlock = z.object({
+  t: z.literal('host.block'),
+  op,
+  pid: z.string().max(32),
+  blocked: z.boolean(),
+});
 
 export const ClientMessage = z.discriminatedUnion('t', [
   ClientHello,
-  ClientPresence,
-  ClientResync,
-  HostAnnounce,
   ClientPing,
+  ClientPresence,
+  ClientWatch,
+  ClientSubmit,
+  ClientEdit,
+  ClientRemove,
+  ClientReact,
+  ClientBoardOp,
+  ClientBoardDrag,
+  ClientBoardEditing,
+  HostSession,
+  HostAdd,
+  HostUpdate,
+  HostRemove,
+  HostMove,
+  HostStatus,
+  HostCurrent,
+  HostModerate,
+  HostWord,
+  HostClear,
+  HostDraw,
+  HostArrange,
+  HostBlock,
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
+/** 需要 ack 的訊息（帶 op） */
+export type ClientOpMessage = Extract<ClientMessage, { op: string }>;
 
 /* ---------- 房間 → 客戶端 ---------- */
-export const RoomEvent = z.discriminatedUnion('k', [
-  z.object({ k: z.literal('announce'), id: z.string(), text: z.string(), at: z.number() }),
-]);
-export type RoomEvent = z.infer<typeof RoomEvent>;
+export const SessionStatus = z.enum(['live', 'ended', 'archived']);
+export type SessionStatus = z.infer<typeof SessionStatus>;
 
-export const ServerSnapshot = z.object({
-  t: z.literal('snapshot'),
+export const SessionState = z.object({
+  id: z.string(),
+  code: z.string(),
+  title: z.string(),
+  mode: IdentityMode,
+  theme: ThemeId,
+  status: SessionStatus,
+  locked: z.boolean(),
+  /** 目前活動；null = 等待畫面 */
+  current: z.string().nullable(),
+  /** 忽略詞（只給講師） */
+  ignoreWords: z.array(z.string()).optional(),
+  createdAt: z.number(),
+});
+export type SessionState = z.infer<typeof SessionState>;
+
+/* --- 各活動的聚合結果 --- */
+export const PollAgg = z.object({ counts: z.array(z.number().int()), voters: z.number().int() });
+export const ScaleAgg = z.object({
+  n: z.number().int(),
+  items: z.array(
+    z.object({ avg: z.number().nullable(), n: z.number().int(), dist: z.array(z.number().int()) }),
+  ),
+});
+export const WordAgg = z.object({
+  people: z.number().int(),
+  words: z.array(z.object({ w: z.string(), n: z.number().int(), hidden: z.boolean().optional() })),
+});
+export type PollAgg = z.infer<typeof PollAgg>;
+export type ScaleAgg = z.infer<typeof ScaleAgg>;
+export type WordAgg = z.infer<typeof WordAgg>;
+export const Agg = z.union([PollAgg, ScaleAgg, WordAgg]);
+export type Agg = z.infer<typeof Agg>;
+
+/** 自己送出過的答案（只給本人） */
+export const Mine = z.object({
+  choices: z.array(z.number().int()).optional(),
+  ratings: z.array(z.number().int().nullable()).optional(),
+  words: z.array(z.object({ id: z.string(), w: z.string() })).optional(),
+});
+export type Mine = z.infer<typeof Mine>;
+
+/** 開放問答卡的卡片、QA 的問題 */
+export const TextItem = z.object({
+  id: z.string(),
+  text: z.string(),
+  /** 開放問答卡：作答時的題目 */
+  prompt: z.string().optional(),
+  name: z.string().optional(),
+  own: z.boolean(),
+  likes: z.number().int(),
+  liked: z.boolean(),
+  hidden: z.boolean(),
+  pinned: z.boolean(),
+  answered: z.boolean(),
+  at: z.number(),
+});
+export type TextItem = z.infer<typeof TextItem>;
+
+export const Item = z.union([BoardObj, TextItem]);
+export type Item = z.infer<typeof Item>;
+
+export const ActivityView = z.object({
+  aid: z.string(),
+  /** 聚合結果；作答期間隱藏結果時學員與舞台收到 null */
+  agg: Agg.nullable().optional(),
+  mine: Mine.optional(),
+  items: z.array(Item).optional(),
+});
+export type ActivityView = z.infer<typeof ActivityView>;
+
+export const ServerState = z.object({
+  t: z.literal('state'),
   seq: z.number().int(),
-  room: z.object({ code: z.string(), title: z.string(), createdAt: z.number() }),
+  session: SessionState,
+  /** 講師拿到整份議程；學員與舞台只拿到目前活動 */
+  agenda: z.array(ActivityInfo),
   you: z.object({ pid: z.string(), role: Role, name: z.string() }),
-  online: z.number().int(),
-  /** 最近的公開事件（第 0 階段：講師廣播） */
-  recent: z.array(z.object({ seq: z.number().int(), ev: RoomEvent })),
 });
-export const ServerPatch = z.object({
-  t: z.literal('patch'),
-  /** 這包最後一筆事件的序號；事件序號連續遞增 */
+export const ServerView = z.object({ t: z.literal('view'), seq: z.number().int(), view: ActivityView });
+export const ServerAgg = z.object({
+  t: z.literal('agg'),
   seq: z.number().int(),
-  events: z.array(z.object({ seq: z.number().int(), ev: RoomEvent })),
+  aid: z.string(),
+  agg: Agg.nullable(),
 });
+export const ServerItems = z.object({
+  t: z.literal('items'),
+  seq: z.number().int(),
+  aid: z.string(),
+  up: z.array(Item),
+  rm: z.array(z.string()),
+});
+export const ServerDrag = z.object({
+  t: z.literal('drag'),
+  aid: z.string(),
+  moves: z.array(z.object({ id: z.string(), x: z.number(), y: z.number() })),
+});
+export const ServerEditing = z.object({
+  t: z.literal('editing'),
+  aid: z.string(),
+  /** 物件 id → 正在編輯的人 */
+  by: z.record(z.string(), z.string()),
+});
+export const Person = z.object({
+  pid: z.string(),
+  name: z.string(),
+  online: z.boolean(),
+  blocked: z.boolean(),
+});
+export type Person = z.infer<typeof Person>;
 export const ServerPresence = z.object({
   t: z.literal('presence'),
   online: z.number().int(),
   byRole: z.object({ host: z.number().int(), stage: z.number().int(), participant: z.number().int() }),
+  /** 名單（只給講師） */
+  people: z.array(Person).optional(),
 });
-export const ServerAck = z.object({ t: z.literal('ack'), op: z.string(), seq: z.number().int().optional() });
+export const ServerAck = z.object({
+  t: z.literal('ack'),
+  op: z.string(),
+  /** 送出後自己的答案（樂觀更新轉為確認） */
+  mine: Mine.optional(),
+  /** 新建立項目的 id */
+  id: z.string().optional(),
+});
+export const ErrCode = z.enum([
+  'bad_message',
+  'forbidden',
+  'rate_limited',
+  'too_large',
+  'closed',
+  'limit',
+  'not_found',
+  'invalid',
+]);
+export type ErrCode = z.infer<typeof ErrCode>;
 export const ServerErr = z.object({
   t: z.literal('err'),
   op: z.string().optional(),
-  code: z.enum(['bad_message', 'forbidden', 'rate_limited', 'too_large', 'gap']),
+  code: ErrCode,
   msg: z.string().optional(),
 });
 export const ServerPong = z.object({ t: z.literal('pong') });
+/** 場次被刪除或憑證失效：客戶端停止重連 */
+export const ServerBye = z.object({
+  t: z.literal('bye'),
+  reason: z.enum(['deleted', 'blocked', 'stage_reset']),
+});
 
 export const ServerMessage = z.discriminatedUnion('t', [
-  ServerSnapshot,
-  ServerPatch,
+  ServerState,
+  ServerView,
+  ServerAgg,
+  ServerItems,
+  ServerDrag,
+  ServerEditing,
   ServerPresence,
   ServerAck,
   ServerErr,
   ServerPong,
+  ServerBye,
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
-export type ServerSnapshot = z.infer<typeof ServerSnapshot>;
-export type ServerPatch = z.infer<typeof ServerPatch>;
+export type ServerState = z.infer<typeof ServerState>;
 
 /** 解析並驗證一則客戶端訊息；失敗回傳 null。 */
 export function parseClientMessage(raw: string | ArrayBuffer): ClientMessage | null {
@@ -112,6 +368,47 @@ export function parseServerMessage(raw: string): ServerMessage | null {
 }
 
 /* ---------- HTTP API ---------- */
-export const CreateRoomRes = z.object({ code: z.string(), hostToken: z.string(), stageToken: z.string() });
-export const JoinReq = z.object({ code: z.string(), name: z.string().trim().max(30).optional() });
-export const JoinRes = z.object({ token: z.string(), pid: z.string(), name: z.string() });
+export const Me = z.object({ id: z.string(), email: z.string(), name: z.string(), admin: z.boolean() });
+export type Me = z.infer<typeof Me>;
+
+export const SessionRow = z.object({
+  id: z.string(),
+  title: z.string(),
+  code: z.string(),
+  mode: IdentityMode,
+  status: SessionStatus,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  participants: z.number().int(),
+});
+export type SessionRow = z.infer<typeof SessionRow>;
+
+export const CreateSessionReq = z.object({
+  title: z.string().trim().min(1).max(80),
+  mode: IdentityMode.default('anonymous'),
+  theme: ThemeId.default('blue'),
+});
+export const UpdateSessionReq = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  status: SessionStatus.optional(),
+});
+export const DeleteSessionReq = z.object({ confirm: z.string() });
+
+export const JoinInfo = z.object({
+  title: z.string(),
+  mode: IdentityMode,
+  theme: ThemeId,
+  open: z.boolean(),
+});
+export type JoinInfo = z.infer<typeof JoinInfo>;
+export const JoinReq = z.object({
+  code: z.string(),
+  name: z.string().trim().max(30).optional(),
+  /** 同一台裝置重新加入：帶上舊憑證就沿用身分 */
+  token: z.string().max(2048).optional(),
+});
+export const JoinRes = z.object({ token: z.string(), pid: z.string(), name: z.string(), sid: z.string() });
+export const TicketRes = z.object({ token: z.string() });
+export const StageRes = z.object({ token: z.string() });
+export const AllowEntry = z.object({ email: z.string(), addedAt: z.number(), owner: z.boolean() });
+export type AllowEntry = z.infer<typeof AllowEntry>;

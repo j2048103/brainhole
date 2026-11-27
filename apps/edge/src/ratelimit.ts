@@ -18,6 +18,12 @@ export class RateLimiter {
     return true;
   }
 
+  /** 只看不算：這個 key 目前是否已達上限 */
+  blocked(key: string, now = Date.now()): boolean {
+    const w = this.windows.get(key);
+    return !!w && now - w.start < this.windowMs && w.count >= this.limit;
+  }
+
   private prune(now: number) {
     for (const [k, w] of this.windows) if (now - w.start >= this.windowMs) this.windows.delete(k);
   }

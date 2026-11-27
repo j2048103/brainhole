@@ -3,8 +3,10 @@ export type Route =
   | { name: 'home' }
   | { name: 'join'; code: string }
   | { name: 'room'; code: string }
-  | { name: 'host'; code: string }
-  | { name: 'stage'; code: string }
+  | { name: 'dashboard' }
+  | { name: 'host'; sid: string }
+  | { name: 'stage'; sid: string }
+  | { name: 'admin' }
   | { name: 'design' }
   | { name: 'notfound' };
 
@@ -12,12 +14,12 @@ export function match(path: string): Route {
   const p = path.replace(/\/+$/, '') || '/';
   if (p === '/') return { name: 'home' };
   if (p === '/design') return { name: 'design' };
-  const m = p.match(/^\/(j|room|host|stage)\/([A-Za-z0-9]{4,12})$/);
-  if (m) {
-    const code = m[2]!.toUpperCase();
-    const name = m[1] === 'j' ? 'join' : (m[1] as 'room' | 'host' | 'stage');
-    return { name, code };
-  }
+  if (p === '/host') return { name: 'dashboard' };
+  if (p === '/admin') return { name: 'admin' };
+  let m = p.match(/^\/(j|room)\/([A-Za-z0-9]{4,12})$/);
+  if (m) return { name: m[1] === 'j' ? 'join' : 'room', code: m[2]!.toUpperCase() };
+  m = p.match(/^\/(host|stage)\/(s[A-Za-z0-9]{8,20})$/);
+  if (m) return m[1] === 'host' ? { name: 'host', sid: m[2]! } : { name: 'stage', sid: m[2]! };
   return { name: 'notfound' };
 }
 
@@ -35,3 +37,14 @@ class Router {
 }
 
 export const router = new Router();
+
+/** 站內連結：攔截點擊改用 router.go */
+export function link(node: HTMLAnchorElement) {
+  const onclick = (e: MouseEvent) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    router.go(node.getAttribute('href') ?? '/');
+  };
+  node.addEventListener('click', onclick);
+  return { destroy: () => node.removeEventListener('click', onclick) };
+}

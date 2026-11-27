@@ -1,11 +1,11 @@
 /**
  * 簽章憑證：base64url(JSON).base64url(HMAC-SHA256)。
- * 第 0 階段用於參與者、舞台與講師；第 1 階段講師改用 Google 登入後的 session cookie。
+ * 用於參與者憑證、舞台唯讀憑證、講師連線票券，以及講師登入的 session cookie。
  */
 import type { Role } from '@irs/shared';
 
 export interface TokenClaims {
-  /** 加入碼（房間） */
+  /** 場次 id（房間） */
   r: string;
   /** 參與者 id */
   p: string;
@@ -14,6 +14,8 @@ export interface TokenClaims {
   n: string;
   /** 到期時間（毫秒） */
   exp: number;
+  /** 舞台憑證的金鑰版本；講師重新產生後舊連結失效 */
+  k?: string;
 }
 
 const enc = new TextEncoder();
@@ -44,6 +46,10 @@ function unb64url(s: string): Uint8Array {
 }
 
 export async function signToken(claims: TokenClaims, secret: string): Promise<string> {
+  return sign(claims, secret);
+}
+
+export async function sign(claims: object, secret: string): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(claims)));
   const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await key(secret), enc.encode(body)));
   return `${body}.${b64url(sig)}`;
@@ -54,12 +60,20 @@ export async function verifyToken(
   secret: string,
   now = Date.now(),
 ): Promise<TokenClaims | null> {
+  return verify<TokenClaims>(token, secret, now);
+}
+
+export async function verify<T extends { exp: number }>(
+  token: string,
+  secret: string,
+  now = Date.now(),
+): Promise<T | null> {
   const [body, sig] = token.split('.');
   if (!body || !sig || token.length > 2048) return null;
   try {
     const ok = await crypto.subtle.verify('HMAC', await key(secret), unb64url(sig), enc.encode(body));
     if (!ok) return null;
-    const c = JSON.parse(new TextDecoder().decode(unb64url(body))) as TokenClaims;
+    const c = JSON.parse(new TextDecoder().decode(unb64url(body))) as T;
     if (typeof c.exp !== 'number' || c.exp < now) return null;
     return c;
   } catch {

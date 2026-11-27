@@ -1,47 +1,147 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  /** 學員參與畫面（第 0 階段：等待區 + 講師廣播）。 */
-  import { onDestroy } from 'svelte';
+  /** 學員參與畫面（手機直向為起點）：等待區、目前活動的作答畫面、可選的即時結果。 */
+  import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
-  import { loadToken } from '../lib/api';
+  import Countdown from '../lib/ui/Countdown.svelte';
+  import Toggle from '../lib/ui/Toggle.svelte';
+  import { dropToken, loadToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
   import { router } from '../lib/router.svelte';
-  import { t } from '../lib/strings';
+  import { prefs, type Size } from '../lib/prefs.svelte';
+  import { t, statusIcon, statusTone } from '../lib/strings';
+  import { activityHeadline } from '@irs/shared';
+  import { participants } from '../activities/registry';
+  import Result from '../activities/Result.svelte';
+  import Board from '../activities/board/Board.svelte';
 
   let { code: codeProp }: { code: string } = $props();
-  // 每次換房間都會重建元件（App 的 {#key}），所以只取初始值
   const code = untrack(() => codeProp);
-  const stored = loadToken(code, 'participant');
+  const stored = loadToken('participant', code);
   if (!stored) router.go(`/j/${code}`, true);
-  const room = stored ? new RoomClient(stored.token) : null;
-  onDestroy(() => room?.close());
-  const last = $derived(room?.events.at(-1)?.ev);
+  const room = stored ? new RoomClient(async () => stored.token) : null;
+  onDestroy(() => {
+    room?.close();
+    prefs.useSession(null);
+  });
+
+  $effect(() => {
+    if (room?.session) prefs.useSession(room.session.theme);
+  });
+
+  const act = $derived(room?.activity ?? null);
+  const Comp = $derived(act ? participants[act.type] : undefined);
+  let showLive = $state(localStorage.getItem('irs.showLive') === '1');
+  $effect(() => {
+    try {
+      localStorage.setItem('irs.showLive', showLive ? '1' : '0');
+    } catch {}
+  });
+  const showResults = $derived(
+    act && act.type !== 'board' && (act.status === 'revealed' || (showLive && act.status !== 'draft')),
+  );
+  const sizes: [Size, string][] = [
+    ['standard', 'A'],
+    ['large', 'A+'],
+    ['xlarge', 'A++'],
+  ];
+  function rejoin() {
+    dropToken('participant', code);
+    router.go(`/j/${code}`, true);
+  }
 </script>
 
 {#if room}
   <ConnectionBanner status={room.status} />
-  <main class="mx-auto flex min-h-dvh max-w-md flex-col gap-5 px-4 py-6">
+  <main
+    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(24px,env(safe-area-inset-bottom))]"
+  >
     <header class="flex items-center justify-between gap-3">
-      <Brand size={36} />
+      <Brand size={32} />
       <span
         class="chip rounded-full bg-primary-soft px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
         >● {t.online} {room.byRole.participant || room.online}</span
       >
     </header>
-    <p class="text-muted">{room.title} · 你是 <b class="text-text">{room.you?.name ?? stored?.name}</b></p>
-    {#if last?.k === 'announce'}
-      <Card class="border-primary">
-        <div class="mb-1 text-[length:var(--fs-small)] text-muted">講師說</div>
-        <p class="m-0 text-[length:var(--fs-h2)] font-semibold" aria-live="polite">{last.text}</p>
+    <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-small)] text-muted">
+      <span class="break-words"
+        >{room.session?.title ?? ''} · {t.room.youAre}
+        <b class="text-text">{room.you?.name ?? stored?.name}</b></span
+      >
+      <div class="no-select flex gap-1" role="radiogroup" aria-label={t.room.fontSize}>
+        {#each sizes as [s, label] (s)}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={prefs.size === s}
+            aria-label="{t.room.fontSize} {label}"
+            class="min-h-9 min-w-10 rounded-lg px-2 font-bold {prefs.size === s
+              ? 'bg-primary text-on-primary'
+              : 'bg-surface-2 text-text'}"
+            onclick={() => prefs.set({ size: s })}>{label}</button
+          >
+        {/each}
+      </div>
+    </div>
+
+    {#if room.status === 'unauthorized' || room.status === 'deleted' || room.status === 'blocked'}
+      <Card class="py-10 text-center">
+        <p class="m-0 text-[length:var(--fs-h2)] font-semibold">
+          {room.status === 'deleted' ? t.deleted : room.status === 'blocked' ? t.blocked : t.unauthorized}
+        </p>
+        {#if room.status === 'unauthorized'}<div class="mt-4">
+            <Button onclick={rejoin}>{t.join}</Button>
+          </div>{/if}
+      </Card>
+    {:else if !act}
+      <Card class="py-12 text-center">
+        <div class="text-6xl" aria-hidden="true">🎩</div>
+        <h2 class="mt-3">{t.waiting}</h2>
+        <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
+        <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
       </Card>
     {:else}
-      <Card class="py-12 text-center">
-        <div class="text-5xl" aria-hidden="true">🎩</div>
-        <h2 class="mt-3">{t.waiting}</h2>
-        <p class="mt-2 text-muted">{t.tagline}</p>
-      </Card>
+      {#key act.id}
+        <section class="flex flex-col gap-4" aria-labelledby="act-title">
+          <div class="flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-[length:var(--fs-small)]">
+              <span class="chip rounded-full bg-surface-2 px-3 py-1 font-semibold"
+                >{t.typeIcon[act.type]} {t.type[act.type]}</span
+              >
+              {#if act.status !== 'open'}
+                <span class="chip rounded-full px-3 py-1 font-semibold {statusTone[act.status]}"
+                  >{statusIcon[act.status]} {t.status[act.status]}</span
+                >
+              {/if}
+              <Countdown until={act.closesAt} />
+            </div>
+            <h1 id="act-title" class="break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            {#if act.title && activityHeadline({ ...act, title: '' })}
+              <p class="m-0 text-[length:var(--fs-h2)] break-words">
+                {activityHeadline({ ...act, title: '' })}
+              </p>
+            {/if}
+          </div>
+          {#if act.type === 'board'}
+            <Board {act} {room} role="participant" />
+          {:else}
+            <Card>
+              {#if Comp}<Comp {act} {room} />{/if}
+              {#if act.status === 'closed'}<p class="m-0 mt-2 text-muted">{t.room.closed}</p>{/if}
+            </Card>
+            {#if act.type === 'poll' || act.type === 'scale' || act.type === 'wordcloud'}
+              {#if act.status !== 'revealed'}
+                <Toggle label={t.room.showResults} bind:checked={showLive} />
+              {/if}
+              {#if showResults}
+                <Card><Result {act} {room} role="participant" /></Card>
+              {/if}
+            {/if}
+          {/if}
+        </section>
+      {/key}
     {/if}
   </main>
 {/if}

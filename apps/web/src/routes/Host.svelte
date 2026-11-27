@@ -1,108 +1,234 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  /** 講師控制台（第 0 階段：在線人數、廣播、開啟舞台）。 */
-  import { onDestroy } from 'svelte';
+  /**
+   * 講師控制台（規格第 9 節）：左側議程、中間預覽、右側設定；手機上改為底部切換的遙控模式。
+   * 講師可以從兩個裝置同時登入（筆電控制、手機遙控）。
+   */
+  import { onDestroy, untrack } from 'svelte';
+  import { activityHeadline, type ActivityStatus } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
-  import { loadToken } from '../lib/api';
+  import Countdown from '../lib/ui/Countdown.svelte';
+  import * as api from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
+  import { router } from '../lib/router.svelte';
+  import { prefs } from '../lib/prefs.svelte';
+  import { t, statusIcon, statusTone } from '../lib/strings';
+  import { copyText } from '../lib/util';
+  import Result from '../activities/Result.svelte';
+  import Agenda from './host/Agenda.svelte';
+  import Settings from './host/Settings.svelte';
+  import SessionPanel from './host/SessionPanel.svelte';
+  import People from './host/People.svelte';
 
-  let { code: codeProp }: { code: string } = $props();
-  // 每次換房間都會重建元件（App 的 {#key}），所以只取初始值
-  const code = untrack(() => codeProp);
-  const host = loadToken(code, 'host');
-  const stage = loadToken(code, 'stage');
-  const room = host ? new RoomClient(host.token) : null;
-  onDestroy(() => room?.close());
+  let { sid: sidProp }: { sid: string } = $props();
+  const sid = untrack(() => sidProp);
+  const room = new RoomClient(() => api.hostTicket(sid));
+  onDestroy(() => {
+    room.close();
+    prefs.useSession(null);
+  });
+  $effect(() => {
+    if (room.session) prefs.useSession(room.session.theme);
+  });
 
-  let text = $state('');
-  let sending = $state(false);
+  let sel = $state<string | null>(null);
+  let tab = $state<'agenda' | 'preview' | 'settings' | 'session' | 'people'>('preview');
   let note = $state('');
-  const joinUrl = `${location.origin}/j/${code}`;
-  const stageUrl = stage ? `${location.origin}/stage/${code}#t=${encodeURIComponent(stage.token)}` : '';
-
-  async function send(e: SubmitEvent) {
-    e.preventDefault();
-    if (!room || !text.trim()) return;
-    sending = true;
-    const ok = await room.announce(text.trim());
-    sending = false;
-    if (ok) {
-      text = '';
-      note = '已送出';
-    } else note = '沒有送出，內容保留，請再試一次';
+  // 預設選目前活動或第一個
+  // 剛新增的活動要等房間廣播議程才會出現，所以只有「曾經出現又不見了」才換選取
+  const seen = new Set<string>();
+  $effect(() => {
+    for (const a of room.agenda) seen.add(a.id);
+    if (sel && (room.agenda.some((a) => a.id === sel) || !seen.has(sel))) return;
+    const next = room.session?.current ?? room.agenda[0]?.id ?? null;
+    if (next !== sel) select(next);
+  });
+  function select(aid: string | null) {
+    sel = aid;
+    room.watch(aid);
+    if (aid && tab === 'agenda') tab = 'preview';
   }
+  const act = $derived(sel ? (room.agenda.find((a) => a.id === sel) ?? null) : null);
+  const viewing = $derived(act && room.aid === act.id);
+  const joinUrl = $derived(room.session ? `${location.origin}/j/${room.session.code}` : '');
 
-  async function copyInvite() {
-    const msg = `請加入「${room?.title ?? ''}」\n${joinUrl}\n加入碼：${code}`;
+  async function openStage(reset = false) {
     try {
-      await navigator.clipboard.writeText(msg);
-      note = '邀請文字已複製';
+      const token = await api.stageToken(sid, reset);
+      if (!reset) open(`/stage/${sid}#t=${encodeURIComponent(token)}`, `stage-${sid}`);
+      else note = '舞台連結已重新產生，請重新開啟舞台';
     } catch {
-      note = joinUrl;
+      note = '無法開啟舞台';
     }
   }
+  async function invite() {
+    if (!room.session) return;
+    const ok = await copyText(t.host.inviteText(room.session.title, joinUrl, room.session.code));
+    note = ok ? t.host.inviteCopied : joinUrl;
+    setTimeout(() => (note = ''), 2500);
+  }
+  const setStatus = (status: ActivityStatus) => act && room.send({ t: 'host.status', aid: act.id, status });
+  const present = () => act && room.send({ t: 'host.current', aid: act.id });
+  const nextStatus: Record<ActivityStatus, ActivityStatus[]> = {
+    draft: ['open'],
+    open: ['closed'],
+    closed: ['revealed', 'open'],
+    revealed: ['open', 'closed'],
+  };
+  /** 一鍵「開放並投影」 */
+  async function go() {
+    if (!act) return;
+    if (act.status === 'draft') await room.send({ t: 'host.status', aid: act.id, status: 'open' });
+    await room.send({ t: 'host.current', aid: act.id });
+  }
+  const tabs = [
+    ['agenda', t.host.agenda],
+    ['preview', t.host.preview],
+    ['settings', t.host.settings],
+    ['session', t.host.session],
+    ['people', t.host.people],
+  ] as const;
 </script>
 
-{#if !room}
+<ConnectionBanner status={room.status} />
+{#if room.status === 'unauthorized'}
   <main class="mx-auto max-w-md px-4 py-10">
-    <Card
-      ><h2>沒有這個場次的講師權限</h2>
-      <p class="text-muted">請在建立場次的同一台裝置上開啟。</p></Card
-    >
-  </main>
-{:else}
-  <ConnectionBanner status={room.status} />
-  <main class="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6">
-    <header class="toolbar flex flex-wrap items-center justify-between gap-3">
-      <Brand size={36} />
-      <div class="flex gap-2">
-        <Button variant="secondary" onclick={copyInvite}>複製邀請</Button>
-        {#if stageUrl}<Button onclick={() => open(stageUrl, '_blank')}>開啟舞台</Button>{/if}
-      </div>
-    </header>
-    <div class="grid gap-5 md:grid-cols-3">
-      <Card>
-        <div class="text-muted">場次</div>
-        <h2>{room.title}</h2>
-        <div class="mt-3 text-muted">加入碼</div>
-        <div class="text-[length:var(--fs-h1)] font-bold tracking-[0.2em]">{code}</div>
-      </Card>
-      <Card>
-        <div class="text-muted">在線</div>
-        <div class="text-6xl font-bold" aria-live="polite">{room.byRole.participant}</div>
-        <div class="text-[length:var(--fs-small)] text-muted">
-          學員 · 舞台 {room.byRole.stage} · 講師 {room.byRole.host}
-        </div>
-      </Card>
-      <Card>
-        <form class="flex h-full flex-col gap-3" onsubmit={send}>
-          <label for="ann" class="font-semibold">廣播給所有人</label>
-          <textarea
-            id="ann"
-            bind:value={text}
-            maxlength="280"
-            rows="3"
-            class="rounded-[var(--radius)] border-2 border-border bg-surface p-3 text-text outline-none focus:border-primary"
-          ></textarea>
-          <Button type="submit" disabled={sending || !text.trim()}>{sending ? '送出中…' : '送出'}</Button>
-          <p class="m-0 min-h-6 text-[length:var(--fs-small)] text-muted" aria-live="polite">{note}</p>
-        </form>
-      </Card>
-    </div>
     <Card>
-      <h2 class="mb-3">廣播紀錄</h2>
-      {#if room.events.length === 0}<p class="text-muted">還沒有廣播。</p>{/if}
-      <ol class="m-0 flex list-none flex-col gap-2 p-0">
-        {#each [...room.events].reverse() as e (e.seq)}
-          <li class="rounded-xl bg-surface-2 px-4 py-2">
-            <span class="text-muted">#{e.seq}</span>
-            {e.ev.text}
-          </li>
-        {/each}
-      </ol>
+      <h2>沒有這個場次的講師權限</h2>
+      <p class="text-muted">請先登入，或確認這是你建立的場次。</p>
+      <Button onclick={() => router.go('/host')}>{t.host.mySessions}</Button>
     </Card>
   </main>
+{:else if room.status === 'deleted'}
+  <main class="mx-auto max-w-md px-4 py-10"><Card><h2>{t.deleted}</h2></Card></main>
+{:else}
+  <div class="flex min-h-dvh flex-col">
+    <header
+      class="toolbar sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2"
+    >
+      <button
+        type="button"
+        class="border-0 bg-transparent p-0"
+        aria-label={t.host.mySessions}
+        onclick={() => router.go('/host')}><Brand size={32} /></button
+      >
+      <div class="min-w-0 flex-1">
+        <div class="truncate font-bold">{room.session?.title ?? ''}</div>
+        <div class="flex flex-wrap gap-x-3 text-[length:var(--fs-small)] text-muted">
+          <span>{t.joinCode} <b class="tracking-[0.2em] text-text">{room.session?.code ?? ''}</b></span>
+          <span>● {room.byRole.participant} {t.people}</span>
+          {#if room.session?.locked}<span class="text-warn">⏸ {t.joinPage.locked}</span>{/if}
+          {#if room.session && room.session.status !== 'live'}<span class="text-warn"
+              >{t.host.status[room.session.status]}</span
+            >{/if}
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button onclick={() => openStage(false)}>📽 {t.host.openStage}</Button>
+      </div>
+      {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
+          {note}
+        </p>{/if}
+    </header>
+
+    <!-- 手機：底部分頁；桌面：三欄 -->
+    <div class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
+      <aside class="{tab === 'agenda' ? '' : 'hidden'} lg:block">
+        <Agenda {room} {sel} onselect={select} />
+        <div class="mt-6 hidden lg:block"><People {room} /></div>
+      </aside>
+
+      <section class="{tab === 'preview' ? '' : 'hidden'} min-w-0 lg:block" aria-label={t.host.preview}>
+        {#if act}
+          <div class="mb-3 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                class="chip rounded-full px-3 py-1 text-[length:var(--fs-small)] font-semibold {statusTone[
+                  act.status
+                ]}">{statusIcon[act.status]} {t.status[act.status]}</span
+              >
+              {#if room.session?.current === act.id}
+                <span
+                  class="chip rounded-full bg-primary px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary"
+                  >📽 {t.host.presenting}</span
+                >
+              {/if}
+              <Countdown until={act.closesAt} />
+              <span class="text-[length:var(--fs-small)] text-muted">{act.count} {t.stage.responses}</span>
+            </div>
+            <h1 class="break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            <div class="flex flex-wrap gap-2">
+              {#if room.session?.current !== act.id}
+                <Button size="lg" onclick={act.status === 'draft' ? go : present}
+                  >📽 {act.status === 'draft' ? '開放並投影' : t.host.present}</Button
+                >
+              {/if}
+              {#each nextStatus[act.status] as s (s)}
+                <Button
+                  variant={s === 'open' || s === 'revealed' ? 'primary' : 'secondary'}
+                  size="lg"
+                  onclick={() => setStatus(s)}>{statusIcon[s]} {t.statusAction[s]}</Button
+                >
+              {/each}
+              {#if act.type === 'opentext'}
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onclick={() => room.send({ t: 'host.draw', aid: act.id })}>{t.opentext.draw}</Button
+                >
+              {/if}
+            </div>
+          </div>
+          <Card>
+            {#if viewing}
+              {#key act.id}<Result {act} {room} role="host" />{/key}
+            {:else}
+              <p class="text-muted">{t.loading}</p>
+            {/if}
+          </Card>
+        {:else}
+          <Card class="py-12 text-center">
+            <div class="text-5xl" aria-hidden="true">🎩</div>
+            <p class="mt-3 text-muted">{t.host.noActivities}</p>
+          </Card>
+        {/if}
+      </section>
+
+      <aside
+        class="{tab === 'settings' || tab === 'session' ? '' : 'hidden'} flex flex-col gap-6 lg:flex"
+        aria-label={t.host.settings}
+      >
+        <div class="{tab === 'settings' ? '' : 'hidden'} lg:block">
+          {#if act}
+            <Card>
+              {#key act.id}<Settings {act} {room} {sid} named={room.session?.mode === 'named'} />{/key}
+            </Card>
+          {/if}
+        </div>
+        <div class="{tab === 'session' ? '' : 'hidden'} lg:block">
+          {#if room.session}<Card><SessionPanel {room} {sid} onstage={openStage} /></Card>{/if}
+        </div>
+      </aside>
+      <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>
+    </div>
+
+    <nav
+      class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+      aria-label={t.host.remote}
+    >
+      {#each tabs as [k, label] (k)}
+        <button
+          type="button"
+          class="min-h-14 border-0 bg-transparent text-[length:var(--fs-small)] font-semibold {tab === k
+            ? 'text-primary'
+            : 'text-muted'}"
+          aria-current={tab === k ? 'page' : undefined}
+          onclick={() => (tab = k)}>{label}</button
+        >
+      {/each}
+    </nav>
+  </div>
 {/if}
