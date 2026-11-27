@@ -474,7 +474,8 @@ export const t = {
   },
   help: {
     title: '使用說明',
-    link: '使用說明',
+    link: '❓ 使用說明',
+    toc: '目錄',
   },
   lang: {
     label: 'Language',

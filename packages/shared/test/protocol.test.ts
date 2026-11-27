@@ -12,6 +12,7 @@ import {
   normalizeJoinCode,
   normalizeWord,
   parseClientMessage,
+  parseServerMessage,
   parseConfig,
   randomJoinCode,
   simplifyPoints,
@@ -200,5 +201,42 @@ describe('stage 2', () => {
       }),
     );
     expect(m?.t).toBe('board.op');
+  });
+});
+
+describe('stage 3', () => {
+  const p = (o: unknown) => parseClientMessage(JSON.stringify(o));
+  it('accepts pulse, emote and pick messages', () => {
+    expect(p({ t: 'pulse', op: 'op-123456', v: 'fast' })?.t).toBe('pulse');
+    expect(p({ t: 'pulse', op: 'op-123456', v: null })?.t).toBe('pulse');
+    expect(p({ t: 'emote', e: '👏' })?.t).toBe('emote');
+    expect(p({ t: 'host.pick', op: 'op-123456' })).toMatchObject({ fresh: true });
+    expect(p({ t: 'host.pulseReset', op: 'op-123456' })?.t).toBe('host.pulseReset');
+  });
+  it('rejects unknown pulse values and emotes', () => {
+    expect(p({ t: 'pulse', op: 'op-123456', v: 'bored' })).toBeNull();
+    expect(p({ t: 'emote', e: '💩' })).toBeNull();
+  });
+  it('defaults pulse on for old sessions', () => {
+    const m = parseServerMessage(
+      JSON.stringify({
+        t: 'state',
+        seq: 1,
+        session: {
+          id: 's1',
+          code: 'ABC234',
+          title: 'x',
+          mode: 'anonymous',
+          theme: 'teal',
+          status: 'live',
+          locked: false,
+          current: null,
+          createdAt: 1,
+        },
+        agenda: [],
+        you: { pid: 'p', role: 'participant', name: 'n' },
+      }),
+    );
+    expect(m?.t === 'state' && m.session.pulse).toBe(true);
   });
 });

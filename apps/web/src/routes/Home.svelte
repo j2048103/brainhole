@@ -1,5 +1,6 @@
 <script lang="ts">
   import Brand from '../lib/ui/Brand.svelte';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
@@ -20,7 +21,7 @@
 
 <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
   <h1 class="sr-only">{t.brand} {t.brandEn}</h1>
-  <Brand size={56} tagline />
+  <div class="flex items-start justify-between gap-3"><Brand size={56} tagline /><LangSwitch /></div>
   <Card>
     <form class="flex flex-col gap-4" onsubmit={goJoin}>
       <Field
@@ -41,5 +42,7 @@
   </Card>
   <p class="text-center">
     <a class="text-primary-ink underline" href="/host" use:link>{t.joinPage.teacherLink}</a>
+    ·
+    <a class="text-primary-ink underline" href="/help" use:link>{t.help.title}</a>
   </p>
 </main>

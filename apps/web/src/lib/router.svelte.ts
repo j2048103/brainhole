@@ -10,12 +10,14 @@ export type Route =
   | { name: 'invite'; token: string }
   | { name: 'admin' }
   | { name: 'design' }
+  | { name: 'help' }
   | { name: 'notfound' };
 
 export function match(path: string): Route {
   const p = path.replace(/\/+$/, '') || '/';
   if (p === '/') return { name: 'home' };
   if (p === '/design') return { name: 'design' };
+  if (p === '/help') return { name: 'help' };
   if (p === '/host') return { name: 'dashboard' };
   if (p === '/admin') return { name: 'admin' };
   let m = p.match(/^\/(j|room)\/([A-Za-z0-9]{4,12})$/);

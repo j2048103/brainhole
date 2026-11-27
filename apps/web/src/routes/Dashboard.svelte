@@ -89,6 +89,7 @@
     {#if me}
       <h1 class="sr-only">{t.host.mySessions}</h1>
       <div class="flex flex-wrap items-center gap-2">
+        <a href="/help" use:link class="font-semibold text-primary-ink underline">{t.help.link}</a>
         <span class="text-muted">{me.name}</span>
         {#if me.admin}<Button variant="ghost" onclick={() => router.go('/admin')}>{t.host.admin}</Button>{/if}
         <Button

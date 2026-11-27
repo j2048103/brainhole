@@ -2,6 +2,7 @@
   /** 學員參與畫面（手機直向為起點）：等待區、目前活動的作答畫面、可選的即時結果。 */
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
@@ -66,6 +67,8 @@
         class="chip rounded-full bg-primary-soft px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
         >● {t.online} {room.byRole.participant || room.online}</span
       >
+      <span class="flex-1"></span>
+      <LangSwitch />
     </header>
     <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-small)] text-muted">
       <span class="break-words"
