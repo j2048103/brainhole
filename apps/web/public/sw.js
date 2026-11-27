@@ -3,12 +3,12 @@ const CACHE_NAME = 'brainhole-v9';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
-  '/logo-v3.svg',
-  '/favicon-v3.ico',
-  '/apple-touch-icon-v3.png',
-  '/icon-192-v3.png',
-  '/icon-512-v3.png',
-  '/icon-maskable-512-v3.png',
+  '/favicon-32-v4.png',
+  '/favicon-v4.ico',
+  '/apple-touch-icon-v4.png',
+  '/icon-192-v4.png',
+  '/icon-512-v4.png',
+  '/icon-maskable-512-v4.png',
 ];
 
 self.addEventListener('install', (e) => {

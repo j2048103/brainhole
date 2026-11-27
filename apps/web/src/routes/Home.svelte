@@ -24,7 +24,7 @@
 <main class="relative z-[1] mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col gap-6 px-4 py-6">
   <div class="flex justify-end"><LangSwitch /></div>
   <section class="flex flex-col items-center gap-2 pt-4 text-center">
-    <LogoMark size={104} />
+    <LogoMark size={150} />
     <h1 class="mt-2 flex items-baseline gap-2 text-[56px] leading-none">
       {t.brand}<span class="en text-muted">{t.brandEn}</span>
     </h1>
