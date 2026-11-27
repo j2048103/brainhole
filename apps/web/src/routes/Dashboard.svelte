@@ -2,6 +2,8 @@
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
   import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
+  import Footer from '../lib/ui/Footer.svelte';
+  import Icon from '../lib/ui/Icon.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
@@ -30,7 +32,7 @@
 
   let title = $state('');
   let mode = $state<IdentityMode>('anonymous');
-  let theme = $state<ThemeId>('blue');
+  let theme = $state<ThemeId>('coral');
   let busy = $state(false);
   let devEmail = $state('dev@example.com');
 
@@ -221,7 +223,8 @@
                         >{tp.builtin ? t.templates.builtin : t.templates.mine} · {t.templates.activities(
                           tp.count,
                         )}
-                        · {tp.types.map((ty) => t.typeIcon[ty]).join('')}</span
+                        ·
+                        {#each tp.types as ty, i (i)}<Icon name={ty} />{/each}</span
                       >
                     {/if}
                   </button>
@@ -328,6 +331,7 @@
       >
     </p>
   {/if}
+  <Footer />
 </main>
 
 <Confirm

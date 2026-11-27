@@ -1,11 +1,13 @@
 <script lang="ts">
   /** 對話框：點背景空白處即可關閉，右上角 X 也保留（Winnie 的 PWA 固定設定）。 */
   import type { Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
   let {
     open = $bindable(false),
     title,
+    wide = false,
     children,
-  }: { open?: boolean; title: string; children: Snippet } = $props();
+  }: { open?: boolean; title: string; wide?: boolean; children: Snippet } = $props();
   let dlg: HTMLDialogElement;
 
   $effect(() => {
@@ -21,11 +23,11 @@
   }
 </script>
 
-<dialog bind:this={dlg} {onclick} onclose={() => (open = false)} aria-labelledby="dlg-title">
+<dialog bind:this={dlg} class:wide {onclick} onclose={() => (open = false)} aria-labelledby="dlg-title">
   <div class="body">
     <div class="mb-4 flex items-center justify-between gap-4">
       <h2 id="dlg-title">{title}</h2>
-      <button class="x" aria-label="關閉" onclick={() => (open = false)}>✕</button>
+      <button class="x" aria-label="關閉" onclick={() => (open = false)}><Icon name="x" /></button>
     </div>
     {@render children()}
   </div>
@@ -44,8 +46,11 @@
     width: min(520px, calc(100vw - 32px));
     box-shadow: 0 20px 60px rgb(0 0 0 / 0.3);
   }
+  dialog.wide {
+    width: min(880px, calc(100vw - 32px));
+  }
   dialog::backdrop {
-    background: rgb(10 15 20 / 0.5);
+    background: var(--c-overlay);
   }
   .body {
     padding: 24px;
@@ -58,6 +63,8 @@
     background: transparent;
     color: inherit;
     font-size: 22px;
+    display: grid;
+    place-items: center;
     cursor: pointer;
   }
   .x:hover {

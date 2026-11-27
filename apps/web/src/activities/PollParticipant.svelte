@@ -52,15 +52,16 @@
         disabled={!open || locked}
         onclick={() => toggle(i)}
         class="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border-2 px-4 text-left text-[length:var(--fs-button)] font-semibold {on
-          ? 'border-primary bg-primary-soft text-on-primary-soft'
-          : 'border-border bg-surface text-text'} disabled:opacity-70"
+          ? 'border-primary bg-primary-soft text-on-primary-soft shadow-[0_2px_0_var(--c-primary)]'
+          : 'border-border bg-surface text-text shadow-[0_2px_0_var(--c-border)]'} disabled:opacity-70"
       >
         <span
           aria-hidden="true"
-          class="grid h-7 w-7 shrink-0 place-items-center border-2 {cfg.multi
+          class="grid h-8 w-8 shrink-0 place-items-center border-2 {cfg.multi
             ? 'rounded-md'
-            : 'rounded-full'} {on ? 'border-primary bg-primary text-on-primary' : 'border-border'}"
-          >{on ? '✓' : ''}</span
+            : 'rounded-full'} text-[length:var(--fs-small)] font-bold {on
+            ? 'border-primary bg-primary text-on-primary'
+            : 'border-border text-muted'}">{on ? '✓' : cfg.multi ? '' : String.fromCharCode(65 + i)}</span
         >
         <span class="break-words">{o || `選項 ${i + 1}`}</span>
       </button>

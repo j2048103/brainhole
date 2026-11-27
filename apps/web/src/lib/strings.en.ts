@@ -13,7 +13,7 @@ type DeepPartial<T> = {
 };
 
 export const en: DeepPartial<typeof t> = {
-  tagline: 'Brainhole — live ideas, together',
+  tagline: 'Live ideas, together',
   taglineEn: '',
   join: 'Join',
   joinCode: 'Join code',
@@ -78,7 +78,7 @@ export const en: DeepPartial<typeof t> = {
     opentext: 'Open question',
     scale: 'Rating scale',
     qa: 'Q&A',
-    board: 'Whiteboard',
+    board: 'Sticky-note board',
     ranking: 'Ranking',
     quadrant: 'Quadrant',
     quiz: 'Quiz',
@@ -196,7 +196,7 @@ export const en: DeepPartial<typeof t> = {
     off: 'The host has turned off pace check',
   },
   pick: {
-    youTitle: '🎯 You were picked!',
+    youTitle: 'You were picked!',
     youHint: 'The host picked you. Get ready to share.',
     ok: 'OK',
     stage: 'Picked',

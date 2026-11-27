@@ -12,5 +12,10 @@ export default defineConfig({
       '/ws': { target: 'ws://127.0.0.1:8787', ws: true },
     },
   },
-  build: { target: 'es2022', sourcemap: true },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    // 字型分片一律另存檔案（不內嵌成 data:，CSP 只允許同網域字型）
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
+  },
 });

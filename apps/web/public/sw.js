@@ -1,13 +1,14 @@
 // 腦洞 Service Worker。每次部署請把 CACHE_NAME 版本號 +1（換圖示時也要換新檔名並更新下方清單）。
-const CACHE_NAME = 'brainhole-v4';
+const CACHE_NAME = 'brainhole-v5';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
-  '/favicon-v1.ico',
-  '/apple-touch-icon-v1.png',
-  '/icon-192-v1.png',
-  '/icon-512-v1.png',
-  '/icon-maskable-512-v1.png',
+  '/logo-v2.svg',
+  '/favicon-v2.ico',
+  '/apple-touch-icon-v2.png',
+  '/icon-192-v2.png',
+  '/icon-512-v2.png',
+  '/icon-maskable-512-v2.png',
 ];
 
 self.addEventListener('install', (e) => {

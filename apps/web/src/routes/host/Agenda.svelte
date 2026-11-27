@@ -1,16 +1,18 @@
 <script lang="ts">
   /** 議程：活動列表、切換投影、調整順序、新增活動。 */
-  import { ACTIVITY_TYPES, activityHeadline, type ActivityType } from '@irs/shared';
+  import Icon from '../../lib/ui/Icon.svelte';
+  import { activityHeadline, type ActivityType } from '@irs/shared';
   import type { RoomClient } from '../../lib/room.svelte';
-  import { t, statusIcon, statusTone } from '../../lib/strings';
+  import { t, statusTone } from '../../lib/strings';
   import Button from '../../lib/ui/Button.svelte';
+  import ActivityPicker from './ActivityPicker.svelte';
+  import TypeBadge from '../../lib/ui/TypeBadge.svelte';
 
   let { room, sel, onselect }: { room: RoomClient; sel: string | null; onselect: (aid: string) => void } =
     $props();
   let adding = $state(false);
 
   async function add(type: ActivityType) {
-    adding = false;
     const a = await room.send({ t: 'host.add', type, title: '', after: sel ?? undefined });
     if (a.ok && a.id) onselect(a.id);
   }
@@ -42,17 +44,17 @@
             onclick={() => onselect(a.id)}
           >
             <span class="flex w-full items-center gap-2">
-              <span aria-hidden="true">{t.typeIcon[a.type]}</span>
+              <TypeBadge type={a.type} size={28} />
               <span class="min-w-0 flex-1 truncate font-semibold"
                 >{activityHeadline(a) || t.type[a.type]}</span
               >
             </span>
             <span class="flex flex-wrap gap-1.5 text-[length:var(--fs-small)]">
               <span class="chip rounded-full px-2 font-semibold {statusTone[a.status]}"
-                >{statusIcon[a.status]} {t.status[a.status]}</span
+                ><Icon name={a.status} /> {t.status[a.status]}</span
               >
               {#if cur}<span class="chip rounded-full bg-primary px-2 font-semibold text-on-primary"
-                  >📽 {t.host.presenting}</span
+                  ><Icon name="present" /> {t.host.presenting}</span
                 >{/if}
               <span class="text-muted">{a.count}</span>
             </span>
@@ -63,37 +65,24 @@
               class="arrow"
               aria-label={t.host.moveUp}
               disabled={i === 0}
-              onclick={() => move(a.id, i - 1)}>▲</button
+              onclick={() => move(a.id, i - 1)}><Icon name="up" /></button
             >
             <button
               type="button"
               class="arrow"
               aria-label={t.host.moveDown}
               disabled={i === room.agenda.length - 1}
-              onclick={() => move(a.id, i + 1)}>▼</button
+              onclick={() => move(a.id, i + 1)}><Icon name="down" /></button
             >
           </div>
         </div>
       </li>
     {/each}
   </ol>
-  {#if adding}
-    <div class="grid grid-cols-2 gap-1.5">
-      {#each ACTIVITY_TYPES as ty (ty)}
-        <button
-          type="button"
-          class="card flex flex-col items-start rounded-[var(--radius)] border-2 border-border bg-surface p-2 text-left text-text hover:border-primary"
-          onclick={() => add(ty)}
-        >
-          <span class="font-semibold">{t.typeIcon[ty]} {t.type[ty]}</span>
-          <span class="text-[length:var(--fs-small)] text-muted">{t.typeHint[ty]}</span>
-        </button>
-      {/each}
-    </div>
-    <Button variant="ghost" onclick={() => (adding = false)}>{t.cancel}</Button>
-  {:else}
-    <Button variant="secondary" block onclick={() => (adding = true)}>＋ {t.host.addActivity}</Button>
-  {/if}
+  <Button variant="primary" block onclick={() => (adding = true)}
+    ><Icon name="plus" /> {t.host.addActivity}</Button
+  >
+  <ActivityPicker bind:open={adding} onpick={add} />
 </div>
 
 <style>

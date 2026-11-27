@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 活動設定：題目與選項、共同設定、匯出、清除、刪除。 */
+  import Icon from '../../lib/ui/Icon.svelte';
   import { untrack } from 'svelte';
   import { CommonSettings, type ActivityInfo, type AnyConfig } from '@irs/shared';
   import type { RoomClient } from '../../lib/room.svelte';
@@ -64,7 +65,7 @@
 
 <div class="flex flex-col gap-4">
   <div class="flex items-center justify-between gap-2">
-    <h2>{t.typeIcon[act.type]} {t.type[act.type]}</h2>
+    <h2><Icon name={act.type} /> {t.type[act.type]}</h2>
     <Button disabled={!dirty} onclick={save}>{t.save}</Button>
   </div>
   {#if note}<p
@@ -86,7 +87,9 @@
   </fieldset>
   {#if dirty}<Button block onclick={save}>{t.save}</Button>{/if}
   <div class="flex flex-wrap gap-2 border-t border-border pt-3">
-    <Button variant="secondary" onclick={() => download(exportUrl(sid, act.id))}>⬇ {t.host.exportCsv}</Button>
+    <Button variant="secondary" onclick={() => download(exportUrl(sid, act.id))}
+      ><Icon name="download" /> {t.host.exportCsv}</Button
+    >
     <Button variant="ghost" onclick={() => (clearOpen = true)}>{t.host.clear}</Button>
     <Button variant="ghost" onclick={() => (removeOpen = true)}>{t.host.removeActivity}</Button>
   </div>

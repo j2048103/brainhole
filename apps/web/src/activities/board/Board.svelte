@@ -6,6 +6,7 @@
    * 手機：大的「＋ 便利貼」按鈕、雙指縮放與平移、單指拖便利貼。
    * 拖曳中只送暫時位置（每 100 毫秒一次），放手才寫入；復原、重做只對自己的操作有效。
    */
+  import Icon, { type IconName } from '../../lib/ui/Icon.svelte';
   import {
     BOARD_H,
     BOARD_W,
@@ -889,19 +890,19 @@
     if (dlgOpen && dlg.id) room.transient({ t: 'board.editing', aid: act.id, id: null });
   });
 
-  const tools: { k: Tool; icon: string }[] = [
-    { k: 'select', icon: '👆' },
-    { k: 'note', icon: '🗒️' },
-    { k: 'text', icon: 'T' },
-    { k: 'pen', icon: '✏️' },
-    { k: 'hl', icon: '🖍️' },
-    { k: 'eraser', icon: '🧽' },
-    { k: 'rect', icon: '▭' },
-    { k: 'ellipse', icon: '◯' },
-    { k: 'line', icon: '╱' },
-    { k: 'arrow', icon: '↗' },
-    { k: 'link', icon: '⤳' },
-    { k: 'sticker', icon: '😀' },
+  const tools: { k: Tool; icon: IconName }[] = [
+    { k: 'select', icon: 'cursor' },
+    { k: 'note', icon: 'board' },
+    { k: 'text', icon: 'text' },
+    { k: 'pen', icon: 'pen' },
+    { k: 'hl', icon: 'highlighter' },
+    { k: 'eraser', icon: 'eraser' },
+    { k: 'rect', icon: 'rect' },
+    { k: 'ellipse', icon: 'ellipse' },
+    { k: 'line', icon: 'line' },
+    { k: 'arrow', icon: 'arrow' },
+    { k: 'link', icon: 'link' },
+    { k: 'sticker', icon: 'smile' },
   ];
   const inkTool = $derived(['pen', 'hl', 'rect', 'ellipse', 'line', 'arrow', 'text', 'link'].includes(tool));
   $effect(() => {
@@ -922,7 +923,7 @@
             title={t.board.tools[tl.k]}
             aria-label={t.board.tools[tl.k]}
             disabled={tl.k !== 'select' && tl.k !== 'eraser' && !canAdd}
-            onclick={() => (tool = tl.k)}>{tl.icon}</button
+            onclick={() => (tool = tl.k)}><Icon name={tl.icon} /></button
           >
         {/each}
       </div>
@@ -947,7 +948,7 @@
           title={t.board.uploadImage}
           aria-label={t.board.uploadImage}
           disabled={uploading}
-          onclick={() => pickImage('obj')}>{uploading ? '⟳' : '🖼️'}</button
+          onclick={() => pickImage('obj')}><Icon name={uploading ? 'loading' : 'image'} /></button
         >
       {/if}
       {#if inkTool}
@@ -972,7 +973,7 @@
         title={t.board.undo}
         aria-label={t.board.undo}
         disabled={!undoStack.length}
-        onclick={undo}>↶</button
+        onclick={undo}><Icon name="undo" /></button
       >
       <button
         type="button"
@@ -980,7 +981,7 @@
         title={t.board.redo}
         aria-label={t.board.redo}
         disabled={!redoStack.length}
-        onclick={redo}>↷</button
+        onclick={redo}><Icon name="redo" /></button
       >
       <button
         type="button"
@@ -988,14 +989,14 @@
         title={t.board.zoomOut}
         aria-label={t.board.zoomOut}
         disabled={zoom <= 1}
-        onclick={() => setZoom(zoom / 1.4)}>－</button
+        onclick={() => setZoom(zoom / 1.4)}><Icon name="minus" /></button
       >
       <button
         type="button"
         class="tool"
         title={t.board.fit}
         aria-label={t.board.fit}
-        onclick={() => setZoom(1)}>⤢</button
+        onclick={() => setZoom(1)}><Icon name="fit" /></button
       >
       <button
         type="button"
@@ -1051,13 +1052,13 @@
           {@const allLocked = selObjs.every((o) => o.locked)}
           {@const allHidden = selObjs.every((o) => o.hidden)}
           <Button variant="ghost" onclick={() => moderate(ids, { locked: !allLocked })}
-            >{allLocked ? '🔓 ' + t.board.unlock : '🔒 ' + t.board.lock}</Button
+            >{allLocked ? t.board.unlock : t.board.lock}</Button
           >
           <Button variant="ghost" onclick={() => moderate(ids, { hidden: !allHidden })}
             >{allHidden ? t.host.unhide : t.host.hide}</Button
           >
           <Button variant="ghost" onclick={() => moderate(ids, { pinned: !selObjs[0]!.pinned })}
-            >📌 {selObjs[0]!.pinned ? t.host.unpin : t.host.pin}</Button
+            ><Icon name="pin" /> {selObjs[0]!.pinned ? t.host.unpin : t.host.pin}</Button
           >
         {/if}
         {#if selObjs.length === 1 && selObjs[0]!.name}
@@ -1072,14 +1073,15 @@
   {#if !stage}
     <div class="flex flex-wrap gap-2 text-[length:var(--fs-small)]">
       {#if !open && !host}<span class="chip rounded-full bg-warn-soft px-3 py-1 font-semibold text-warn"
-          >⏸ {t.status[act.status]}</span
+          ><Icon name="closed" /> {t.status[act.status]}</span
         >{/if}
       {#if open && cfg.mode === 'readonly' && !host}<span
-          class="chip rounded-full bg-surface-2 px-3 py-1 font-semibold text-muted">👁 {t.board.readOnly}</span
+          class="chip rounded-full bg-surface-2 px-3 py-1 font-semibold text-muted"
+          ><Icon name="eye" /> {t.board.readOnly}</span
         >{/if}
       {#if cfg.blind && !cfg.revealed}<span
           class="chip rounded-full bg-primary-soft px-3 py-1 font-semibold text-on-primary-soft"
-          >🙈 {host ? t.board.blind : t.board.blindHint}</span
+          ><Icon name="eyeoff" /> {host ? t.board.blind : t.board.blindHint}</span
         >{/if}
       {#if dotsOn && (host || open)}<span
           class="chip rounded-full bg-primary-soft px-3 py-1 font-semibold text-on-primary-soft"
@@ -1092,7 +1094,7 @@
         >{/if}
       {#if note}<span
           class="chip rounded-full bg-danger-soft px-3 py-1 font-semibold text-danger"
-          role="alert">⚠ {note}</span
+          role="alert"><Icon name="warn" /> {note}</span
         >{/if}
     </div>
   {/if}
@@ -1357,7 +1359,7 @@
     {#if !stage && canAdd}
       <button
         type="button"
-        class="fab absolute right-3 bottom-3 z-[5] rounded-full bg-primary px-5 font-bold text-on-primary shadow-[var(--shadow)]"
+        class="fab absolute bottom-3 left-3 z-[5] rounded-full bg-primary px-5 font-bold text-on-primary shadow-[var(--shadow)]"
         onpointerdown={(e) => e.stopPropagation()}
         onclick={() => openCreate('note')}>{t.board.addNote}</button
       >
@@ -1398,7 +1400,7 @@
           <Button variant="ghost" onclick={removeBg}>{t.board.removeBg}</Button>
         {:else}
           <Button variant="ghost" disabled={uploading} onclick={() => pickImage('bg')}
-            >🖼️ {t.board.uploadBg}</Button
+            ><Icon name="image" /> {t.board.uploadBg}</Button
           >
         {/if}
         <Button variant="ghost" onclick={() => arrange('color')}>{t.board.arrangeColor}</Button>
@@ -1411,7 +1413,7 @@
             variant={cfg.revealed ? 'secondary' : 'primary'}
             onclick={() => updateCfg({ revealed: !cfg.revealed })}
           >
-            {cfg.revealed ? t.board.unreveal : '✨ ' + t.board.reveal}
+            {cfg.revealed ? t.board.unreveal : t.board.reveal}
           </Button>
         {/if}
         <Button variant="ghost" onclick={png}>{t.board.exportPng}</Button>
@@ -1696,6 +1698,8 @@
     pointer-events: auto;
   }
   .tool {
+    display: inline-grid;
+    place-items: center;
     min-width: 44px;
     height: 44px;
     border-radius: 12px;

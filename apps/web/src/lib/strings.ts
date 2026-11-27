@@ -4,7 +4,10 @@ import type { ActivityStatus, ActivityType, BgTemplate, BoardMode } from '@irs/s
 export const t = {
   brand: '腦洞',
   brandEn: 'Brainhole',
-  tagline: '腦洞 — 大家的點子，一起開',
+  tagline: '大家的點子，一起開',
+  /** 頁尾個人標籤（等 Winnie 提供正式文字） */
+  footer: '© 2026 Winnie · irs.winnie.tw',
+  doodles: ['好點子！', '一起想', '舉手發問', '投一票'],
   taglineEn: 'Brainhole — live ideas, together',
   join: '加入',
   joinCode: '加入碼',
@@ -164,27 +167,23 @@ export const t = {
     copyShot: '複製舞台截圖',
   },
 
+  picker: {
+    note1: '桌遊教學',
+    note2: '翻轉教室',
+    note3: 'PBL',
+    note4: '學思達',
+  },
+
   type: {
     poll: '投票',
     wordcloud: '文字雲',
     opentext: '開放問答卡',
     scale: '量表',
     qa: 'QA 提問',
-    board: '協作白板',
+    board: '便利貼白板',
     ranking: '排序',
     quadrant: '象限矩陣',
     quiz: '小測驗',
-  } satisfies Record<ActivityType, string>,
-  typeIcon: {
-    poll: '📊',
-    wordcloud: '☁️',
-    opentext: '💬',
-    scale: '📏',
-    qa: '🙋',
-    board: '🗒️',
-    ranking: '🔢',
-    quadrant: '🎯',
-    quiz: '✅',
   } satisfies Record<ActivityType, string>,
   typeHint: {
     poll: '單選或多選，長條圖或圓環圖',
@@ -192,7 +191,7 @@ export const t = {
     opentext: '破冰題庫、一鍵抽題、卡片牆',
     scale: '幾個項目各給 1–5 或 1–10 分',
     qa: '學員提問、互相按贊同',
-    board: 'Jamboard 式便利貼與手寫白板',
+    board: '像 Jamboard：大家貼便利貼、手寫、拖曳分組、點點投票',
     ranking: '把選項拖曳排序，看平均名次',
     quadrant: '在二維平面點一個位置，看散佈圖',
     quiz: '有正確答案的選擇題，公布答對率',
@@ -239,7 +238,7 @@ export const t = {
   opentext: {
     prompt: '題目',
     bank: '題庫（一行一題）',
-    draw: '🎲 抽一題',
+    draw: '抽一題',
     perPerson: '每人最多幾則',
     placeholder: '寫下你的想法…',
     yours: '你的回覆',
@@ -458,23 +457,23 @@ export const t = {
   },
   pick: {
     title: '抽籤',
-    open: '🎲 抽籤',
-    go: '🎲 抽一位',
-    again: '🎲 再抽一位',
+    open: '抽籤',
+    go: '抽一位',
+    again: '再抽一位',
     fresh: '排除已抽過的',
     rolling: '抽籤中…',
     left: (n: number) => `還有 ${n} 位沒抽過`,
     history: '抽過的人',
     noHistory: '還沒抽過',
     reset: '清空紀錄',
-    youTitle: '🎯 你被抽中了！',
+    youTitle: '你被抽中了！',
     youHint: '講師點到你囉，準備分享吧。',
     ok: '好',
     stage: '抽中',
   },
   help: {
     title: '使用說明',
-    link: '❓ 使用說明',
+    link: '使用說明',
     toc: '目錄',
   },
   lang: {
@@ -485,7 +484,7 @@ export const t = {
   report: {
     title: '活動報告',
     open: '列印報告／存成 PDF',
-    print: '🖨 列印／存成 PDF',
+    print: '列印／存成 PDF',
     printHint: '在列印視窗選「另存為 PDF」即可存檔。',
     generated: '產生時間',
     participants: '位參與者',
@@ -500,10 +499,4 @@ export const statusTone: Record<ActivityStatus, string> = {
   open: 'bg-ok-soft text-ok',
   closed: 'bg-warn-soft text-warn',
   revealed: 'bg-primary-soft text-on-primary-soft',
-};
-export const statusIcon: Record<ActivityStatus, string> = {
-  draft: '✎',
-  open: '●',
-  closed: '⏸',
-  revealed: '★',
 };

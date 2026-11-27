@@ -1,7 +1,10 @@
 <script lang="ts">
   /** 學員參與畫面（手機直向為起點）：等待區、目前活動的作答畫面、可選的即時結果。 */
+  import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import Footer from '../lib/ui/Footer.svelte';
+  import LogoMark from '../lib/ui/LogoMark.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -12,7 +15,7 @@
   import { RoomClient } from '../lib/room.svelte';
   import { router } from '../lib/router.svelte';
   import { prefs, type Size } from '../lib/prefs.svelte';
-  import { t, statusIcon, statusTone } from '../lib/strings';
+  import { t, statusTone } from '../lib/strings';
   import { ACTIVITY_KIND, activityHeadline } from '@irs/shared';
   import { participants } from '../activities/registry';
   import Result from '../activities/Result.svelte';
@@ -61,35 +64,28 @@
   <main
     class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
-    <header class="flex items-center justify-between gap-3">
-      <Brand size={32} />
-      <span
-        class="chip rounded-full bg-primary-soft px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
-        >● {t.online} {room.byRole.participant || room.online}</span
-      >
+    <header class="flex items-center gap-2">
+      <Brand size={30} />
       <span class="flex-1"></span>
+      <span class="chip flex items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
+        ><Icon name="users" />
+        <span class="sr-only">{t.online}</span>{room.byRole.participant || room.online}</span
+      >
+      <button
+        type="button"
+        class="aa min-h-10 min-w-11 rounded-full border-2 border-border bg-surface px-2 font-bold text-text"
+        aria-label="{t.room.fontSize}：{sizes.find(([s]) => s === prefs.size)?.[1] ?? 'A'}"
+        onclick={() => {
+          const i = sizes.findIndex(([s]) => s === prefs.size);
+          prefs.set({ size: sizes[(i + 1) % sizes.length]![0] });
+        }}>A<small>a</small></button
+      >
       <LangSwitch />
     </header>
-    <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-small)] text-muted">
-      <span class="break-words"
-        >{room.session?.title ?? ''} · {t.room.youAre}
-        <b class="text-text">{room.you?.name ?? stored?.name}</b></span
-      >
-      <div class="no-select flex gap-1" role="radiogroup" aria-label={t.room.fontSize}>
-        {#each sizes as [s, label] (s)}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={prefs.size === s}
-            aria-label="{t.room.fontSize} {label}"
-            class="min-h-9 min-w-10 rounded-lg px-2 font-bold {prefs.size === s
-              ? 'bg-primary text-on-primary'
-              : 'bg-surface-2 text-text'}"
-            onclick={() => prefs.set({ size: s })}>{label}</button
-          >
-        {/each}
-      </div>
-    </div>
+    <p class="m-0 text-[length:var(--fs-small)] break-words text-muted">
+      {room.session?.title ?? ''} · {t.room.youAre}
+      <b class="text-text">{room.you?.name ?? stored?.name}</b>
+    </p>
 
     {#if room.status === 'unauthorized' || room.status === 'deleted' || room.status === 'blocked'}
       <Card class="py-10 text-center">
@@ -102,7 +98,7 @@
       </Card>
     {:else if !act}
       <Card class="py-12 text-center">
-        <div class="text-6xl" aria-hidden="true">🎩</div>
+        <div class="flex justify-center"><LogoMark size={88} /></div>
         <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.waiting}</h1>
         <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
@@ -112,17 +108,17 @@
         <section class="flex flex-col gap-4" aria-labelledby="act-title">
           <div class="flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-2 text-[length:var(--fs-small)]">
-              <span class="chip rounded-full bg-surface-2 px-3 py-1 font-semibold"
-                >{t.typeIcon[act.type]} {t.type[act.type]}</span
+              <span class="chip tape" style="--tc: var(--c-type-{act.type})"
+                ><Icon name={act.type} /> {t.type[act.type]}</span
               >
               {#if act.status !== 'open'}
                 <span class="chip rounded-full px-3 py-1 font-semibold {statusTone[act.status]}"
-                  >{statusIcon[act.status]} {t.status[act.status]}</span
+                  ><Icon name={act.status} /> {t.status[act.status]}</span
                 >
               {/if}
               <Countdown until={act.closesAt} />
             </div>
-            <h1 id="act-title" class="break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            <h1 id="act-title" class="title-mark break-words">{activityHeadline(act) || t.type[act.type]}</h1>
             {#if act.title && activityHeadline({ ...act, title: '' })}
               <p class="m-0 text-[length:var(--fs-h2)] break-words">
                 {activityHeadline({ ...act, title: '' })}
@@ -148,9 +144,16 @@
         </section>
       {/key}
     {/if}
+    <Footer />
   </main>
   {#if room.status === 'open'}
     <PulseButton {room} />
     <PickedNotice {room} />
   {/if}
 {/if}
+
+<style>
+  .aa small {
+    font-size: 0.75em;
+  }
+</style>

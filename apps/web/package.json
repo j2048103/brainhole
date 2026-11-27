@@ -11,6 +11,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@fontsource/lxgw-wenkai-tc": "^5.3.1",
     "@irs/shared": "workspace:*",
     "qrcode-generator": "^2.0.4"
   },

@@ -66,8 +66,8 @@
         class="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border-2 px-4 text-left text-[length:var(--fs-button)] font-semibold {good
           ? 'border-ok bg-ok-soft text-ok'
           : on
-            ? 'border-primary bg-primary-soft text-on-primary-soft'
-            : 'border-border bg-surface text-text'} disabled:opacity-80"
+            ? 'border-primary bg-primary-soft text-on-primary-soft shadow-[0_2px_0_var(--c-primary)]'
+            : 'border-border bg-surface text-text shadow-[0_2px_0_var(--c-border)]'} disabled:opacity-80"
       >
         <span
           aria-hidden="true"

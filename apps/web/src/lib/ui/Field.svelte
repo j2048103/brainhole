@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLInputAttributes } from 'svelte/elements';
+  import Icon from './Icon.svelte';
   let {
     label,
     hint = '',
@@ -21,7 +22,10 @@
     {...rest}
   />
   {#if error}
-    <p id="{id}-d" class="text-[length:var(--fs-small)] text-danger" role="alert">⚠ {error}</p>
+    <p id="{id}-d" class="text-[length:var(--fs-small)] text-danger" role="alert">
+      <Icon name="warn" />
+      {error}
+    </p>
   {:else if hint}
     <p id="{id}-d" class="text-[length:var(--fs-small)] text-muted">{hint}</p>
   {/if}

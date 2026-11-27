@@ -33,15 +33,18 @@
     border-radius: var(--radius);
     font: inherit;
     font-size: var(--fs-button);
-    font-weight: 600;
+    font-weight: 700;
     border: 2px solid transparent;
     cursor: pointer;
     transition:
       background 0.15s,
-      transform 0.05s;
+      box-shadow 0.08s,
+      transform 0.08s;
   }
+  /* 像實體按鍵：底下有一條厚度，按下去會沉下來 */
   .btn:active:not(:disabled) {
-    transform: translateY(1px);
+    transform: translateY(2px);
+    box-shadow: none;
   }
   .btn:disabled {
     opacity: 0.5;
@@ -55,6 +58,7 @@
   .btn-primary {
     background: var(--c-primary);
     color: var(--c-on-primary);
+    box-shadow: 0 3px 0 var(--c-primary-strong);
   }
   .btn-primary:hover:not(:disabled) {
     background: var(--c-primary-strong);
@@ -63,6 +67,7 @@
     background: var(--c-surface);
     color: var(--c-text);
     border-color: var(--c-border);
+    box-shadow: 0 2px 0 var(--c-border);
   }
   .btn-secondary:hover:not(:disabled) {
     background: var(--c-surface-2);
@@ -76,6 +81,7 @@
   }
   .btn-danger {
     background: var(--c-danger);
-    color: #fff;
+    color: var(--c-on-danger);
+    box-shadow: 0 3px 0 color-mix(in oklab, var(--c-danger) 70%, #000);
   }
 </style>

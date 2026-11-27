@@ -3,9 +3,11 @@
    * 講師控制台（規格第 9 節）：左側議程、中間預覽、右側設定；手機上改為底部切換的遙控模式。
    * 講師可以從兩個裝置同時登入（筆電控制、手機遙控）。
    */
+  import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { activityHeadline, type ActivityStatus } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
+  import LogoMark from '../lib/ui/LogoMark.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
@@ -14,7 +16,7 @@
   import { RoomClient } from '../lib/room.svelte';
   import { router } from '../lib/router.svelte';
   import { prefs } from '../lib/prefs.svelte';
-  import { t, statusIcon, statusTone } from '../lib/strings';
+  import { t, statusTone } from '../lib/strings';
   import { copyText } from '../lib/util';
   import Result from '../activities/Result.svelte';
   import Agenda from './host/Agenda.svelte';
@@ -138,8 +140,10 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
-        <Button variant="secondary" onclick={() => (picking = true)}>{t.pick.open}</Button>
-        <Button onclick={() => openStage(false)}>📽 {t.host.openStage}</Button>
+        <Button variant="secondary" onclick={() => (picking = true)}
+          ><Icon name="dice" /> {t.pick.open}</Button
+        >
+        <Button onclick={() => openStage(false)}><Icon name="present" /> {t.host.openStage}</Button>
       </div>
       <PulseMeter {room} />
       {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
@@ -161,12 +165,12 @@
               <span
                 class="chip rounded-full px-3 py-1 text-[length:var(--fs-small)] font-semibold {statusTone[
                   act.status
-                ]}">{statusIcon[act.status]} {t.status[act.status]}</span
+                ]}"><Icon name={act.status} /> {t.status[act.status]}</span
               >
               {#if room.session?.current === act.id}
                 <span
                   class="chip rounded-full bg-primary px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary"
-                  >📽 {t.host.presenting}</span
+                  ><Icon name="present" /> {t.host.presenting}</span
                 >
               {/if}
               <Countdown until={act.closesAt} />
@@ -176,14 +180,14 @@
             <div class="flex flex-wrap gap-2">
               {#if room.session?.current !== act.id}
                 <Button size="lg" onclick={act.status === 'draft' ? go : present}
-                  >📽 {act.status === 'draft' ? '開放並投影' : t.host.present}</Button
+                  ><Icon name="present" /> {act.status === 'draft' ? '開放並投影' : t.host.present}</Button
                 >
               {/if}
               {#each nextStatus[act.status] as s (s)}
                 <Button
                   variant={s === 'open' || s === 'revealed' ? 'primary' : 'secondary'}
                   size="lg"
-                  onclick={() => setStatus(s)}>{statusIcon[s]} {t.statusAction[s]}</Button
+                  onclick={() => setStatus(s)}><Icon name={s} /> {t.statusAction[s]}</Button
                 >
               {/each}
               {#if act.type === 'opentext'}
@@ -204,7 +208,7 @@
           </Card>
         {:else}
           <Card class="py-12 text-center">
-            <div class="text-5xl" aria-hidden="true">🎩</div>
+            <div class="flex justify-center"><LogoMark size={72} /></div>
             <p class="mt-3 text-muted">{t.host.noActivities}</p>
           </Card>
         {/if}
