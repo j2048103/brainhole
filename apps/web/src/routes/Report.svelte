@@ -3,6 +3,7 @@
    * 活動報告（規格第 5 節「PDF 報告」）：每個活動一頁，含題目、結果圖表與白板截圖。
    * 用瀏覽器列印「另存為 PDF」，不需要伺服器產生 PDF。
    */
+  import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import {
     activityHeadline,
@@ -126,7 +127,7 @@
       <section class="page flex flex-col gap-3">
         <div class="text-[length:var(--fs-small)] text-muted">
           #{i + 1}
-          {t.typeIcon[act.type]}
+          <Icon name={act.type} />
           {t.type[act.type]} · {t.status[act.status]} · {act.count}
           {t.stage.responses}
         </div>

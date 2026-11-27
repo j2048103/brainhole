@@ -1,5 +1,6 @@
 <script lang="ts">
-  import Brand from '../lib/ui/Brand.svelte';
+  import LogoMark from '../lib/ui/LogoMark.svelte';
+  import Doodles from '../lib/ui/Doodles.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -19,9 +20,18 @@
   }
 </script>
 
-<main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
-  <h1 class="sr-only">{t.brand} {t.brandEn}</h1>
-  <div class="flex items-start justify-between gap-3"><Brand size={56} tagline /><LangSwitch /></div>
+<Doodles />
+<main class="relative z-[1] mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col gap-6 px-4 py-6">
+  <div class="flex justify-end"><LangSwitch /></div>
+  <section class="flex flex-col items-center gap-2 pt-4 text-center">
+    <LogoMark size={104} />
+    <h1 class="mt-2 flex items-baseline gap-2 text-[56px] leading-none">
+      {t.brand}<span class="en text-muted">{t.brandEn}</span>
+    </h1>
+    <p class="m-0 font-display text-[length:var(--fs-h2)] text-muted">
+      <span class="marker">{t.tagline}</span>
+    </p>
+  </section>
   <Card>
     <form class="flex flex-col gap-4" onsubmit={goJoin}>
       <Field
@@ -40,9 +50,20 @@
       <Button type="submit" size="lg" block>{t.join}</Button>
     </form>
   </Card>
-  <p class="text-center">
-    <a class="text-primary-ink underline" href="/host" use:link>{t.joinPage.teacherLink}</a>
-    ·
-    <a class="text-primary-ink underline" href="/help" use:link>{t.help.title}</a>
-  </p>
+  <nav class="flex justify-center gap-6 font-semibold" aria-label={t.brand}>
+    <a class="text-primary-ink underline-offset-4 hover:underline" href="/host" use:link
+      >{t.joinPage.teacherLink}</a
+    >
+    <a class="text-primary-ink underline-offset-4 hover:underline" href="/help" use:link>{t.help.title}</a>
+  </nav>
 </main>
+
+<style>
+  .en {
+    font-family: var(--font);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+</style>

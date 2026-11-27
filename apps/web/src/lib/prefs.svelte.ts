@@ -1,13 +1,13 @@
 /** 使用者在自己裝置上的外觀設定（主題、深淺色、字體大小）。場次主題色由講師設定，進房間時覆蓋。 */
 export const THEMES = [
-  { id: 'blue', name: '靈藍', color: '#2f6fde' },
-  { id: 'olive', name: '橄欖綠', color: '#4f7a28' },
-  { id: 'coral', name: '珊瑚紅', color: '#d1453b' },
-  { id: 'amber', name: '琥珀', color: '#b45f06' },
-  { id: 'violet', name: '紫羅蘭', color: '#7448c9' },
-  { id: 'teal', name: '海洋青', color: '#0f7c86' },
-  { id: 'corn', name: '玉米黃', color: '#f2c230' },
-  { id: 'graphite', name: '石墨灰', color: '#46505c' },
+  { id: 'coral', name: '番茄紅', color: '#bd432c' },
+  { id: 'blue', name: '墨水藍', color: '#2f63a3' },
+  { id: 'olive', name: '苔蘚綠', color: '#4d7a3a' },
+  { id: 'amber', name: '焦糖', color: '#a85a12' },
+  { id: 'violet', name: '葡萄紫', color: '#74509e' },
+  { id: 'teal', name: '湖水青', color: '#1f7372' },
+  { id: 'corn', name: '向日葵', color: '#f0b429' },
+  { id: 'graphite', name: '鉛筆灰', color: '#4a4f57' },
 ] as const;
 export type ThemeId = (typeof THEMES)[number]['id'];
 export type Mode = 'system' | 'light' | 'dark';
@@ -18,14 +18,14 @@ const KEY = 'irs.prefs';
 function read(): { theme: ThemeId; mode: Mode; size: Size } {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { theme: p.theme || 'blue', mode: p.mode || 'system', size: p.size || 'standard' };
+    return { theme: p.theme || 'coral', mode: p.mode || 'system', size: p.size || 'standard' };
   } catch {
-    return { theme: 'blue', mode: 'system', size: 'standard' };
+    return { theme: 'coral', mode: 'system', size: 'standard' };
   }
 }
 
 class Prefs {
-  theme = $state<ThemeId>('blue');
+  theme = $state<ThemeId>('coral');
   mode = $state<Mode>('system');
   size = $state<Size>('standard');
   /** 場次主題色（講師設定，學員與舞台一起套用） */

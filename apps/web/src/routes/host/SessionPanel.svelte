@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 場次設定：主題色、加入碼、暫停加入、舞台連結、忽略詞、整場匯出。 */
+  import Icon from '../../lib/ui/Icon.svelte';
   import { untrack } from 'svelte';
   import type { Cohost } from '@irs/shared';
   import { router } from '../../lib/router.svelte';
@@ -162,10 +163,12 @@
     </div>
   {/if}
   <div class="flex flex-wrap gap-2 border-t border-border pt-3">
-    <Button onclick={() => router.go(`/host/${sid}/report`)}>🖨 {t.report.open}</Button>
-    <Button variant="secondary" onclick={() => api.download(api.exportUrl(sid))}>⬇ {t.host.exportAll}</Button>
+    <Button onclick={() => router.go(`/host/${sid}/report`)}><Icon name="print" /> {t.report.open}</Button>
+    <Button variant="secondary" onclick={() => api.download(api.exportUrl(sid))}
+      ><Icon name="download" /> {t.host.exportAll}</Button
+    >
     <Button variant="secondary" onclick={() => api.download(api.exportJsonUrl(sid))}
-      >⬇ {t.host.exportJson}</Button
+      ><Icon name="download" /> {t.host.exportJson}</Button
     >
   </div>
 </div>

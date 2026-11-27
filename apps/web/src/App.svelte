@@ -2,6 +2,7 @@
   import type { Component } from 'svelte';
   import { router } from './lib/router.svelte';
   import UpdateBar from './lib/ui/UpdateBar.svelte';
+  import Footer from './lib/ui/Footer.svelte';
   import Home from './routes/Home.svelte';
   import Join from './routes/Join.svelte';
   import Room from './routes/Room.svelte';
@@ -38,8 +39,10 @@
       {:else if r.name === 'invite'}<C token={r.token} />
       {:else}<C />{/if}
     {:catch}
-      <p class="p-8 text-center text-danger">⚠ 載入失敗，請重新整理</p>
+      <p class="p-8 text-center text-danger">載入失敗，請重新整理</p>
     {/await}
   {/if}
 {/key}
+<!-- 頁尾個人標籤：每頁都有（舞台在自己的畫面裡放精簡版） -->
+{#if r.name !== 'stage'}<Footer />{/if}
 <UpdateBar />

@@ -3,6 +3,7 @@
    * 學員：右下角的「回饋」按鈕。點開後一鍵回報節奏（跟得上 / 有點快 / 跟不上）或送表情。
    * 不是對話框，點外側或按 Esc 關閉。
    */
+  import Icon from '../ui/Icon.svelte';
   import { EMOTES, PULSE, PULSE_TTL, type Emote, type Pulse } from '@irs/shared';
   import type { RoomClient } from '../room.svelte';
   import { ackMessage } from '../room.svelte';
@@ -126,7 +127,9 @@
         aria-expanded={open}
         aria-controls="pulse-panel"
         onclick={() => (open = !open)}
-        ><span aria-hidden="true">{mine ? t.pulse.icon[mine] : '💬'}</span>{t.pulse.open}</button
+        ><span aria-hidden="true"
+          >{#if mine}{t.pulse.icon[mine]}{:else}<Icon name="heart" />{/if}</span
+        >{t.pulse.open}</button
       >
     </div>
   </aside>

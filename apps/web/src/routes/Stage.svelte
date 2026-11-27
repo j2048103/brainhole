@@ -1,10 +1,12 @@
 <script lang="ts">
   /** 舞台畫面（投影端，唯讀）：等待頁顯示 QR code 與加入碼；活動中顯示即時結果。深色、超大字。 */
+  import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { activityHeadline } from '@irs/shared';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import Footer from '../lib/ui/Footer.svelte';
   import { loadToken, saveToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
   import { prefs } from '../lib/prefs.svelte';
@@ -41,7 +43,7 @@
   $effect(() => {
     if (room?.session) prefs.useSession(room.session.theme);
   });
-  onMount(() => prefs.force('dark'));
+  onMount(() => prefs.force('light'));
   onDestroy(() => {
     room?.close();
     prefs.force(null);
@@ -68,7 +70,9 @@
       <div class="flex flex-col gap-[2vh]">
         <Brand size={56} />
         <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
-        <div class="text-[length:var(--fs-stage-title)] leading-tight font-bold">{t.waiting}</div>
+        <div class="font-display text-[length:var(--fs-stage-title)] leading-tight font-bold">
+          {t.waiting}
+        </div>
         <div class="text-[length:var(--fs-stage-body)]">{joinUrl.replace(/^https?:\/\//, '')}</div>
         <div class="text-[length:var(--fs-stage-body)]">
           {t.joinCode} <b class="tracking-[0.2em] text-primary-ink">{code}</b>
@@ -79,14 +83,17 @@
         </div>
         <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
       </div>
+      <div class="lg:col-span-2"><Footer compact /></div>
     </main>
   {:else}
-    <main class="stage no-select flex h-dvh flex-col gap-[2vh] p-[3vw] pt-[2.5vh]">
+    <main class="stage no-select flex h-dvh flex-col gap-[2vh] p-[3vw] pt-[2.5vh] pb-[1vh]">
       <header class="flex flex-wrap items-start justify-between gap-x-[2vw] gap-y-3">
         <div class="min-w-[min(100%,18rem)] flex-1">
-          <div class="text-[length:var(--fs-small)] text-muted">
-            {t.typeIcon[act.type]}
-            {t.type[act.type]} · {t.status[act.status]}
+          <div class="flex items-center gap-3 text-[length:var(--fs-small)] text-muted">
+            <span class="chip tape" style="--tc: var(--c-type-{act.type})"
+              ><Icon name={act.type} /> {t.type[act.type]}</span
+            >
+            {t.status[act.status]}
           </div>
           <h1 class="text-[length:var(--fs-stage-title)] leading-tight break-words">
             {activityHeadline(act) || t.type[act.type]}
@@ -114,6 +121,7 @@
       >
         {#key act.id}<Result {act} {room} role="stage" big />{/key}
       </section>
+      <Footer compact />
     </main>
   {/if}
   {#if bigQr && qr}
@@ -134,6 +142,7 @@
 {:else}
   <main class="grid min-h-dvh place-items-center p-8 text-center">
     <h1>{t.stage.invalid}</h1>
+    <Footer compact />
   </main>
 {/if}
 
