@@ -14,7 +14,7 @@
     <div class="grid items-center gap-4 sm:grid-cols-[minmax(0,1.3fr)_auto_minmax(0,1fr)]">
       <div class="font-semibold break-words">{item}</div>
       <div class="text-right">
-        <span class="text-[1.8em] leading-none font-bold text-primary tabular-nums"
+        <span class="text-[1.8em] leading-none font-bold text-primary-ink tabular-nums"
           >{x?.avg?.toFixed(1) ?? '—'}</span
         >
         <span class="text-muted"> / {cfg.max}</span>

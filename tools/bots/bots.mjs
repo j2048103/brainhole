@@ -17,6 +17,11 @@
  *   - 點點投票：N 人同時投同一張剛好 N 顆，超過每人上限被拒絕
  *   - 連線箭頭隨便利貼刪除、圖片上傳（假圖片與未開放的學員被拒絕）
  *   - 議程範本、共同講師（不能刪場次）、活動報告
+ * 第 3 階段：
+ *   - 脈動回饋：N 人同時回報，講師看到的人數剛好；改選不會多算；歸零後清空
+ *   - 表情反應：舞台收到、學員收不到、每人限流
+ *   - 抽籤：排除已抽過時 N 次抽到 N 個不同的人，第 N+1 次被拒絕；被抽到的人收到通知；學員不能抽
+ *   - 100 人壓測：CI 另外用 --n 100 跑一次
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -118,6 +123,12 @@ class Bot {
           if (m.aid !== this.aid) return;
           for (const i of m.up) this.items.set(i.id, i);
           for (const id of m.rm) this.items.delete(id);
+        } else if (m.t === 'pulse') {
+          this.pulse = m;
+        } else if (m.t === 'emotes') {
+          this.emoteN = (this.emoteN ?? 0) + Object.values(m.counts).reduce((a, b) => a + b, 0);
+        } else if (m.t === 'picked') {
+          this.picks = [...(this.picks ?? []), m];
         } else if (m.t === 'ack') {
           this.acks.get(m.op)?.resolve(m);
           this.acks.delete(m.op);
@@ -257,7 +268,11 @@ async function main() {
     t: 'host.add',
     type: 'board',
     title: '白板壓測',
-    config: { frames: [{ id: 'f1', bg: 'grid' }], mode: 'all' },
+    // 每頁最多 300 張，所以每 50 人一頁（100 人壓測時兩頁）
+    config: {
+      frames: Array.from({ length: Math.ceil(N / 50) }, (_, k) => ({ id: 'f' + (k + 1), bg: 'grid' })),
+      mode: 'all',
+    },
   });
   await host.op({ t: 'host.status', aid: board.id, status: 'open' });
   await host.op({ t: 'host.current', aid: board.id });
@@ -300,7 +315,7 @@ async function main() {
                 k: 'add',
                 obj: {
                   id,
-                  frame: 'f1',
+                  frame: 'f' + (1 + Math.floor(i / 50)),
                   kind: 'note',
                   x: Math.random() * 1400,
                   y: Math.random() * 700,
@@ -731,6 +746,93 @@ async function main() {
     rep.activities.length === host.state.agenda.length && rq?.view?.agg?.answer === 1,
     `${rep.activities.length} 個活動，小測驗答對 ${rq?.view?.agg?.right} 人`,
   );
+
+  // 16. 脈動回饋：每人回報一次、一半的人改選，講師看到的人數剛好
+  const want = { ok: 0, fast: 0, lost: 0 };
+  const PV = ['ok', 'fast', 'lost'];
+  await Promise.all(
+    bots.map(async (b, i) => {
+      await sleep(Math.random() * 800);
+      await b.op({ t: 'pulse', v: PV[i % 3] });
+      if (i % 2) await b.op({ t: 'pulse', v: 'lost' });
+    }),
+  );
+  bots.forEach((_, i) => want[i % 2 ? 'lost' : PV[i % 3]]++);
+  const pulseCount = (v) => (host.pulse?.votes ?? []).filter(([x]) => x === v).length;
+  await waitFor(() => (host.pulse?.votes ?? []).length === N && pulseCount('lost') === want.lost, 3000);
+  const hostPulse = await host.op({ t: 'pulse', v: 'ok' }).then(
+    () => 'accepted',
+    (e) => e.message,
+  );
+  check(
+    '脈動回饋：人數剛好',
+    PV.every((v) => pulseCount(v) === want[v]) && host.pulse?.online === N && /forbidden/.test(hostPulse),
+    `跟得上 ${pulseCount('ok')}、有點快 ${pulseCount('fast')}、跟不上 ${pulseCount('lost')}（應為 ${want.ok}、${want.fast}、${want.lost}），在線 ${host.pulse?.online}，講師送出被拒絕：${/forbidden/.test(hostPulse) ? '是' : hostPulse}`,
+  );
+  await host.op({ t: 'host.pulseReset' });
+  await waitFor(
+    () => (host.pulse?.votes ?? []).length === 0 && bots.every((b) => b.state?.you?.pulse === null),
+    3000,
+  );
+  await host.op({ t: 'host.session', patch: { pulse: false } });
+  const offErr = await bots[0].op({ t: 'pulse', v: 'ok' }).then(
+    () => 'accepted',
+    (e) => e.message,
+  );
+  check(
+    '脈動回饋：歸零與關閉',
+    (host.pulse?.votes ?? []).length === 0 &&
+      bots.every((b) => b.state?.you?.pulse === null) &&
+      /closed/.test(offErr),
+    `歸零後 ${(host.pulse?.votes ?? []).length} 筆，學員端也清空：${bots.every((b) => b.state?.you?.pulse === null) ? '是' : '否'}，關閉後送出：${offErr}`,
+  );
+  await host.op({ t: 'host.session', patch: { pulse: true } });
+
+  // 17. 表情：舞台收到，學員收不到；每人 2 秒最多 3 個
+  stage.emoteN = 0;
+  bots.forEach((b) => (b.emoteN = 0));
+  await waitFor(() => stage.state?.session?.pulse === true, 2000);
+  for (const b of bots) for (let k = 0; k < 5; k++) b.send({ t: 'emote', e: '👏' });
+  await waitFor(() => stage.emoteN >= N * 3, 3000);
+  await sleep(300);
+  check(
+    '表情反應',
+    stage.emoteN === N * 3 && bots.every((b) => !b.emoteN),
+    `舞台收到 ${stage.emoteN} 個（每人送 5 個、限流後應為 ${N * 3}），學員收到 ${bots.reduce((a, b) => a + (b.emoteN ?? 0), 0)} 個`,
+  );
+
+  // 18. 抽籤：排除已抽過的，N 次抽到 N 個不同的人
+  const stuPick = await bots[0].op({ t: 'host.pick', fresh: true }).then(
+    () => 'accepted',
+    (e) => e.message,
+  );
+  const picked = [];
+  for (let k = 0; k < N; k++) {
+    picked.push((await host.op({ t: 'host.pick', fresh: true })).id);
+    await sleep(110); // 每人每秒最多 10 筆寫入
+  }
+  const extra = await host.op({ t: 'host.pick', fresh: true }).then(
+    () => 'accepted',
+    (e) => e.message,
+  );
+  await waitFor(() => bots.every((b) => (b.picks ?? []).length === N), 3000);
+  const myPid = (b) => b.state?.you?.pid;
+  const notified = bots.filter((b) => (b.picks ?? []).some((p) => p.pid === myPid(b))).length;
+  const again = await host.op({ t: 'host.pick', fresh: false }).then(
+    (a) => !!a.id,
+    () => false,
+  );
+  check(
+    '抽籤：不重複',
+    new Set(picked).size === N &&
+      /not_found/.test(extra) &&
+      /forbidden/.test(stuPick) &&
+      notified === N &&
+      again,
+    `${N} 次抽到 ${new Set(picked).size} 個不同的人；第 ${N + 1} 次：${/not_found/.test(extra) ? '被拒絕（都抽過了）' : extra}；每個人都看到自己被抽到：${notified}/${N}；不排除時可以重複抽：${again ? '是' : '否'}；學員抽籤：${/forbidden/.test(stuPick) ? '被拒絕' : stuPick}`,
+  );
+  await host.op({ t: 'host.pickReset' });
+  await waitFor(() => host.state?.session?.picks?.length === 0, 2000);
 
   bots.forEach((b) => b.close());
   host.close();

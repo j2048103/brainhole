@@ -98,6 +98,12 @@
     </div>
   </div>
   <Toggle label={t.host.lock} checked={s.locked} onchange={(v) => send({ locked: v })} />
+  <Toggle
+    label={t.pulse.enable}
+    hint={t.pulse.enableHint}
+    checked={s.pulse}
+    onchange={(v) => send({ pulse: v })}
+  />
   <div class="flex flex-wrap gap-2">
     <Button variant="secondary" onclick={() => api.newJoinCode(sid)}>{t.host.newCode}</Button>
     <Button variant="secondary" onclick={() => onstage(true)}>{t.host.resetStage}</Button>

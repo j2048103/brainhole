@@ -21,6 +21,11 @@
   import Settings from './host/Settings.svelte';
   import SessionPanel from './host/SessionPanel.svelte';
   import People from './host/People.svelte';
+  import PulseMeter from '../lib/live/PulseMeter.svelte';
+  import PickDialog from '../lib/live/PickDialog.svelte';
+  import EmoteLayer from '../lib/live/EmoteLayer.svelte';
+
+  let picking = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -133,15 +138,17 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button variant="secondary" onclick={() => (picking = true)}>{t.pick.open}</Button>
         <Button onclick={() => openStage(false)}>📽 {t.host.openStage}</Button>
       </div>
+      <PulseMeter {room} />
       {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
           {note}
         </p>{/if}
     </header>
 
     <!-- 手機：底部分頁；桌面：三欄 -->
-    <div class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
+    <main class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
       <aside class="{tab === 'agenda' ? '' : 'hidden'} lg:block">
         <Agenda {room} {sel} onselect={select} />
         <div class="mt-6 hidden lg:block"><People {room} /></div>
@@ -219,8 +226,10 @@
         </div>
       </aside>
       <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>
-    </div>
+    </main>
 
+    <PickDialog {room} bind:open={picking} />
+    <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       aria-label={t.host.remote}
@@ -229,7 +238,7 @@
         <button
           type="button"
           class="min-h-14 border-0 bg-transparent text-[length:var(--fs-small)] font-semibold {tab === k
-            ? 'text-primary'
+            ? 'text-primary-ink'
             : 'text-muted'}"
           aria-current={tab === k ? 'page' : undefined}
           onclick={() => (tab = k)}>{label}</button

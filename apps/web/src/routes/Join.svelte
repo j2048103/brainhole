@@ -3,6 +3,7 @@
   import { untrack } from 'svelte';
   import type { JoinInfo } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
@@ -69,12 +70,12 @@
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
-  <Brand size={48} tagline />
+  <div class="flex items-start justify-between gap-3"><Brand size={48} tagline /><LangSwitch /></div>
   <Card>
     {#if loadErr}
       <div class="flex flex-col gap-4">
         <p class="m-0 text-[length:var(--fs-h2)] font-semibold text-danger" role="alert">⚠ {loadErr}</p>
-        <a class="text-primary underline" href="/" use:link>{t.home}</a>
+        <a class="text-primary-ink underline" href="/" use:link>{t.home}</a>
       </div>
     {:else if !info}
       <p class="m-0 text-muted">{t.loading}</p>

@@ -26,6 +26,19 @@ export const Role = z.enum(['host', 'stage', 'participant']);
 export type Role = z.infer<typeof Role>;
 
 const op = z.string().min(6).max(64);
+
+/* ---------- 第 3 階段：脈動回饋、表情、抽籤 ---------- */
+/** 脈動回饋：跟得上 / 有點快 / 跟不上 */
+export const PULSE = ['ok', 'fast', 'lost'] as const;
+export const Pulse = z.enum(PULSE);
+export type Pulse = z.infer<typeof Pulse>;
+/** 脈動回饋多久沒更新就不算（毫秒） */
+export const PULSE_TTL = 10 * 60_000;
+/** 表情反應（飄過舞台，不存檔） */
+export const EMOTES = ['👍', '👏', '❤️', '😂', '😮', '🤔'] as const;
+export const Emote = z.enum(EMOTES);
+export type Emote = z.infer<typeof Emote>;
+
 const aid = z.string().min(1).max(24);
 const itemId = z.string().min(1).max(64);
 
@@ -38,6 +51,11 @@ export const ClientPresence = z.object({
 });
 /** 講師預覽其他活動（學員與舞台永遠跟著目前活動） */
 export const ClientWatch = z.object({ t: z.literal('watch'), aid: aid.nullable() });
+
+/** 脈動回饋（null = 取消） */
+export const ClientPulse = z.object({ t: z.literal('pulse'), op, v: Pulse.nullable() });
+/** 表情反應：不需要確認，房間合併後轉給舞台與講師 */
+export const ClientEmote = z.object({ t: z.literal('emote'), e: Emote });
 
 /** 送出答案：data 依活動類型驗證（poll/scale/wordcloud/opentext/qa） */
 export const ClientSubmit = z.object({ t: z.literal('submit'), op, aid, data: z.unknown() });
@@ -72,6 +90,8 @@ export const SessionPatch = z.object({
   locked: z.boolean().optional(),
   /** 忽略詞：符合的內容自動隱藏，等待講師決定 */
   ignoreWords: z.array(z.string().trim().min(1).max(30)).max(100).optional(),
+  /** 開放脈動回饋與表情反應 */
+  pulse: z.boolean().optional(),
 });
 export type SessionPatch = z.infer<typeof SessionPatch>;
 
@@ -145,7 +165,19 @@ export const HostBlock = z.object({
   blocked: z.boolean(),
 });
 
+/** 脈動回饋歸零（換段落時） */
+export const HostPulseReset = z.object({ t: z.literal('host.pulseReset'), op });
+/** 抽籤：從在線學員隨機抽一位；fresh = 排除已抽過的 */
+export const HostPick = z.object({ t: z.literal('host.pick'), op, fresh: z.boolean().default(true) });
+/** 清空抽籤紀錄 */
+export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
+
 export const ClientMessage = z.discriminatedUnion('t', [
+  ClientPulse,
+  ClientEmote,
+  HostPulseReset,
+  HostPick,
+  HostPickReset,
   ClientHello,
   ClientPing,
   ClientPresence,
@@ -191,6 +223,10 @@ export const SessionState = z.object({
   current: z.string().nullable(),
   /** 忽略詞（只給講師） */
   ignoreWords: z.array(z.string()).optional(),
+  /** 脈動回饋與表情反應是否開放（舊場次沒有這個欄位 = 開放） */
+  pulse: z.boolean().default(true),
+  /** 抽籤紀錄（只給講師），新的在前 */
+  picks: z.array(z.object({ pid: z.string(), name: z.string(), at: z.number() })).optional(),
   createdAt: z.number(),
 });
 export type SessionState = z.infer<typeof SessionState>;
@@ -285,7 +321,13 @@ export const ServerState = z.object({
   session: SessionState,
   /** 講師拿到整份議程；學員與舞台只拿到目前活動 */
   agenda: z.array(ActivityInfo),
-  you: z.object({ pid: z.string(), role: Role, name: z.string() }),
+  you: z.object({
+    pid: z.string(),
+    role: Role,
+    name: z.string(),
+    /** 自己目前的脈動回饋與幾毫秒前按的 */
+    pulse: z.object({ v: Pulse, age: z.number() }).nullable().optional(),
+  }),
 });
 export const ServerView = z.object({ t: z.literal('view'), seq: z.number().int(), view: ActivityView });
 export const ServerAgg = z.object({
@@ -326,6 +368,27 @@ export const ServerPresence = z.object({
   /** 名單（只給講師） */
   people: z.array(Person).optional(),
 });
+/** 脈動回饋（只給講師）：在線學員的回饋，age = 幾毫秒前按的 */
+export const ServerPulse = z.object({
+  t: z.literal('pulse'),
+  online: z.number().int(),
+  votes: z.array(z.tuple([Pulse, z.number()])),
+});
+/** 表情反應（舞台與講師）：這 100 毫秒內各表情的次數 */
+export const ServerEmotes = z.object({
+  t: z.literal('emotes'),
+  counts: z.record(z.string(), z.number().int()),
+});
+/** 抽籤結果（所有人）：舞台放大顯示，被抽到的學員會收到提示 */
+export const ServerPicked = z.object({
+  t: z.literal('picked'),
+  pid: z.string(),
+  name: z.string(),
+  at: z.number(),
+  /** 還有幾位在線且沒抽過 */
+  left: z.number().int(),
+});
+export type ServerPicked = z.infer<typeof ServerPicked>;
 export const ServerAck = z.object({
   t: z.literal('ack'),
   op: z.string(),
@@ -366,6 +429,9 @@ export const ServerMessage = z.discriminatedUnion('t', [
   ServerDrag,
   ServerEditing,
   ServerPresence,
+  ServerPulse,
+  ServerEmotes,
+  ServerPicked,
   ServerAck,
   ServerErr,
   ServerPong,

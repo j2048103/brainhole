@@ -2,6 +2,7 @@
   /** 學員參與畫面（手機直向為起點）：等待區、目前活動的作答畫面、可選的即時結果。 */
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
@@ -16,6 +17,8 @@
   import { participants } from '../activities/registry';
   import Result from '../activities/Result.svelte';
   import Board from '../activities/board/Board.svelte';
+  import PulseButton from '../lib/live/PulseButton.svelte';
+  import PickedNotice from '../lib/live/PickedNotice.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -56,7 +59,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <main
-    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(24px,env(safe-area-inset-bottom))]"
+    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
     <header class="flex items-center justify-between gap-3">
       <Brand size={32} />
@@ -64,6 +67,8 @@
         class="chip rounded-full bg-primary-soft px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
         >● {t.online} {room.byRole.participant || room.online}</span
       >
+      <span class="flex-1"></span>
+      <LangSwitch />
     </header>
     <div class="flex flex-wrap items-center justify-between gap-2 text-[length:var(--fs-small)] text-muted">
       <span class="break-words"
@@ -98,7 +103,7 @@
     {:else if !act}
       <Card class="py-12 text-center">
         <div class="text-6xl" aria-hidden="true">🎩</div>
-        <h2 class="mt-3">{t.waiting}</h2>
+        <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.waiting}</h1>
         <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
       </Card>
@@ -144,4 +149,8 @@
       {/key}
     {/if}
   </main>
+  {#if room.status === 'open'}
+    <PulseButton {room} />
+    <PickedNotice {room} />
+  {/if}
 {/if}

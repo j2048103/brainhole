@@ -19,6 +19,7 @@
     design: () => import('./routes/Design.svelte'),
     report: () => import('./routes/Report.svelte'),
     invite: () => import('./routes/Invite.svelte'),
+    help: () => import('./routes/Help.svelte'),
   };
 </script>
 

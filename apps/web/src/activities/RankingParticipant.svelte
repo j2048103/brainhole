@@ -89,7 +89,7 @@
         style={dragIdx === i ? `transform:translateY(${offset}px)` : ''}
       >
         <span
-          class="handle grid h-14 w-12 shrink-0 cursor-grab place-items-center text-[length:var(--fs-button)] font-bold text-primary"
+          class="handle grid h-14 w-12 shrink-0 cursor-grab place-items-center text-[length:var(--fs-button)] font-bold text-primary-ink"
           aria-hidden="true"
           onpointerdown={(e) => down(e, i)}
           onpointermove={moveP}

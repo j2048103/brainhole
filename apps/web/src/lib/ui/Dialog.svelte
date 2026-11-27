@@ -33,6 +33,9 @@
 
 <style>
   dialog {
+    /* Tailwind 的 reset 會把 margin 歸零，對話框就跑到左上角；這裡放回置中 */
+    margin: auto;
+    max-height: calc(100dvh - 32px);
     border: 0;
     padding: 0;
     border-radius: var(--radius-lg);
