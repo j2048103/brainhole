@@ -6,6 +6,7 @@
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import waitingArt from '../assets/art/waiting.webp';
   import Footer from '../lib/ui/Footer.svelte';
   import { loadToken, saveToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
@@ -82,6 +83,7 @@
           {t.people}
         </div>
         <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
+        <img src={waitingArt} alt="" draggable="false" class="block h-[24vh] w-auto self-start" />
       </div>
       <div class="lg:col-span-2"><Footer compact /></div>
     </main>

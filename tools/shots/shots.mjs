@@ -131,13 +131,7 @@ await (await shot({ ...desk, cookie }, '/host', 'h-dashboard')).ctx.close();
 // 舞台等待頁
 const st = await shot({ ...proj }, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`, 's-waiting');
 
-// 投票投影
-await host.op({ t: 'host.current', aid: poll.id });
-await sleep(1200);
-await st.p.screenshot({ path: `${OUT}/s-poll.png` });
-console.log('✓ s-poll');
-
-// 學員：加入並看投票
+// 學員：加入，先看等待畫面
 const stu = await browser.newContext({ ...phone, colorScheme: DARK ? 'dark' : 'light' });
 const sp = await stu.newPage();
 await sp.goto(`${BASE}/j/${s.code}`);
@@ -147,6 +141,16 @@ const enter = sp
   .filter({ hasText: /進入|加入|開始/ })
   .first();
 if (await enter.count()) await enter.click();
+await sleep(1500);
+await sp.screenshot({ path: `${OUT}/p-waiting.png` });
+console.log('✓ p-waiting');
+
+// 投票投影
+await host.op({ t: 'host.current', aid: poll.id });
+await sleep(1200);
+await st.p.screenshot({ path: `${OUT}/s-poll.png` });
+console.log('✓ s-poll');
+
 await sleep(1500);
 await sp.screenshot({ path: `${OUT}/p-poll.png` });
 console.log('✓ p-poll');

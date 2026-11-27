@@ -8,7 +8,6 @@ export const t = {
   /** 頁尾個人標籤（Winnie 規定：每頁都要有這兩行，都不能省略） */
   footerLab: '🐻 Winnie EdTech Lab',
   footerCopy: '© 2026 Developed by Winnie Lab｜專業讓你稱職 熱情使你傑出 🚀',
-  doodles: ['好點子！', '一起想', '舉手發問', '投一票'],
   taglineEn: 'Brainhole — live ideas, together',
   join: '加入',
   joinCode: '加入碼',
