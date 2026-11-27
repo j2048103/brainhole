@@ -15,15 +15,24 @@
   },
 
   // 每個場次一個 Durable Object（SQLite 儲存）
+  // 目錄（單一個）：講師、白名單、場次清單與加入碼
   "durable_objects": {
-    "bindings": [{ "name": "ROOM", "class_name": "RoomDO" }],
+    "bindings": [
+      { "name": "ROOM", "class_name": "RoomDO" },
+      { "name": "DIRECTORY", "class_name": "DirectoryDO" },
+    ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomDO"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RoomDO"] },
+    { "tag": "v2", "new_sqlite_classes": ["DirectoryDO"] },
+  ],
 
   // 正式網域。第一次部署前請確認 winnie.tw 在同一個 Cloudflare 帳號。
   "routes": [{ "pattern": "irs.winnie.tw", "custom_domain": true }],
 
-  // 機密（用 `wrangler secret put` 設定，本機放 .dev.vars）：
-  //   TOKEN_SECRET  簽發參與者憑證用的長隨機字串
-  //   ADMIN_KEY     第 0 階段建立房間用的管理金鑰（第 1 階段改為 Google 登入）
+  // 機密（部署時由 GitHub Secrets 自動同步，本機放 .dev.vars）：
+  //   TOKEN_SECRET          簽發憑證與講師 session 用的長隨機字串
+  //   GOOGLE_CLIENT_ID      Google OAuth 用戶端 ID
+  //   GOOGLE_CLIENT_SECRET  Google OAuth 用戶端密鑰
+  //   OWNER_EMAILS          擁有者 Email（逗號分隔），可管理白名單
 }

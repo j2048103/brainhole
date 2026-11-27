@@ -10,14 +10,14 @@
   }: HTMLInputAttributes & { label: string; hint?: string; error?: string; value?: string } = $props();
 </script>
 
-<div class="flex flex-col gap-1.5">
+<div class="flex min-w-0 flex-col gap-1.5">
   <label for={id} class="font-semibold">{label}</label>
   <input
     {id}
     bind:value
     aria-invalid={error ? 'true' : undefined}
     aria-describedby={hint || error ? id + '-d' : undefined}
-    class="min-h-[var(--tap)] rounded-[var(--radius)] border-2 border-border bg-surface px-4 text-[length:var(--fs-button)] text-text outline-none focus:border-primary"
+    class="min-h-[var(--tap)] w-full min-w-0 rounded-[var(--radius)] border-2 border-border bg-surface px-4 text-[length:var(--fs-button)] text-text outline-none focus:border-primary"
     {...rest}
   />
   {#if error}

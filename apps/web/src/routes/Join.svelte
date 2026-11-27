@@ -1,33 +1,67 @@
 <script lang="ts">
+  /** 加入頁（規格第 2 節）：實名場次先填姓名，匿名場次一鍵進入。 */
   import { untrack } from 'svelte';
+  import type { JoinInfo } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
-  import { joinRoom, loadToken, saveToken, ApiError } from '../lib/api';
-  import { router } from '../lib/router.svelte';
+  import { joinInfo, joinRoom, loadToken, saveToken, dropToken, ApiError } from '../lib/api';
+  import { link, router } from '../lib/router.svelte';
+  import { prefs } from '../lib/prefs.svelte';
   import { t } from '../lib/strings';
 
   let { code: codeProp }: { code: string } = $props();
-  // 每次換房間都會重建元件（App 的 {#key}），所以只取初始值
   const code = untrack(() => codeProp);
+  let info = $state<JoinInfo | null>(null);
+  let loadErr = $state('');
   let name = $state('');
   let err = $state('');
   let busy = $state(false);
 
-  // 已經加入過：直接進房，身分不變
-  if (loadToken(code, 'participant')) router.go(`/room/${code}`, true);
+  const errText = (e: unknown) => {
+    const c = e instanceof ApiError ? e.code : '';
+    if (c === 'not_found') return t.notFound;
+    if (c === 'ended') return t.joinPage.ended;
+    if (c === 'locked') return t.joinPage.locked;
+    if (c === 'name_required') return t.joinPage.nameRequired;
+    if (c === 'blocked') return t.blocked;
+    return t.joinPage.failed;
+  };
+
+  async function start() {
+    // 這台裝置加入過：沿用原本的身分
+    const prev = loadToken('participant', code);
+    if (prev) {
+      try {
+        const r = await joinRoom(code, undefined, prev.token);
+        saveToken('participant', code, { token: r.token, name: r.name, sid: r.sid });
+        return router.go(`/room/${code}`, true);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 0) return router.go(`/room/${code}`, true);
+        dropToken('participant', code);
+      }
+    }
+    try {
+      info = await joinInfo(code);
+      prefs.useSession(info.theme);
+    } catch (e) {
+      loadErr = errText(e);
+    }
+  }
+  void start();
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (info?.mode === 'named' && !name.trim()) return void (err = t.joinPage.nameRequired);
     busy = true;
     err = '';
     try {
       const r = await joinRoom(code, name.trim() || undefined);
-      saveToken(code, { token: r.token, role: 'participant', name: r.name });
+      saveToken('participant', code, { token: r.token, name: r.name, sid: r.sid });
       router.go(`/room/${code}`, true);
     } catch (e2) {
-      err = e2 instanceof ApiError && e2.status === 404 ? t.notFound : '加入失敗，請再試一次';
+      err = errText(e2);
     } finally {
       busy = false;
     }
@@ -37,19 +71,42 @@
 <main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
   <Brand size={48} tagline />
   <Card>
-    <form class="flex flex-col gap-4" onsubmit={submit}>
-      <div>
-        <div class="text-[length:var(--fs-small)] text-muted">{t.joinCode}</div>
-        <div class="text-[length:var(--fs-h1)] font-bold tracking-[0.2em]">{code}</div>
+    {#if loadErr}
+      <div class="flex flex-col gap-4">
+        <p class="m-0 text-[length:var(--fs-h2)] font-semibold text-danger" role="alert">⚠ {loadErr}</p>
+        <a class="text-primary underline" href="/" use:link>{t.home}</a>
       </div>
-      <Field
-        label="{t.yourName}（可留空，系統會給你代號）"
-        bind:value={name}
-        maxlength={30}
-        autocomplete="nickname"
-        error={err}
-      />
-      <Button type="submit" size="lg" block disabled={busy}>{busy ? '加入中…' : t.join}</Button>
-    </form>
+    {:else if !info}
+      <p class="m-0 text-muted">{t.loading}</p>
+    {:else}
+      <form class="flex flex-col gap-4" onsubmit={submit}>
+        <div>
+          <h1 class="break-words">{info.title}</h1>
+          <div class="mt-1 text-muted">{t.joinCode} <b class="tracking-[0.2em] text-text">{code}</b></div>
+        </div>
+        {#if !info.open}
+          <p class="m-0 rounded-xl bg-warn-soft px-4 py-3 font-semibold text-warn" role="alert">
+            ⏸ {t.joinPage.locked}
+          </p>
+        {:else if info.mode === 'named'}
+          <Field
+            label={t.yourName}
+            bind:value={name}
+            maxlength={30}
+            autocomplete="name"
+            error={err}
+            required
+            enterkeyhint="go"
+          />
+          <p class="m-0 text-[length:var(--fs-small)] text-muted">ⓘ {t.joinPage.namedNotice}</p>
+        {:else}
+          <p class="m-0 text-muted">ⓘ {t.joinPage.anonNotice}</p>
+          {#if err}<p class="m-0 text-danger" role="alert">⚠ {err}</p>{/if}
+        {/if}
+        <Button type="submit" size="lg" block disabled={busy || !info.open}
+          >{busy ? t.joinPage.joining : t.join}</Button
+        >
+      </form>
+    {/if}
   </Card>
 </main>

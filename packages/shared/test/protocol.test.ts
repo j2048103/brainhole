@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { isJoinCode, normalizeJoinCode, parseClientMessage, randomJoinCode, JOIN_ALPHABET } from '../src';
+import {
+  BOARD_H,
+  BOARD_W,
+  JOIN_ALPHABET,
+  NOTE_TEXT_MAX,
+  PROTOCOL_VERSION,
+  boardDigest,
+  defaultConfig,
+  freeSpot,
+  isJoinCode,
+  normalizeJoinCode,
+  normalizeWord,
+  parseClientMessage,
+  parseConfig,
+  randomJoinCode,
+  simplifyPoints,
+  toCsv,
+} from '../src';
 
 describe('join code', () => {
   it('generates valid codes without confusing characters', () => {
@@ -18,16 +35,117 @@ describe('join code', () => {
 
 describe('protocol', () => {
   it('accepts valid messages', () => {
-    expect(parseClientMessage('{"t":"hello","v":1,"lastSeq":3}')).toEqual({ t: 'hello', v: 1, lastSeq: 3 });
-    expect(parseClientMessage('{"t":"host.announce","op":"abcdef12","text":"大家好"}')?.t).toBe(
-      'host.announce',
+    expect(parseClientMessage(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION }))).toEqual({
+      t: 'hello',
+      v: PROTOCOL_VERSION,
+    });
+    const add = parseClientMessage('{"t":"host.add","op":"abcdef12","type":"poll"}');
+    expect(add?.t).toBe('host.add');
+    const op = parseClientMessage(
+      JSON.stringify({
+        t: 'board.op',
+        op: 'abcdef12',
+        aid: 'a1',
+        ops: [
+          {
+            k: 'add',
+            obj: { id: 'n_123456', frame: 'f1', kind: 'note', x: 10, y: 10, w: 160, h: 160, text: '嗨' },
+          },
+        ],
+      }),
     );
+    expect(op?.t).toBe('board.op');
   });
   it('rejects malformed, unknown and oversized messages', () => {
     expect(parseClientMessage('not json')).toBeNull();
     expect(parseClientMessage('{"t":"nope"}')).toBeNull();
     expect(parseClientMessage('{"t":"hello","v":99}')).toBeNull();
-    expect(parseClientMessage('{"t":"host.announce","op":"abcdef12","text":""}')).toBeNull();
-    expect(parseClientMessage(JSON.stringify({ t: 'ping', pad: 'x'.repeat(20000) }))).toBeNull();
+    expect(parseClientMessage('{"t":"host.add","op":"abcdef12","type":"nope"}')).toBeNull();
+    expect(parseClientMessage('{"t":"submit","op":"x","aid":"a1","data":{}}')).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ t: 'ping', pad: 'x'.repeat(70_000) }))).toBeNull();
+    // 便利貼太長
+    expect(
+      parseClientMessage(
+        JSON.stringify({
+          t: 'board.op',
+          op: 'abcdef12',
+          aid: 'a1',
+          ops: [
+            {
+              k: 'add',
+              obj: {
+                id: 'n_123456',
+                frame: 'f1',
+                kind: 'note',
+                x: 0,
+                y: 0,
+                w: 160,
+                h: 160,
+                text: 'x'.repeat(NOTE_TEXT_MAX + 1),
+              },
+            },
+          ],
+        }),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('activity configs', () => {
+  it('fills defaults and rejects bad configs', () => {
+    expect(parseConfig('poll', { question: 'Q', options: ['a', 'b'] })).toMatchObject({
+      multi: false,
+      chart: 'bar',
+    });
+    expect(parseConfig('poll', { question: 'Q', options: ['a'] })).toBeNull();
+    expect(parseConfig('scale', { question: '', items: ['x'], max: 7 })).toBeNull();
+    for (const t of ['poll', 'wordcloud', 'opentext', 'scale', 'qa', 'board'] as const) {
+      expect(defaultConfig(t)).toBeTruthy();
+    }
+  });
+  it('normalizes words for the word cloud', () => {
+    expect(normalizeWord('  ＡＩ！ ')).toBe('ai');
+    expect(normalizeWord('Hello   World')).toBe('hello world');
+  });
+});
+
+describe('csv', () => {
+  it('adds a BOM, quotes and guards against formulas', () => {
+    const s = toCsv([
+      ['名字', '回答'],
+      ['小明', '=1+1'],
+      ['a,b', 'say "hi"'],
+    ]);
+    expect(s.charCodeAt(0)).toBe(0xfeff);
+    expect(s).toContain("'=1+1");
+    expect(s).toContain('"a,b","say ""hi"""');
+  });
+});
+
+describe('board helpers', () => {
+  it('simplifies strokes but keeps endpoints', () => {
+    const pts: number[] = [];
+    for (let i = 0; i <= 100; i++) pts.push(i, 0);
+    const out = simplifyPoints(pts, 1);
+    expect(out.slice(0, 2)).toEqual([0, 0]);
+    expect(out.slice(-2)).toEqual([100, 0]);
+    expect(out.length).toBeLessThan(pts.length);
+  });
+  it('digest ignores order', () => {
+    const a = { id: 'a', x: 1, y: 2, v: 1 } as never;
+    const b = { id: 'b', x: 3, y: 4, v: 2 } as never;
+    expect(boardDigest([a, b])).toBe(boardDigest([b, a]));
+  });
+  it('finds a free spot for new notes', () => {
+    const objs: { x: number; y: number; w: number; h: number }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const p = freeSpot(objs, 720, 370);
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.y).toBeGreaterThanOrEqual(0);
+      expect(p.x + 160).toBeLessThanOrEqual(BOARD_W);
+      expect(p.y + 160).toBeLessThanOrEqual(BOARD_H);
+      for (const o of objs) expect(Math.abs(o.x - p.x) < 100 && Math.abs(o.y - p.y) < 100).toBe(false);
+      objs.push({ ...p, w: 160, h: 160 });
+    }
   });
 });

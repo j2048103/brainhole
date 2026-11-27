@@ -1,0 +1,75 @@
+<script lang="ts">
+  /** 場次設定：主題色、加入碼、暫停加入、舞台連結、忽略詞、整場匯出。 */
+  import { untrack } from 'svelte';
+  import type { RoomClient } from '../../lib/room.svelte';
+  import { t } from '../../lib/strings';
+  import * as api from '../../lib/api';
+  import { THEMES } from '../../lib/prefs.svelte';
+  import Button from '../../lib/ui/Button.svelte';
+  import Toggle from '../../lib/ui/Toggle.svelte';
+  import TextArea from '../../lib/ui/TextArea.svelte';
+  import Field from '../../lib/ui/Field.svelte';
+
+  let { room, sid, onstage }: { room: RoomClient; sid: string; onstage: (reset: boolean) => void } = $props();
+  const s = $derived(room.session!);
+  let ignore = $state(untrack(() => (room.session?.ignoreWords ?? []).join('、')));
+  let title = $state(untrack(() => room.session?.title ?? ''));
+  let note = $state('');
+  const send = (patch: Record<string, unknown>) => room.send({ t: 'host.session', patch });
+  function saveIgnore() {
+    const words = ignore
+      .split(/[,，、\n]/)
+      .map((w) => w.trim().slice(0, 30))
+      .filter(Boolean)
+      .slice(0, 100);
+    void send({ ignoreWords: words });
+    note = t.saved;
+  }
+</script>
+
+<div class="flex flex-col gap-4">
+  <h2>{t.host.session}</h2>
+  <form
+    class="flex items-end gap-2"
+    onsubmit={(e) => {
+      e.preventDefault();
+      if (title.trim()) void send({ title: title.trim() });
+    }}
+  >
+    <div class="min-w-0 flex-1"><Field label={t.host.sessionTitle} bind:value={title} maxlength={80} /></div>
+    <Button type="submit" variant="secondary" disabled={!title.trim() || title === s.title}>{t.save}</Button>
+  </form>
+  <div>
+    <div class="mb-1 font-semibold">{t.host.theme}</div>
+    <div class="flex flex-wrap gap-2" role="radiogroup" aria-label={t.host.theme}>
+      {#each THEMES as th (th.id)}
+        <button
+          type="button"
+          role="radio"
+          aria-checked={s.theme === th.id}
+          aria-label={th.name}
+          title={th.name}
+          class="h-11 w-11 rounded-full border-4 {s.theme === th.id ? 'border-text' : 'border-transparent'}"
+          style="background:{th.color}"
+          onclick={() => send({ theme: th.id })}
+        ></button>
+      {/each}
+    </div>
+  </div>
+  <Toggle label={t.host.lock} checked={s.locked} onchange={(v) => send({ locked: v })} />
+  <div class="flex flex-wrap gap-2">
+    <Button variant="secondary" onclick={() => api.newJoinCode(sid)}>{t.host.newCode}</Button>
+    <Button variant="secondary" onclick={() => onstage(true)}>{t.host.resetStage}</Button>
+  </div>
+  <TextArea label={t.host.ignoreWords} hint={t.host.ignoreHint} bind:value={ignore} rows={3} />
+  <div class="flex items-center gap-2">
+    <Button variant="secondary" onclick={saveIgnore}>{t.save}</Button>
+    {#if note}<span class="text-ok">{note}</span>{/if}
+  </div>
+  <div class="flex flex-wrap gap-2 border-t border-border pt-3">
+    <Button variant="secondary" onclick={() => api.download(api.exportUrl(sid))}>⬇ {t.host.exportAll}</Button>
+    <Button variant="secondary" onclick={() => api.download(api.exportJsonUrl(sid))}
+      >⬇ {t.host.exportJson}</Button
+    >
+  </div>
+</div>

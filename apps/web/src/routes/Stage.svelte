@@ -1,71 +1,104 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  /** 舞台畫面（投影端，唯讀）：等待頁顯示 QR code 與加入碼，深色、超大字。 */
-  import { onDestroy, onMount } from 'svelte';
+  /** 舞台畫面（投影端，唯讀）：等待頁顯示 QR code 與加入碼；活動中顯示即時結果。深色、超大字。 */
+  import { onDestroy, onMount, untrack } from 'svelte';
+  import { activityHeadline } from '@irs/shared';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
+  import Countdown from '../lib/ui/Countdown.svelte';
+  import Brand from '../lib/ui/Brand.svelte';
   import { loadToken, saveToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
+  import { prefs } from '../lib/prefs.svelte';
   import { qrSvg } from '../lib/qr';
   import { t } from '../lib/strings';
+  import Result from '../activities/Result.svelte';
 
-  let { code: codeProp }: { code: string } = $props();
-  // 每次換房間都會重建元件（App 的 {#key}），所以只取初始值
-  const code = untrack(() => codeProp);
+  let { sid: sidProp }: { sid: string } = $props();
+  const sid = untrack(() => sidProp);
   const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
   if (fromHash) {
-    saveToken(code, { token: fromHash, role: 'stage' });
+    saveToken('stage', sid, { token: fromHash });
     history.replaceState(null, '', location.pathname);
   }
-  const stored = loadToken(code, 'stage');
-  const room = stored ? new RoomClient(stored.token) : null;
-  const joinUrl = `${location.origin}/j/${code}`;
-  const qr = qrSvg(joinUrl);
-  const last = $derived(room?.events.at(-1)?.ev);
+  const stored = loadToken('stage', sid);
+  const room = stored ? new RoomClient(async () => stored.token) : null;
+  const code = $derived(room?.session?.code ?? '');
+  const joinUrl = $derived(code ? `${location.origin}/j/${code}` : '');
+  const qr = $derived(joinUrl ? qrSvg(joinUrl) : '');
+  const act = $derived(room?.activity ?? null);
 
-  onMount(() => {
-    const prev = document.documentElement.dataset.mode;
-    document.documentElement.dataset.mode = 'dark';
-    return () => {
-      if (prev) document.documentElement.dataset.mode = prev;
-      else delete document.documentElement.dataset.mode;
-    };
+  $effect(() => {
+    if (room?.session) prefs.useSession(room.session.theme);
   });
-  onDestroy(() => room?.close());
+  onMount(() => prefs.force('dark'));
+  onDestroy(() => {
+    room?.close();
+    prefs.force(null);
+    prefs.useSession(null);
+  });
 </script>
 
 {#if room}
   <ConnectionBanner status={room.status} />
-  <main
-    class="stage no-select grid min-h-dvh grid-cols-1 items-center gap-[4vw] p-[4vw] lg:grid-cols-[auto_1fr]"
-  >
-    <div class="mx-auto w-[min(36vw,60vh)] min-w-56 rounded-3xl bg-white p-4">{@html qr}</div>
-    <div class="flex flex-col gap-[2vh]">
-      <div class="text-[length:var(--fs-stage-body)] text-muted">{room.title}</div>
-      {#if last?.k === 'announce'}
-        <div class="text-[length:var(--fs-stage-title)] font-bold leading-tight">{last.text}</div>
-      {:else}
-        <div class="text-[length:var(--fs-stage-title)] font-bold leading-tight">{t.waiting}</div>
-      {/if}
-      <div class="text-[length:var(--fs-stage-body)]">
-        {joinUrl.replace(/^https?:\/\//, '')}
+  {#if !act}
+    <main
+      class="stage no-select grid min-h-dvh grid-cols-1 items-center gap-[4vw] p-[4vw] lg:grid-cols-[auto_1fr]"
+    >
+      <div class="mx-auto w-[min(36vw,60vh)] min-w-56 rounded-3xl bg-white p-4">{@html qr}</div>
+      <div class="flex flex-col gap-[2vh]">
+        <Brand size={56} />
+        <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
+        <div class="text-[length:var(--fs-stage-title)] leading-tight font-bold">{t.waiting}</div>
+        <div class="text-[length:var(--fs-stage-body)]">{joinUrl.replace(/^https?:\/\//, '')}</div>
+        <div class="text-[length:var(--fs-stage-body)]">
+          {t.joinCode} <b class="tracking-[0.2em] text-primary">{code}</b>
+        </div>
+        <div class="text-[length:var(--fs-stage-body)]" aria-live="polite">
+          ● {t.online} <b>{room.byRole.participant}</b>
+          {t.people}
+        </div>
+        <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
       </div>
-      <div class="text-[length:var(--fs-stage-body)]">
-        {t.joinCode} <b class="tracking-[0.2em] text-primary">{code}</b>
-      </div>
-      <div class="text-[length:var(--fs-stage-body)]" aria-live="polite">
-        ● {t.online} <b>{room.byRole.participant}</b> 人
-      </div>
-      <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
-    </div>
-  </main>
+    </main>
+  {:else}
+    <main class="stage no-select flex h-dvh flex-col gap-[2vh] p-[3vw] pt-[2.5vh]">
+      <header class="flex items-start justify-between gap-[2vw]">
+        <div class="min-w-0">
+          <div class="text-[length:var(--fs-small)] text-muted">
+            {t.typeIcon[act.type]}
+            {t.type[act.type]} · {t.status[act.status]}
+          </div>
+          <h1 class="text-[length:var(--fs-stage-title)] leading-tight break-words">
+            {activityHeadline(act) || t.type[act.type]}
+          </h1>
+        </div>
+        <div class="flex shrink-0 items-center gap-[1.5vw]">
+          <Countdown until={act.closesAt} big />
+          <div class="text-right text-[length:var(--fs-stage-body)] leading-tight">
+            <div class="text-[length:var(--fs-small)] text-muted">
+              {joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/.*/, '/j')}
+            </div>
+            <b class="tracking-[0.15em] text-primary">{code}</b>
+          </div>
+          <div class="w-[min(9vw,15vh)] rounded-xl bg-white p-1.5">{@html qr}</div>
+        </div>
+      </header>
+      <section
+        class="min-h-0 flex-1 overflow-hidden {act.type === 'board' ? '' : 'overflow-y-auto'}"
+        aria-live="polite"
+      >
+        {#key act.id}<Result {act} {room} role="stage" big />{/key}
+      </section>
+    </main>
+  {/if}
 {:else}
   <main class="grid min-h-dvh place-items-center p-8 text-center">
-    <h1>舞台連結無效，請從講師控制台重新開啟</h1>
+    <h1>{t.stage.invalid}</h1>
   </main>
 {/if}
 
 <style>
-  .stage :global(svg) {
+  .stage :global(.rounded-3xl svg),
+  .stage :global(.rounded-xl svg) {
     display: block;
     width: 100%;
     height: auto;
