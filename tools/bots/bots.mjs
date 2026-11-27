@@ -834,7 +834,8 @@ async function main() {
   await host.op({ t: 'host.pickReset' });
   await waitFor(() => host.state?.session?.picks?.length === 0, 2000);
 
-  // 19. 大 QR：講師切換後舞台同步，學員不能切換
+  // 19. 大 QR：講師切換後舞台同步，學員不能切換（先等講師的限流額度回滿，前面連抽了 N 次）
+  await sleep(2000);
   const stuQr = await bots[0].op({ t: 'host.session', patch: { bigQr: true } }).then(
     () => 'ok',
     (e) => String(e),
