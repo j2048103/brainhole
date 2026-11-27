@@ -59,6 +59,14 @@ describe('word cloud', () => {
     const host = wordAgg(rows, new Set(['ai']), true);
     expect(host.words).toContainEqual({ w: 'AI', n: 2, hidden: true });
   });
+  it('shows the most common spelling', () => {
+    const r = [
+      { pid: 'p1', w: '活潑！', key: '活潑', hidden: false },
+      { pid: 'p2', w: '活潑', key: '活潑', hidden: false },
+      { pid: 'p3', w: '活潑', key: '活潑', hidden: false },
+    ];
+    expect(wordAgg(r, new Set(), false).words).toEqual([{ w: '活潑', n: 3 }]);
+  });
   it('matches ignore words loosely', () => {
     expect(matchesIgnore('這 是 壞 話', ['壞話'])).toBe(true);
     expect(matchesIgnore('好話', ['壞話'])).toBe(false);

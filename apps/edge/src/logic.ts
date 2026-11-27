@@ -130,7 +130,7 @@ export function quizAgg(cfg: QuizConfig, choices: number[], reveal: boolean): Qu
 /* ---------- 文字雲 ---------- */
 
 /**
- * 詞頻：用正規化後的詞合併，顯示第一個出現的寫法。
+ * 詞頻：用正規化後的詞合併（大小寫、全半形、前後標點空白），顯示最多人用的寫法。
  * @param rows 每筆 { pid, w: 原始寫法, key: 正規化 }
  */
 export function wordAgg(
@@ -138,18 +138,27 @@ export function wordAgg(
   hiddenWords: Set<string>,
   forHost: boolean,
 ): WordAgg {
-  const map = new Map<string, { w: string; n: number; hidden: boolean }>();
+  const map = new Map<string, { n: number; hidden: boolean; spell: Map<string, number> }>();
   const people = new Set<string>();
   for (const r of rows) {
     people.add(r.pid);
     const hidden = r.hidden || hiddenWords.has(r.key);
+    const w = r.w.trim();
     const e = map.get(r.key);
     if (e) {
       e.n++;
       e.hidden &&= hidden;
-    } else map.set(r.key, { w: r.w, n: 1, hidden });
+      e.spell.set(w, (e.spell.get(w) ?? 0) + 1);
+    } else map.set(r.key, { n: 1, hidden, spell: new Map([[w, 1]]) });
   }
+  const best = (spell: Map<string, number>) => {
+    let out = '';
+    let max = 0;
+    for (const [w, c] of spell) if (c > max) [out, max] = [w, c];
+    return out;
+  };
   const words = [...map.values()]
+    .map((e) => ({ w: best(e.spell), n: e.n, hidden: e.hidden }))
     .filter((e) => forHost || !e.hidden)
     .sort((a, b) => b.n - a.n || (a.w < b.w ? -1 : 1))
     .slice(0, 150)
