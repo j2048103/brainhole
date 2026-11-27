@@ -1,56 +1,129 @@
 <script lang="ts">
-  /** 使用說明（講師用，規格第 12 節第 3 階段）。 */
+  /** 使用說明（講師用）：圖文版，每一步一張截圖＋一兩句話。 */
   import Brand from '../lib/ui/Brand.svelte';
   import Card from '../lib/ui/Card.svelte';
   import { link } from '../lib/router.svelte';
   import { t } from '../lib/strings';
-  import { helpIntro, helpSections } from '../lib/strings.help';
-
-  type Block = { list: false; text: string } | { list: true; items: string[] };
-  function blocks(body: string[]): Block[] {
-    const out: Block[] = [];
-    for (const p of body) {
-      if (p.startsWith('・')) {
-        const last = out.at(-1);
-        if (last?.list) last.items.push(p.slice(1));
-        else out.push({ list: true, items: [p.slice(1)] });
-      } else out.push({ list: false, text: p });
-    }
-    return out;
-  }
+  import {
+    helpActivities,
+    helpFaq,
+    helpIntro,
+    helpSteps,
+    helpTips,
+    helpToc,
+    type HelpPic,
+  } from '../lib/strings.help';
 </script>
 
-<main class="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 px-4 py-6">
+{#snippet pic(p: HelpPic)}
+  <a
+    href="/help/{p.img}.webp"
+    target="_blank"
+    rel="noopener"
+    class="block overflow-hidden rounded-xl border border-border bg-surface-2 {p.phone
+      ? 'aspect-[4/3]'
+      : 'aspect-video'}"
+  >
+    <img
+      src="/help/{p.img}.webp"
+      alt={p.alt}
+      loading="lazy"
+      decoding="async"
+      width={p.phone ? 640 : 1200}
+      height={p.phone ? 1247 : 675}
+      class="block h-full w-full {p.phone ? 'object-contain' : 'object-cover object-top'}"
+    />
+  </a>
+{/snippet}
+
+<main class="help mx-auto flex min-h-dvh max-w-5xl flex-col gap-8 px-4 py-6">
   <header class="toolbar flex flex-wrap items-center justify-between gap-3">
     <a href="/" use:link class="no-underline"><Brand size={40} /></a>
     <a href="/host" use:link class="font-semibold text-primary-ink underline">{t.host.mySessions}</a>
   </header>
-  <h1>{t.help.title}</h1>
-  <p class="m-0 text-[length:var(--fs-body)]">{helpIntro}</p>
-  <nav aria-label={t.help.toc}>
-    <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-      {#each helpSections as s (s.id)}
+  <div class="flex flex-col gap-3">
+    <h1>{t.help.title}</h1>
+    <p class="m-0 text-[length:var(--fs-body)]">{helpIntro}</p>
+    <nav aria-label={t.help.toc}>
+      <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+        {#each helpToc as s (s.id)}
+          <li>
+            <a
+              class="chip inline-flex min-h-10 items-center rounded-full bg-surface-2 px-4 font-semibold text-text no-underline"
+              href="#{s.id}">{s.title}</a
+            >
+          </li>
+        {/each}
+      </ul>
+    </nav>
+  </div>
+
+  <section aria-labelledby="start" class="flex flex-col gap-4">
+    <h2 id="start" class="scroll-mt-4">{helpToc[0]!.title}</h2>
+    <ol class="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      {#each helpSteps as s, i (s.img)}
         <li>
-          <a
-            class="chip inline-flex min-h-10 items-center rounded-full bg-surface-2 px-4 font-semibold text-text no-underline"
-            href="#{s.id}">{s.title}</a
-          >
+          <Card>
+            <div class="flex flex-col gap-3">
+              {@render pic(s)}
+              <div class="flex items-start gap-3">
+                <span
+                  class="grid size-9 shrink-0 place-items-center rounded-full bg-primary font-bold text-on-primary"
+                  aria-hidden="true">{i + 1}</span
+                >
+                <div class="min-w-0">
+                  <h3 class="m-0 font-bold">{s.title}</h3>
+                  <p class="mt-1 mb-0 text-muted">{s.text}</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </li>
+      {/each}
+    </ol>
+  </section>
+
+  <section aria-labelledby="activities" class="flex flex-col gap-4">
+    <h2 id="activities" class="scroll-mt-4">{helpToc[1]!.title}</h2>
+    <ul class="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
+      {#each helpActivities as a (a.img)}
+        <li>
+          <Card>
+            <div class="flex flex-col gap-2">
+              {@render pic(a)}
+              <h3 class="m-0 font-bold">{a.title}</h3>
+              <p class="m-0 text-muted">{a.text}</p>
+            </div>
+          </Card>
         </li>
       {/each}
     </ul>
-  </nav>
-  {#each helpSections as s (s.id)}
-    <Card>
-      <h2 id={s.id} class="scroll-mt-4">{s.title}</h2>
-      {#each blocks(s.body) as b, i (i)}
-        {#if b.list}
-          <ul class="mt-3 mb-0 flex list-disc flex-col gap-2 pl-5">
-            {#each b.items as it (it)}<li>{it}</li>{/each}
-          </ul>
-        {:else}
-          <p class="mt-3 mb-0">{b.text}</p>
-        {/if}
-      {/each}
-    </Card>
-  {/each}
+  </section>
+
+  <section aria-labelledby="tips" class="flex flex-col gap-4">
+    <h2 id="tips" class="scroll-mt-4">{helpToc[2]!.title}</h2>
+    {#each helpTips as tip (tip.id)}
+      <Card>
+        <div class="grid items-center gap-4 md:grid-cols-2">
+          {@render pic(tip)}
+          <div>
+            <h3 id={tip.id} class="m-0 scroll-mt-4 font-bold">{tip.title}</h3>
+            <ul class="mt-2 mb-0 flex list-disc flex-col gap-1.5 pl-5">
+              {#each tip.points as p (p)}<li>{p}</li>{/each}
+            </ul>
+          </div>
+        </div>
+      </Card>
+    {/each}
+  </section>
+
+  <section aria-labelledby="faq" class="flex flex-col gap-3">
+    <h2 id="faq" class="scroll-mt-4">{helpToc[3]!.title}</h2>
+    {#each helpFaq as f (f.q)}
+      <details class="rounded-xl border border-border bg-surface px-4">
+        <summary class="min-h-12 cursor-pointer py-3 font-semibold">{f.q}</summary>
+        <p class="mt-0 mb-3">{f.a}</p>
+      </details>
+    {/each}
+  </section>
 </main>

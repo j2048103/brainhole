@@ -92,6 +92,8 @@ export const SessionPatch = z.object({
   ignoreWords: z.array(z.string().trim().min(1).max(30)).max(100).optional(),
   /** 開放脈動回饋與表情反應 */
   pulse: z.boolean().optional(),
+  /** 舞台全螢幕顯示大 QR code（講師可以從手機遙控） */
+  bigQr: z.boolean().optional(),
 });
 export type SessionPatch = z.infer<typeof SessionPatch>;
 
@@ -225,6 +227,8 @@ export const SessionState = z.object({
   ignoreWords: z.array(z.string()).optional(),
   /** 脈動回饋與表情反應是否開放（舊場次沒有這個欄位 = 開放） */
   pulse: z.boolean().default(true),
+  /** 舞台正在全螢幕顯示大 QR code */
+  bigQr: z.boolean().default(false),
   /** 抽籤紀錄（只給講師），新的在前 */
   picks: z.array(z.object({ pid: z.string(), name: z.string(), at: z.number() })).optional(),
   createdAt: z.number(),

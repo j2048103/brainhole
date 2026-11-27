@@ -105,6 +105,8 @@ export const t = {
     presenting: '投影中',
     toWaiting: '回到等待畫面',
     openStage: '開啟舞台',
+    bigQr: '📱 大 QR',
+    bigQrOn: '收起大 QR',
     resetStage: '重新產生舞台連結（舊連結失效）',
     copyInvite: '複製邀請',
     inviteCopied: '邀請文字已複製',
@@ -168,6 +170,8 @@ export const t = {
     scan: '掃描 QR code 或輸入加入碼',
     responses: '人作答',
     copyShot: '複製舞台截圖',
+    qrZoom: '點一下放大 QR code',
+    qrClose: '點任何地方關閉',
   },
 
   type: {
