@@ -44,6 +44,20 @@ jobs:
           cache: pnpm
       - if: steps.cf.outputs.skip != 'true'
         run: pnpm install --frozen-lockfile && pnpm --filter @irs/web build
+      - name: 檢查 Cloudflare 金鑰權限
+        if: steps.cf.outputs.skip != 'true'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        # 不印出任何 ID，只說哪一項有問題
+        run: |
+          api() { curl -s -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4$1"; }
+          ok() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);console.log(j.success?"yes":"no "+JSON.stringify((j.errors||[]).map(e=>e.code+" "+e.message)))})'; }
+          echo "金鑰有效：$(api /user/tokens/verify | ok)"
+          n=$(api "/accounts?per_page=50" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);const ids=(j.result||[]).map(a=>a.id);console.log(ids.length+" "+(ids.includes(process.env.CF_ACCOUNT)?"match":"nomatch"))})')
+          echo "金鑰看得到的帳號數與帳號 ID 是否相符：$n"
+          len=$(printf %s "$CF_ACCOUNT" | wc -c); echo "帳號 ID 長度：$len（應為 32）"
+          echo "Workers 權限：$(api "/accounts/$CF_ACCOUNT/workers/scripts" | ok)"
       - name: 準備網站密鑰
         if: steps.cf.outputs.skip != 'true'
         working-directory: apps/edge
