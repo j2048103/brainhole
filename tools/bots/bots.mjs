@@ -560,7 +560,15 @@ async function main() {
       });
     }),
   );
-  await waitFor(() => host.items.get(noteIds[0])?.dots === N && host.items.get(noteIds[1])?.dots === N, 3000);
+  // 講師和每個機器人收到最後一次廣播的時間不一樣，要等到大家都收到
+  await waitFor(
+    () =>
+      host.items.get(noteIds[0])?.dots === N &&
+      host.items.get(noteIds[1])?.dots === N &&
+      bots.every((b) => b.items.get(noteIds[0])?.dotted === true && b.items.get(noteIds[0])?.dots === N),
+    3000,
+  );
+  const notDotted = bots.filter((b) => b.items.get(noteIds[0])?.dotted !== true).length;
   check(
     '點點投票：不重複、不超量',
     host.items.get(noteIds[0])?.dots === N &&
@@ -568,7 +576,7 @@ async function main() {
       (host.items.get(noteIds[2])?.dots ?? 0) === 0 &&
       limitErr === N &&
       bots.every((b) => b.items.get(noteIds[0])?.dotted === true),
-    `A ${host.items.get(noteIds[0])?.dots}、B ${host.items.get(noteIds[1])?.dots}、C ${host.items.get(noteIds[2])?.dots ?? 0}（應為 ${N}、${N}、0），第 3 顆被拒絕 ${limitErr} 次`,
+    `A ${host.items.get(noteIds[0])?.dots}、B ${host.items.get(noteIds[1])?.dots}、C ${host.items.get(noteIds[2])?.dots ?? 0}（應為 ${N}、${N}、0），第 3 顆被拒絕 ${limitErr} 次，沒看到自己點過的 ${notDotted} 人`,
   );
 
   // 12. 連線箭頭與圖片
