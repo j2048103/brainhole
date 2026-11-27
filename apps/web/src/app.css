@@ -27,11 +27,13 @@
   --c-warn-soft: #fbedc9;
   --c-danger-soft: #fbe1da;
   --c-on-danger: #ffffff;
-  /* 品牌標誌（固定色，不跟場次主題變） */
-  --c-brand: #d9533a;
-  --c-brand-hole: #26303a;
+  /* 品牌標誌「點子小熊」（固定色，不跟場次主題變） */
+  --c-brand-fur: #9b6640;
+  --c-brand-ear: #e8b98f;
+  --c-brand-muzzle: #f3dcc0;
+  --c-brand-ink: #26303a;
+  --c-brand-cheek: #e8846e;
   --c-brand-spark: #f2b63f;
-  --c-brand-ray: #fffdf7;
   /* 主題色：預設番茄紅 */
   --c-primary: #bd432c;
   --c-primary-strong: #9c3420;
