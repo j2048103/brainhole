@@ -3,7 +3,7 @@
  * 壓測：N 個機器人在同一個場次裡投票、貼便利貼、拖曳、按讚、斷線重連。
  *
  *   node tools/bots/bots.mjs --url http://127.0.0.1:8787 --n 50
- *   node tools/bots/bots.mjs --url https://irs.winnie.tw --n 50 --cookie "irs_s=…"   # 正式站：貼上講師登入後的 cookie
+ *   LOADTEST_KEY=… node tools/bots/bots.mjs --url https://irs.winnie.tw --n 100   # 正式站：用壓測帳號（見 .github/workflows/loadtest.yml）
  *
  * 驗收（規格第 8、11 節）：
  *   - 同時加入：N 人 10 秒內全部連線並拿到現狀，p95 < 2 秒
@@ -52,11 +52,14 @@ const rid = (n = 10) =>
     .slice(2, 2 + n)
     .padEnd(n, '0');
 let cookie = args.cookie || '';
+const LOADTEST_KEY = process.env.LOADTEST_KEY || '';
+/** 執行中建立的場次，出錯時也要刪掉，不留垃圾資料 */
+let created = null;
 
-async function api(method, path, body) {
+async function api(method, path, body, extra = {}) {
   const r = await fetch(BASE + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}), ...extra },
     body: body == null ? undefined : JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${await r.text()}`);
@@ -185,8 +188,11 @@ async function main() {
   const health = await fetch(BASE + '/api/health').then((r) => r.json());
   if (!health.ok) throw new Error('health check failed');
 
-  if (!cookie) await api('POST', '/api/auth/dev', { email: DEV_EMAIL });
+  if (!cookie && LOADTEST_KEY)
+    await api('POST', '/api/auth/loadtest', {}, { 'x-loadtest-key': LOADTEST_KEY });
+  else if (!cookie) await api('POST', '/api/auth/dev', { email: DEV_EMAIL });
   const s = await api('POST', '/api/sessions', { title: `壓測 ${N} 人`, mode: 'anonymous', theme: 'teal' });
+  created = s.id;
   console.log(`場次 ${s.id}，加入碼 ${s.code}`);
 
   const host = new Bot('host', async () => (await api('POST', `/api/sessions/${s.id}/ticket`)).token);
@@ -697,46 +703,50 @@ async function main() {
   await api('DELETE', `/api/sessions/${builtin.id}`, { confirm: '內建範本' });
   await api('DELETE', `/api/templates/${tpl.id}`);
 
-  // 14. 共同講師：用邀請連結登入，可以主持但不能刪除場次
-  const inv = await api('POST', `/api/sessions/${s.id}/invite`, {});
-  let coCookie = '';
-  const coApi = async (method, path, body) => {
-    const r = await fetch(BASE + path, {
-      method,
-      headers: { 'content-type': 'application/json', ...(coCookie ? { cookie: coCookie } : {}) },
-      body: body == null ? undefined : JSON.stringify(body),
-    });
-    for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) coCookie = c.split(';')[0];
-    return { status: r.status, data: await r.json().catch(() => null) };
-  };
-  const noInvite = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com' });
-  const login = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com', invite: inv.token });
-  const coList = await coApi('GET', '/api/sessions');
-  const coTicket = await coApi('POST', `/api/sessions/${s.id}/ticket`);
-  const coHost = new Bot('cohost', async () => coTicket.data.token);
-  await coHost.connect();
-  const coCan = await coHost.op({ t: 'host.status', aid: quiz.id, status: 'closed' }).then(
-    () => true,
-    () => false,
-  );
-  const coDel = await coApi('DELETE', `/api/sessions/${s.id}`, { confirm: `壓測 ${N} 人` });
-  const coCreate = await coApi('POST', '/api/sessions', { title: 'x', mode: 'anonymous', theme: 'blue' });
-  const cohosts = await api('GET', `/api/sessions/${s.id}/cohosts`);
-  check(
-    '共同講師',
-    noInvite.status === 403 &&
-      login.status === 200 &&
-      coList.data?.some((x) => x.id === s.id && x.role === 'cohost') &&
-      coCan &&
-      coDel.status === 403 &&
-      coCreate.status === 403 &&
-      cohosts.length === 1,
-    `沒邀請不能登入 ${noInvite.status}；用邀請登入 ${login.status}；可以操作活動：${coCan ? '是' : '否'}；刪除場次 ${coDel.status}；自己開場次 ${coCreate.status}`,
-  );
-  coHost.close();
-  await api('DELETE', `/api/sessions/${s.id}/cohosts`, { id: cohosts[0]?.id });
-  const afterRemove = await coApi('GET', '/api/sessions');
-  check('移除共同講師', afterRemove.status === 403, `移除後再呼叫 API：${afterRemove.status}`);
+  // 14. 共同講師：用邀請連結登入，可以主持但不能刪除場次（要用本機開發登入，正式站略過）
+  if (LOADTEST_KEY) console.log('⏭️  共同講師 — 正式站沒有開發登入，略過');
+  else {
+    const inv = await api('POST', `/api/sessions/${s.id}/invite`, {});
+    let coCookie = '';
+    const coApi = async (method, path, body) => {
+      const r = await fetch(BASE + path, {
+        method,
+        headers: { 'content-type': 'application/json', ...(coCookie ? { cookie: coCookie } : {}) },
+        body: body == null ? undefined : JSON.stringify(body),
+      });
+      for (const c of r.headers.getSetCookie?.() ?? [])
+        if (c.startsWith('irs_s=')) coCookie = c.split(';')[0];
+      return { status: r.status, data: await r.json().catch(() => null) };
+    };
+    const noInvite = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com' });
+    const login = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com', invite: inv.token });
+    const coList = await coApi('GET', '/api/sessions');
+    const coTicket = await coApi('POST', `/api/sessions/${s.id}/ticket`);
+    const coHost = new Bot('cohost', async () => coTicket.data.token);
+    await coHost.connect();
+    const coCan = await coHost.op({ t: 'host.status', aid: quiz.id, status: 'closed' }).then(
+      () => true,
+      () => false,
+    );
+    const coDel = await coApi('DELETE', `/api/sessions/${s.id}`, { confirm: `壓測 ${N} 人` });
+    const coCreate = await coApi('POST', '/api/sessions', { title: 'x', mode: 'anonymous', theme: 'blue' });
+    const cohosts = await api('GET', `/api/sessions/${s.id}/cohosts`);
+    check(
+      '共同講師',
+      noInvite.status === 403 &&
+        login.status === 200 &&
+        coList.data?.some((x) => x.id === s.id && x.role === 'cohost') &&
+        coCan &&
+        coDel.status === 403 &&
+        coCreate.status === 403 &&
+        cohosts.length === 1,
+      `沒邀請不能登入 ${noInvite.status}；用邀請登入 ${login.status}；可以操作活動：${coCan ? '是' : '否'}；刪除場次 ${coDel.status}；自己開場次 ${coCreate.status}`,
+    );
+    coHost.close();
+    await api('DELETE', `/api/sessions/${s.id}/cohosts`, { id: cohosts[0]?.id });
+    const afterRemove = await coApi('GET', '/api/sessions');
+    check('移除共同講師', afterRemove.status === 403, `移除後再呼叫 API：${afterRemove.status}`);
+  }
 
   // 15. 報告（列印／PDF 用的資料）
   const rep = await api('GET', `/api/sessions/${s.id}/report.json`);
@@ -838,6 +848,7 @@ async function main() {
   host.close();
   stage.close();
   await api('DELETE', `/api/sessions/${s.id}`, { confirm: `壓測 ${N} 人` });
+  created = null;
 
   report.finishedAt = new Date().toISOString();
   report.ok = report.checks.every((c) => c.ok);
@@ -848,7 +859,12 @@ async function main() {
   process.exit(report.ok ? 0 : 1);
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
   console.error('❌', e.message);
+  if (created)
+    await api('DELETE', `/api/sessions/${created}`, { confirm: `壓測 ${N} 人` }).then(
+      () => console.error(`已刪除壓測場次 ${created}`),
+      (err) => console.error(`刪除壓測場次失敗：${err.message}`),
+    );
   process.exit(1);
 });

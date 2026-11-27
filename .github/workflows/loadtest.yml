@@ -1,0 +1,44 @@
+name: Load test
+
+# 對正式站（或預覽網址）跑機器人壓測：N 個學員同時加入、投票、問答、貼便利貼、斷線重連。
+# 到 Actions → Load test → Run workflow 手動執行。
+# 用固定的「壓測帳號」登入（不在白名單、講師看不到它的場次），跑完會刪掉壓測場次。
+# 金鑰從 CLOUDFLARE_API_TOKEN 推導，和 deploy.yml 寫進網站的是同一把，不必另外設定。
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: 機器人數量
+        default: '100'
+      url:
+        description: 網址
+        default: https://irs.winnie.tw
+
+concurrency:
+  group: loadtest
+  cancel-in-progress: false
+
+jobs:
+  bots:
+    name: ${{ inputs.n }} 個機器人 → ${{ inputs.url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 壓測
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          N: ${{ inputs.n }}
+          URL: ${{ inputs.url }}
+        run: |
+          key=$(printf 'irs-loadtest-v1' | openssl dgst -sha256 -hmac "$CF_TOKEN" -r | cut -c1-64)
+          echo "::add-mask::$key"
+          LOADTEST_KEY="$key" node tools/bots/bots.mjs --url "$URL" --n "$N"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loadtest-${{ inputs.n }}
+          path: reports/
