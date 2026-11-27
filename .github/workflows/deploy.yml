@@ -66,10 +66,13 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           OWNER_EMAILS: ${{ secrets.OWNER_EMAILS }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         # 只寫入有填的值；沒填的沿用 Cloudflare 上原本的設定
+        # LOADTEST_KEY：壓測帳號的金鑰，從 Cloudflare 金鑰推導（loadtest.yml 用同樣算法），不必另外設定
         run: |
+          export LOADTEST_KEY=$(printf 'irs-loadtest-v1' | openssl dgst -sha256 -hmac "$CF_TOKEN" -r | cut -c1-64)
           node -e '
-            const keys = ["TOKEN_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAILS"];
+            const keys = ["TOKEN_SECRET", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "OWNER_EMAILS", "LOADTEST_KEY"];
             const out = Object.fromEntries(keys.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
             require("fs").writeFileSync(process.env.RUNNER_TEMP + "/secrets.json", JSON.stringify(out), { mode: 0o600 });
             console.log("secrets:", Object.keys(out).join(", ") || "(none)");
