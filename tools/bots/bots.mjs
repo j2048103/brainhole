@@ -358,23 +358,6 @@ async function main() {
     5000,
   );
   const same = bots.filter((b) => digest([...b.items.values()]) === hostDigest()).length;
-  if (process.env.DEBUG_BOARD) {
-    const rep = await api('GET', `/api/sessions/${s.id}/report.json`);
-    const ra = rep.activities.find((x) => x.info.id === board.id);
-    const ids = new Set((ra?.view?.items ?? []).map((o) => o.id));
-    console.log(
-      'DEBUG db items',
-      ids.size,
-      'host',
-      host.items.size,
-      'perframe',
-      JSON.stringify(
-        Object.entries(
-          (ra?.view?.items ?? []).reduce((m, o) => ((m[o.frame] = (m[o.frame] ?? 0) + 1), m), {}),
-        ),
-      ),
-    );
-  }
   check(
     '白板混戰：物件數',
     host.items.size === expect && boardErrors === 0,
