@@ -3,7 +3,7 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
-  import LogoMark from '../lib/ui/LogoMark.svelte';
+  import waitingArt from '../assets/art/waiting.webp';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -97,7 +97,7 @@
       </Card>
     {:else if !act}
       <Card class="py-12 text-center">
-        <div class="flex justify-center"><LogoMark size={88} /></div>
+        <img src={waitingArt} alt="" draggable="false" class="mx-auto block h-auto w-[min(70%,260px)]" />
         <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.waiting}</h1>
         <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
