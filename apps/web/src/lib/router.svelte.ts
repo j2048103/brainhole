@@ -9,6 +9,7 @@ export type Route =
   | { name: 'report'; sid: string }
   | { name: 'invite'; token: string }
   | { name: 'admin' }
+  | { name: 'guide' }
   | { name: 'design' }
   | { name: 'help' }
   | { name: 'notfound' };
@@ -20,6 +21,7 @@ export function match(path: string): Route {
   if (p === '/help') return { name: 'help' };
   if (p === '/host') return { name: 'dashboard' };
   if (p === '/admin') return { name: 'admin' };
+  if (p === '/admin/guide') return { name: 'guide' };
   let m = p.match(/^\/(j|room)\/([A-Za-z0-9]{4,12})$/);
   if (m) return { name: m[1] === 'j' ? 'join' : 'room', code: m[2]!.toUpperCase() };
   m = p.match(/^\/host\/(s[A-Za-z0-9]{8,20})\/report$/);

@@ -17,6 +17,7 @@
     host: () => import('./routes/Host.svelte'),
     stage: () => import('./routes/Stage.svelte'),
     admin: () => import('./routes/Admin.svelte'),
+    guide: () => import('./routes/Guide.svelte'),
     design: () => import('./routes/Design.svelte'),
     report: () => import('./routes/Report.svelte'),
     invite: () => import('./routes/Invite.svelte'),

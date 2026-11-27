@@ -161,6 +161,12 @@ export const t = {
     owner: '擁有者',
     remove: '移除',
     badEmail: 'Email 格式不正確',
+    guide: '📘 開發與操作說明',
+  },
+
+  guide: {
+    title: '腦洞的開發與上線',
+    back: '← 回白名單管理',
   },
 
   stage: {

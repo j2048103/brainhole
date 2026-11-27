@@ -14,4 +14,6 @@ export interface Env {
   OWNER_EMAILS?: string;
   /** 只在本機開發與 CI 設為 1：允許不經 Google 直接用 Email 登入 */
   DEV_LOGIN?: string;
+  /** 壓測專用金鑰：部署流程從 CLOUDFLARE_API_TOKEN 推導，沒設定時壓測登入關閉 */
+  LOADTEST_KEY?: string;
 }

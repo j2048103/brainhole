@@ -3,6 +3,7 @@
  *
  * 講師（Google 登入 + 白名單，session cookie）
  *   GET  /api/auth/login · /api/auth/callback · POST /api/auth/logout · POST /api/auth/dev（只在本機）
+ *   POST /api/auth/loadtest（壓測專用，需 x-loadtest-key）
  *   GET  /api/me · DELETE /api/me（刪除我的帳號與所有資料）
  *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
@@ -281,6 +282,20 @@ export default {
         const to = inv ? await acceptInvite(env, inv, user) : '/host';
         return json({ ok: true, to }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
       }
+      if (path === '/api/auth/loadtest' && req.method === 'POST') {
+        // 壓測專用：只有帶著正確金鑰（由部署流程從 Cloudflare 金鑰推導）才能登入固定的壓測帳號
+        if (
+          !env.LOADTEST_KEY ||
+          !(await sameSecret(req.headers.get('x-loadtest-key') ?? '', env.LOADTEST_KEY))
+        )
+          return json({ error: 'not_found' }, 404);
+        await dir(env).upsertTeacher({
+          id: LOADTEST_USER.sub,
+          email: LOADTEST_USER.email,
+          name: LOADTEST_USER.name,
+        });
+        return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(req, env, LOADTEST_USER) });
+      }
       if (path === '/api/auth/logout' && req.method === 'POST')
         return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
       if (path === '/api/auth/config')
@@ -307,7 +322,27 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 /** 白名單內，或已是某個場次的共同講師 */
+/** 壓測帳號：不在白名單，只在設定了 LOADTEST_KEY 時有效 */
+const LOADTEST_USER = { sub: 'loadtest', email: 'loadtest@irs.invalid', name: '壓測機器人' };
+
+/** 固定時間比對兩個字串（先各自雜湊，長度不同也不會提早結束） */
+async function sameSecret(a: string, b: string): Promise<boolean> {
+  const h = async (v: string) =>
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  const [x, y] = await Promise.all([h(a), h(b)]);
+  let d = a.length === 0 ? 1 : 0;
+  for (let i = 0; i < x.length; i++) d |= x[i]! ^ y[i]!;
+  return d === 0;
+}
+
+/** 能不能開新場次：白名單內的講師，或（有設定金鑰時的）壓測帳號 */
+async function canCreate(env: Env, s: TeacherSession): Promise<boolean> {
+  if (s.sub === LOADTEST_USER.sub) return Boolean(env.LOADTEST_KEY);
+  return dir(env).isAllowed(s.email);
+}
+
 async function canLogin(env: Env, email: string, sub: string): Promise<boolean> {
+  if (sub === LOADTEST_USER.sub) return Boolean(env.LOADTEST_KEY);
   const d = dir(env);
   return (await d.isAllowed(email)) || (await d.isCohostAnywhere(sub));
 }
@@ -338,7 +373,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         email: s.email,
         name: s.name,
         admin: await d.isAdmin(s.email),
-        canCreate: await d.isAllowed(s.email),
+        canCreate: await canCreate(env, s),
       } satisfies Me);
     if (m === 'DELETE') {
       // 刪除我的帳號與所有資料：所有場次的房間一併清除
@@ -366,7 +401,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   if (path === '/api/sessions') {
     if (m === 'GET') return json(await d.listSessions(s.sub));
     if (m === 'POST') {
-      if (!(await d.isAllowed(s.email))) return json({ error: 'not_allowed' }, 403);
+      if (!(await canCreate(env, s))) return json({ error: 'not_allowed' }, 403);
       const p = CreateSessionReq.safeParse(await readJson(req));
       if (!p.success) return json({ error: 'bad_request' }, 400);
       const agenda = p.data.template ? await d.templateAgenda(s.sub, p.data.template) : null;
@@ -473,7 +508,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     return json({ code });
   }
   if (rest === '/duplicate' && m === 'POST') {
-    if (!(await d.isAllowed(s.email))) return json({ error: 'not_allowed' }, 403);
+    if (!(await canCreate(env, s))) return json({ error: 'not_allowed' }, 403);
     const defs = await r.agendaDefs();
     const meta = await r.info();
     const id = 's' + randomId(9).replace(/[-_]/g, 'x');
