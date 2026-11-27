@@ -64,7 +64,7 @@ await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
 const s = await api('POST', '/api/sessions', {
   title: '113 學年度教師增能研習',
   mode: 'anonymous',
-  theme: 'blue',
+  theme: process.env.THEME || 'coral',
 });
 const host = await bot((await api('POST', `/api/sessions/${s.id}/ticket`)).token);
 const stageTok = (await api('POST', `/api/sessions/${s.id}/stage`, {})).token;
