@@ -3,7 +3,7 @@ name: Deploy
 # 合併到 main：上傳一個「預覽版本」（不影響正式站），可用預覽網址測試。
 # 正式發布：到 Actions → Deploy → Run workflow，選 production。
 # 需要的 GitHub Secrets：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
-# 網站用的 Secrets（有填才會一起上傳）：TOKEN_SECRET、GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET、OWNER_EMAILS
+# 網站用的 Secrets（有填才會一起上傳）：GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET、OWNER_EMAILS、TOKEN_SECRET（選填，沒填會自動產生）
 on:
   push:
     branches: [main]

@@ -116,12 +116,24 @@ function contentDisposition(filename: string) {
   return `attachment; filename="export.csv"; filename*=UTF-8''${encodeURIComponent(safe)}`;
 }
 
+/**
+ * 簽章用的密鑰：有設定 TOKEN_SECRET 就用它；沒設定就由目錄自動產生一把並永久保存，
+ * 講師不必自己想一串亂碼。
+ */
+let cachedSecret: string | null = null;
+async function withSecret(env: Env): Promise<Env> {
+  if (env.TOKEN_SECRET) return env;
+  cachedSecret ??= await env.DIRECTORY.get(env.DIRECTORY.idFromName('dir')).tokenSecret();
+  return { ...env, TOKEN_SECRET: cachedSecret };
+}
+
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, rawEnv: Env): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     try {
       if (path === '/api/health') return json({ ok: true, service: 'brainhole', time: Date.now() });
+      const env = await withSecret(rawEnv);
       if (path.startsWith('/api/') && !sameOrigin(req)) return json({ error: 'bad_origin' }, 403);
 
       /* ---------- 白板圖片 ---------- */
