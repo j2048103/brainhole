@@ -207,10 +207,33 @@ export const WordAgg = z.object({
   people: z.number().int(),
   words: z.array(z.object({ w: z.string(), n: z.number().int(), hidden: z.boolean().optional() })),
 });
+/** 排序：每個選項的平均名次（1 = 第一名）與每個名次的人數 */
+export const RankAgg = z.object({
+  n: z.number().int(),
+  avg: z.array(z.number().nullable()),
+  dist: z.array(z.array(z.number().int())),
+});
+/** 象限矩陣：每個人的位置（0–1，不帶身分）與平均位置 */
+export const QuadAgg = z.object({
+  n: z.number().int(),
+  pts: z.array(z.tuple([z.number(), z.number()])),
+  mean: z.tuple([z.number(), z.number()]).nullable(),
+});
+/** 小測驗：各選項人數；正確答案與答對人數在公布前不給學員與舞台（null） */
+export const QuizAgg = z.object({
+  counts: z.array(z.number().int()),
+  voters: z.number().int(),
+  answer: z.number().int().nullable(),
+  right: z.number().int().nullable(),
+});
 export type PollAgg = z.infer<typeof PollAgg>;
 export type ScaleAgg = z.infer<typeof ScaleAgg>;
 export type WordAgg = z.infer<typeof WordAgg>;
-export const Agg = z.union([PollAgg, ScaleAgg, WordAgg]);
+export type RankAgg = z.infer<typeof RankAgg>;
+export type QuadAgg = z.infer<typeof QuadAgg>;
+export type QuizAgg = z.infer<typeof QuizAgg>;
+// 欄位較多的放前面：Zod 的 union 取第一個符合的，且會丟掉多出來的欄位
+export const Agg = z.union([QuizAgg, RankAgg, QuadAgg, PollAgg, ScaleAgg, WordAgg]);
 export type Agg = z.infer<typeof Agg>;
 
 /** 自己送出過的答案（只給本人） */
@@ -218,6 +241,12 @@ export const Mine = z.object({
   choices: z.array(z.number().int()).optional(),
   ratings: z.array(z.number().int().nullable()).optional(),
   words: z.array(z.object({ id: z.string(), w: z.string() })).optional(),
+  /** 排序 */
+  order: z.array(z.number().int()).optional(),
+  /** 象限矩陣 */
+  pt: z.tuple([z.number(), z.number()]).optional(),
+  /** 小測驗 */
+  choice: z.number().int().optional(),
 });
 export type Mine = z.infer<typeof Mine>;
 
@@ -368,7 +397,14 @@ export function parseServerMessage(raw: string): ServerMessage | null {
 }
 
 /* ---------- HTTP API ---------- */
-export const Me = z.object({ id: z.string(), email: z.string(), name: z.string(), admin: z.boolean() });
+export const Me = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  admin: z.boolean(),
+  /** 在白名單內才能建立場次；只受邀當共同講師的人不行 */
+  canCreate: z.boolean().default(true),
+});
 export type Me = z.infer<typeof Me>;
 
 export const SessionRow = z.object({
@@ -380,6 +416,10 @@ export const SessionRow = z.object({
   createdAt: z.number(),
   updatedAt: z.number(),
   participants: z.number().int(),
+  /** 我是這個場次的擁有者還是共同講師 */
+  role: z.enum(['owner', 'cohost']).default('owner'),
+  /** 共同講師看到的擁有者名稱 */
+  ownerName: z.string().optional(),
 });
 export type SessionRow = z.infer<typeof SessionRow>;
 
@@ -387,6 +427,8 @@ export const CreateSessionReq = z.object({
   title: z.string().trim().min(1).max(80),
   mode: IdentityMode.default('anonymous'),
   theme: ThemeId.default('blue'),
+  /** 從議程範本建立：內建範本是 "b:" 開頭，自己的範本是範本 id */
+  template: z.string().max(40).optional(),
 });
 export const UpdateSessionReq = z.object({
   title: z.string().trim().min(1).max(80).optional(),
@@ -412,3 +454,38 @@ export const TicketRes = z.object({ token: z.string() });
 export const StageRes = z.object({ token: z.string() });
 export const AllowEntry = z.object({ email: z.string(), addedAt: z.number(), owner: z.boolean() });
 export type AllowEntry = z.infer<typeof AllowEntry>;
+
+/* --- 議程範本 --- */
+export const TemplateRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** 活動數 */
+  count: z.number().int(),
+  builtin: z.boolean(),
+  /** 活動類型（顯示用） */
+  types: z.array(ActivityType),
+  createdAt: z.number(),
+});
+export type TemplateRow = z.infer<typeof TemplateRow>;
+export const SaveTemplateReq = z.object({ name: z.string().trim().min(1).max(60) });
+
+/* --- 共同講師 --- */
+export const Cohost = z.object({ id: z.string(), email: z.string(), name: z.string(), addedAt: z.number() });
+export type Cohost = z.infer<typeof Cohost>;
+export const InviteRes = z.object({ url: z.string(), token: z.string() });
+export const InviteInfo = z.object({ sid: z.string(), title: z.string(), owner: z.string() });
+export type InviteInfo = z.infer<typeof InviteInfo>;
+
+/* --- 上傳圖片 --- */
+export const UploadRes = z.object({ id: z.string(), url: z.string() });
+
+/* --- 報告（列印／存成 PDF） --- */
+export const ReportActivity = z.object({ info: ActivityInfo, view: ActivityView });
+export const Report = z.object({
+  title: z.string(),
+  mode: IdentityMode,
+  createdAt: z.number(),
+  participants: z.number().int(),
+  activities: z.array(ReportActivity),
+});
+export type Report = z.infer<typeof Report>;

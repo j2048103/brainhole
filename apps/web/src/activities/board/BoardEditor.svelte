@@ -2,6 +2,7 @@
   import type { BoardConfig, BoardMode } from '@irs/shared';
   import Field from '../../lib/ui/Field.svelte';
   import Toggle from '../../lib/ui/Toggle.svelte';
+  import NumberField from '../../lib/ui/NumberField.svelte';
   import { t } from '../../lib/strings';
 
   let { config = $bindable() }: { config: BoardConfig } = $props();
@@ -27,4 +28,6 @@
   </fieldset>
   <Toggle label={t.board.blind} bind:checked={config.blind} />
   <Toggle label={t.board.follow} bind:checked={config.follow} />
+  <Toggle label={t.board.studentImages} bind:checked={config.studentImages} />
+  <NumberField label={t.board.dots} min={0} max={10} bind:value={config.dots} />
 </div>

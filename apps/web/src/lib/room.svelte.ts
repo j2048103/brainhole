@@ -258,6 +258,25 @@ export class RoomClient {
     this.transient({ t: 'hello', v: PROTOCOL_VERSION });
   }
 
+  /** 上傳白板圖片（講師或講師開放時的學員），回傳檔案 id */
+  async upload(aid: string, blob: Blob): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    try {
+      const token = await this.getToken();
+      const r = await fetch(`/api/upload?aid=${encodeURIComponent(aid)}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': blob.type || 'application/octet-stream',
+        },
+        body: blob,
+      });
+      const d = (await r.json().catch(() => ({}))) as { id?: string; error?: string };
+      return r.ok && d.id ? { ok: true, id: d.id } : { ok: false, error: d.error ?? 'error' };
+    } catch {
+      return { ok: false, error: 'network' };
+    }
+  }
+
   /** 講師：預覽某個活動（null = 跟著目前活動） */
   watch(aid: string | null) {
     this.watching = aid;

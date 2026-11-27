@@ -33,6 +33,12 @@
     if (room.session) prefs.useSession(room.session.theme);
   });
 
+  // 擁有者還是共同講師（共同講師不能刪除場次、不能邀請別人）
+  let owner = $state(true);
+  void api.getSession(sid).then(
+    (r) => (owner = r.role === 'owner'),
+    () => {},
+  );
   let sel = $state<string | null>(null);
   let tab = $state<'agenda' | 'preview' | 'settings' | 'session' | 'people'>('preview');
   let note = $state('');
@@ -209,7 +215,7 @@
           {/if}
         </div>
         <div class="{tab === 'session' ? '' : 'hidden'} lg:block">
-          {#if room.session}<Card><SessionPanel {room} {sid} onstage={openStage} /></Card>{/if}
+          {#if room.session}<Card><SessionPanel {room} {sid} {owner} onstage={openStage} /></Card>{/if}
         </div>
       </aside>
       <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>

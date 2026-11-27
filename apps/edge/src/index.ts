@@ -7,9 +7,15 @@
  *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
- *   GET  /api/sessions/:id/export.csv · /export/:aid.csv · /export.json
+ *   GET  /api/sessions/:id/export.csv · /export/:aid.csv · /export.json · /report.json
+ *   POST /api/sessions/:id/files?aid=   上傳白板圖片
+ *   POST /api/sessions/:id/template     把議程存成範本 · GET /api/templates · DELETE /api/templates/:id
+ *   POST /api/sessions/:id/invite       共同講師邀請連結（擁有者）· GET/DELETE /api/sessions/:id/cohosts
+ *   GET  /api/invite-info?token= · POST /api/invite/accept
  * 學員
- *   GET  /api/join-info?code=   POST /api/join
+ *   GET  /api/join-info?code=   POST /api/join   POST /api/upload?aid=（開放時上傳圖片）
+ * 檔案
+ *   GET  /f/:sid/:fid   白板圖片（id 夠長、猜不到，學員與舞台不需登入）
  * 連線
  *   GET  /ws?token=   驗證憑證後把 WebSocket 轉給該場次的 Durable Object
  * 其餘路徑交給靜態資源（前端單頁應用）。
@@ -19,10 +25,14 @@ import {
   CreateSessionReq,
   DeleteSessionReq,
   JoinReq,
+  MAX_IMAGE_BYTES,
+  SaveTemplateReq,
   UpdateSessionReq,
   isJoinCode,
+  normalizeAgenda,
   normalizeJoinCode,
   randomAlias,
+  type InviteInfo,
   type JoinInfo,
   type Me,
 } from '@irs/shared';
@@ -39,7 +49,7 @@ import {
 } from './auth';
 import type { Env } from './env';
 import { RateLimiter } from './ratelimit';
-import { randomId, signToken, verifyToken } from './token';
+import { randomId, sign, signToken, verify, verifyToken } from './token';
 
 export { RoomDO } from './room';
 export { DirectoryDO } from './directory';
@@ -76,6 +86,31 @@ function sameOrigin(req: Request): boolean {
   return !origin || origin === new URL(req.url).origin;
 }
 
+/** 共同講師邀請：簽章過的 { 場次, 金鑰 }，擁有者換金鑰後舊連結失效 */
+interface InviteClaims {
+  kind: 'invite';
+  r: string;
+  k: string;
+  exp: number;
+}
+async function readInvite(env: Env, token: string | undefined | null): Promise<InviteClaims | null> {
+  if (!token) return null;
+  const c = await verify<InviteClaims>(token, env.TOKEN_SECRET);
+  if (!c || c.kind !== 'invite' || typeof c.r !== 'string') return null;
+  return (await dir(env).checkInviteKey(c.r, c.k)) ? c : null;
+}
+
+/** 讀上傳的圖片（限制大小） */
+async function readImage(req: Request): Promise<ArrayBuffer | null> {
+  const len = Number(req.headers.get('content-length') ?? 0);
+  if (len > MAX_IMAGE_BYTES) return null;
+  const buf = await req.arrayBuffer().catch(() => null);
+  return buf && buf.byteLength <= MAX_IMAGE_BYTES && buf.byteLength > 0 ? buf : null;
+}
+
+const uploadError = (e: string) =>
+  json({ error: e }, e === 'forbidden' ? 403 : e === 'not_found' ? 404 : e === 'too_large' ? 413 : 400);
+
 function contentDisposition(filename: string) {
   const safe = filename.replace(/[\\/:*?"<>|\r\n]/g, '_');
   return `attachment; filename="export.csv"; filename*=UTF-8''${encodeURIComponent(safe)}`;
@@ -88,6 +123,49 @@ export default {
     try {
       if (path === '/api/health') return json({ ok: true, service: 'brainhole', time: Date.now() });
       if (path.startsWith('/api/') && !sameOrigin(req)) return json({ error: 'bad_origin' }, 403);
+
+      /* ---------- 白板圖片 ---------- */
+      const fm = path.match(/^\/f\/(s[A-Za-z0-9]{8,20})\/([A-Za-z0-9_-]{16,32})$/);
+      if (fm && req.method === 'GET') {
+        const f = await room(env, fm[1]!).getFile(fm[2]!);
+        if (!f) return new Response('not found', { status: 404 });
+        return new Response(f.data, {
+          headers: {
+            'content-type': f.mime,
+            'cache-control': 'public, max-age=31536000, immutable',
+            'x-content-type-options': 'nosniff',
+            'content-security-policy': "default-src 'none'",
+          },
+        });
+      }
+
+      /* ---------- 上傳白板圖片（講師；學員要講師開放） ---------- */
+      if (path === '/api/upload' && req.method === 'POST') {
+        const auth = req.headers.get('authorization') ?? '';
+        const claims = await verifyToken(auth.replace(/^Bearer\s+/i, ''), env.TOKEN_SECRET);
+        // 講師用連線票券、學員用參與者憑證
+        if (!claims || (claims.role !== 'participant' && claims.role !== 'host'))
+          return json({ error: 'unauthorized' }, 401);
+        const aid = url.searchParams.get('aid') ?? '';
+        const buf = await readImage(req);
+        if (!buf) return json({ error: 'too_large' }, 413);
+        const r = await room(env, claims.r).putFile(aid, claims.p, claims.role, buf);
+        if (!r.ok) return uploadError(r.error);
+        return json({ id: r.id, url: `/f/${claims.r}/${r.id}` });
+      }
+
+      /* ---------- 共同講師邀請（登入前也能看到是哪個場次） ---------- */
+      if (path === '/api/invite-info' && req.method === 'GET') {
+        const inv = await readInvite(env, url.searchParams.get('token'));
+        if (!inv) return json({ error: 'invalid' }, 404);
+        const row = await dir(env).getSession(inv.r);
+        if (!row) return json({ error: 'invalid' }, 404);
+        return json({
+          sid: row.id,
+          title: row.title,
+          owner: await dir(env).teacherName(row.teacherId),
+        } satisfies InviteInfo);
+      }
 
       /* ---------- 學員加入 ---------- */
       if (path === '/api/join-info' && req.method === 'GET') {
@@ -145,7 +223,8 @@ export default {
       if (path === '/ws') {
         if (req.headers.get('Upgrade') !== 'websocket') return json({ error: 'expected_websocket' }, 426);
         const claims = await verifyToken(url.searchParams.get('token') ?? '', env.TOKEN_SECRET);
-        if (!claims) return json({ error: 'unauthorized' }, 401);
+        if (!claims || !['host', 'stage', 'participant'].includes(claims.role))
+          return json({ error: 'unauthorized' }, 401);
         const headers = new Headers(req.headers);
         headers.set('X-IRS-Pid', claims.p);
         headers.set('X-IRS-Role', claims.role);
@@ -157,34 +236,38 @@ export default {
       /* ---------- 講師登入 ---------- */
       if (path === '/api/auth/login') {
         if (!googleConfigured(env)) return redirect('/host?error=not_configured');
-        return startLogin(req, env);
+        return startLogin(req, env, url.searchParams.get('invite') ?? undefined);
       }
       if (path === '/api/auth/callback') {
         if (!googleConfigured(env)) return redirect('/host?error=not_configured');
         const r = await finishLogin(req, env);
         const clear = clearStateCookie(req);
         if (!r.ok) return redirect('/host?error=login_failed', { 'set-cookie': clear });
-        if (!(await dir(env).isAllowed(r.user.email)))
+        const inv = await readInvite(env, r.invite);
+        if (!inv && !(await canLogin(env, r.user.email, r.user.sub)))
           return redirect('/host?error=not_allowed&email=' + encodeURIComponent(r.user.email), {
             'set-cookie': clear,
           });
         await dir(env).upsertTeacher({ id: r.user.sub, email: r.user.email, name: r.user.name });
-        const res = redirect('/host');
+        const to = inv ? await acceptInvite(env, inv, r.user) : '/host';
+        const res = redirect(to);
         res.headers.append('set-cookie', clear);
         res.headers.append('set-cookie', await sessionCookie(req, env, r.user));
         return res;
       }
       if (path === '/api/auth/dev' && req.method === 'POST') {
         if (env.DEV_LOGIN !== '1') return json({ error: 'not_found' }, 404);
-        const body = (await readJson(req)) as { email?: string } | null;
+        const body = (await readJson(req)) as { email?: string; invite?: string } | null;
         const email = String(body?.email ?? '')
           .trim()
           .toLowerCase();
         if (!/^[^@\s]+@[^@\s]+$/.test(email)) return json({ error: 'bad_request' }, 400);
-        if (!(await dir(env).isAllowed(email))) return json({ error: 'not_allowed' }, 403);
         const user = { sub: 'dev:' + email, email, name: email.split('@')[0]! };
+        const inv = await readInvite(env, body?.invite);
+        if (!inv && !(await canLogin(env, email, user.sub))) return json({ error: 'not_allowed' }, 403);
         await dir(env).upsertTeacher({ id: user.sub, email, name: user.name });
-        return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
+        const to = inv ? await acceptInvite(env, inv, user) : '/host';
+        return json({ ok: true, to }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
       }
       if (path === '/api/auth/logout' && req.method === 'POST')
         return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
@@ -194,8 +277,8 @@ export default {
       if (path.startsWith('/api/')) {
         const s = await readSession(req, env);
         if (!s) return json({ error: 'unauthorized' }, 401);
-        // 白名單被移除後立即失效
-        if (!(await dir(env).isAllowed(s.email)))
+        // 白名單被移除（且不是任何場次的共同講師）後立即失效
+        if (!(await canLogin(env, s.email, s.sub)))
           return json({ error: 'not_allowed' }, 403, { 'set-cookie': clearSession(req) });
         const res = await teacherApi(req, env, url, s);
         const refreshed = await maybeRefresh(req, env, s);
@@ -211,7 +294,25 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-/* ================= 講師 API（已登入、在白名單內） ================= */
+/** 白名單內，或已是某個場次的共同講師 */
+async function canLogin(env: Env, email: string, sub: string): Promise<boolean> {
+  const d = dir(env);
+  return (await d.isAllowed(email)) || (await d.isCohostAnywhere(sub));
+}
+
+/** 接受共同講師邀請，回傳要導向的頁面 */
+async function acceptInvite(
+  env: Env,
+  inv: InviteClaims,
+  user: { sub: string; email: string; name: string },
+): Promise<string> {
+  const d = dir(env);
+  const role = await d.access(inv.r, user.sub);
+  if (!role) await d.addCohost(inv.r, { id: user.sub, email: user.email, name: user.name });
+  return `/host/${inv.r}`;
+}
+
+/* ================= 講師 API（已登入、在白名單內或是共同講師） ================= */
 
 async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): Promise<Response> {
   const path = url.pathname;
@@ -220,7 +321,13 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
 
   if (path === '/api/me') {
     if (m === 'GET')
-      return json({ id: s.sub, email: s.email, name: s.name, admin: await d.isAdmin(s.email) } satisfies Me);
+      return json({
+        id: s.sub,
+        email: s.email,
+        name: s.name,
+        admin: await d.isAdmin(s.email),
+        canCreate: await d.isAllowed(s.email),
+      } satisfies Me);
     if (m === 'DELETE') {
       // 刪除我的帳號與所有資料：所有場次的房間一併清除
       const ids = await d.deleteTeacher(s.sub);
@@ -247,11 +354,15 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   if (path === '/api/sessions') {
     if (m === 'GET') return json(await d.listSessions(s.sub));
     if (m === 'POST') {
+      if (!(await d.isAllowed(s.email))) return json({ error: 'not_allowed' }, 403);
       const p = CreateSessionReq.safeParse(await readJson(req));
       if (!p.success) return json({ error: 'bad_request' }, 400);
+      const agenda = p.data.template ? await d.templateAgenda(s.sub, p.data.template) : null;
+      if (p.data.template && !agenda) return json({ error: 'not_found' }, 404);
       const id = 's' + randomId(9).replace(/[-_]/g, 'x');
       const code = await d.createSession({ id, teacherId: s.sub, title: p.data.title, mode: p.data.mode });
-      await room(env, id).init({
+      const nr = room(env, id);
+      await nr.init({
         id,
         code,
         title: p.data.title,
@@ -259,8 +370,23 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         theme: p.data.theme,
         ownerId: s.sub,
       });
+      if (agenda) await nr.importAgenda(normalizeAgenda(agenda));
       return json({ id, code });
     }
+  }
+
+  if (path === '/api/templates' && m === 'GET') return json(await d.listTemplates(s.sub));
+  const tm = path.match(/^\/api\/templates\/(t[A-Za-z0-9]{8,20})$/);
+  if (tm && m === 'DELETE') {
+    await d.deleteTemplate(s.sub, tm[1]!);
+    return json(await d.listTemplates(s.sub));
+  }
+
+  if (path === '/api/invite/accept' && m === 'POST') {
+    const body = (await readJson(req)) as { token?: string } | null;
+    const inv = await readInvite(env, body?.token);
+    if (!inv) return json({ error: 'invalid' }, 404);
+    return json({ to: await acceptInvite(env, inv, s) });
   }
 
   const sm = path.match(/^\/api\/sessions\/(s[A-Za-z0-9]{8,20})(\/.*)?$/);
@@ -268,11 +394,20 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   const sid = sm[1]!;
   const rest = sm[2] ?? '';
   const row = await d.getSession(sid);
-  if (!row || row.teacherId !== s.sub) return json({ error: 'not_found' }, 404);
+  const access = row ? await d.access(sid, s.sub) : null;
+  if (!row || !access) return json({ error: 'not_found' }, 404);
+  const owner = access === 'owner';
   const r = room(env, sid);
 
   if (rest === '') {
-    if (m === 'GET') return json(row);
+    if (m === 'GET') {
+      const { teacherId, ...pub } = row;
+      return json({
+        ...pub,
+        role: access,
+        ...(owner ? {} : { ownerName: await d.teacherName(teacherId) }),
+      });
+    }
     if (m === 'PATCH') {
       const p = UpdateSessionReq.safeParse(await readJson(req));
       if (!p.success) return json({ error: 'bad_request' }, 400);
@@ -282,6 +417,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
       return json(await d.getSession(sid));
     }
     if (m === 'DELETE') {
+      // 共同講師不能刪除場次
+      if (!owner) return json({ error: 'forbidden' }, 403);
       // 刪除整場需輸入場次名稱確認，並同步清除房間與索引
       const p = DeleteSessionReq.safeParse(await readJson(req));
       if (!p.success || p.data.confirm.trim() !== row.title.trim())
@@ -324,6 +461,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     return json({ code });
   }
   if (rest === '/duplicate' && m === 'POST') {
+    if (!(await d.isAllowed(s.email))) return json({ error: 'not_allowed' }, 403);
     const defs = await r.agendaDefs();
     const meta = await r.info();
     const id = 's' + randomId(9).replace(/[-_]/g, 'x');
@@ -333,6 +471,45 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     await nr.init({ id, code, title, mode: row.mode, theme: meta?.theme ?? 'blue', ownerId: s.sub });
     await nr.importAgenda(defs);
     return json({ id, code });
+  }
+  if (rest === '/template' && m === 'POST') {
+    const p = SaveTemplateReq.safeParse(await readJson(req));
+    if (!p.success) return json({ error: 'bad_request' }, 400);
+    const defs = await r.agendaDefs();
+    if (!defs.length) return json({ error: 'empty' }, 400);
+    const id = await d.saveTemplate(s.sub, p.data.name, defs);
+    if (!id) return json({ error: 'limit' }, 400);
+    return json({ id });
+  }
+  if (rest === '/report.json' && m === 'GET') {
+    const rep = await r.report();
+    return rep ? json(rep) : json({ error: 'not_found' }, 404);
+  }
+  if (rest === '/files' && m === 'POST') {
+    const buf = await readImage(req);
+    if (!buf) return json({ error: 'too_large' }, 413);
+    const out = await r.putFile(url.searchParams.get('aid') ?? '', 'host-' + s.sub.slice(0, 20), 'host', buf);
+    if (!out.ok) return uploadError(out.error);
+    return json({ id: out.id, url: `/f/${sid}/${out.id}` });
+  }
+  if (rest === '/cohosts') {
+    if (m === 'GET') return json(await d.listCohosts(sid));
+    if (m === 'DELETE') {
+      if (!owner) return json({ error: 'forbidden' }, 403);
+      const body = (await readJson(req)) as { id?: string } | null;
+      if (body?.id) await d.removeCohost(sid, String(body.id));
+      return json(await d.listCohosts(sid));
+    }
+  }
+  if (rest === '/invite' && m === 'POST') {
+    if (!owner) return json({ error: 'forbidden' }, 403);
+    const body = (await readJson(req)) as { reset?: boolean } | null;
+    const key = await d.inviteKey(sid, !!body?.reset);
+    const token = await sign(
+      { kind: 'invite', r: sid, k: key, exp: Date.now() + 14 * DAY } satisfies InviteClaims,
+      env.TOKEN_SECRET,
+    );
+    return json({ token, url: `${url.origin}/invite/${token}` });
   }
   if (rest === '/export.json' && m === 'GET') {
     const data = await r.exportJson();

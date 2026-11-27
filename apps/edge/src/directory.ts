@@ -5,7 +5,17 @@
  * 場次內容仍以各自 RoomDO 的 SQLite 為準，這裡只存「有哪些場次」。
  */
 import { DurableObject } from 'cloudflare:workers';
-import { randomJoinCode, type IdentityMode, type SessionRow, type SessionStatus } from '@irs/shared';
+import {
+  BUILTIN_TEMPLATES,
+  randomJoinCode,
+  type ActivityType,
+  type Cohost,
+  type IdentityMode,
+  type SessionRow,
+  type SessionStatus,
+  type TemplateRow,
+} from '@irs/shared';
+import { randomId } from './token';
 import type { Env } from './env';
 
 export interface Teacher {
@@ -26,7 +36,7 @@ type SessionDbRow = {
   participants: number;
 };
 
-const toRow = (r: SessionDbRow): SessionRow => ({
+const toRow = (r: SessionDbRow, role: 'owner' | 'cohost' = 'owner', ownerName?: string): SessionRow => ({
   id: r.id,
   title: r.title,
   code: r.code,
@@ -35,7 +45,13 @@ const toRow = (r: SessionDbRow): SessionRow => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
   participants: r.participants,
+  role,
+  ...(ownerName ? { ownerName } : {}),
 });
+
+const MAX_TEMPLATES = 50;
+const typesOf = (agenda: unknown[]) =>
+  agenda.map((a) => (a as { type: ActivityType }).type).filter(Boolean) as ActivityType[];
 
 export class DirectoryDO extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -53,6 +69,16 @@ export class DirectoryDO extends DurableObject<Env> {
       mode TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
       participants INTEGER NOT NULL DEFAULT 0)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS sessions_teacher ON sessions (teacher_id, updated_at)`);
+    // 第 2 階段：議程範本、共同講師與邀請連結
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS templates (
+      id TEXT PRIMARY KEY, teacher_id TEXT NOT NULL, name TEXT NOT NULL, agenda TEXT NOT NULL,
+      created_at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS templates_teacher ON templates (teacher_id, created_at)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS cohosts (
+      sid TEXT NOT NULL, teacher_id TEXT NOT NULL, email TEXT NOT NULL, name TEXT NOT NULL,
+      added_at INTEGER NOT NULL, PRIMARY KEY (sid, teacher_id))`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS cohosts_teacher ON cohosts (teacher_id)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS invites (sid TEXT PRIMARY KEY, key TEXT NOT NULL)`);
   }
 
   /* ---------- 白名單 ---------- */
@@ -117,9 +143,143 @@ export class DirectoryDO extends DurableObject<Env> {
       .exec<{ id: string }>(`SELECT id FROM sessions WHERE teacher_id = ?`, id)
       .toArray()
       .map((r) => r.id);
+    for (const sid of ids) {
+      this.sql.exec(`DELETE FROM cohosts WHERE sid = ?`, sid);
+      this.sql.exec(`DELETE FROM invites WHERE sid = ?`, sid);
+    }
     this.sql.exec(`DELETE FROM sessions WHERE teacher_id = ?`, id);
+    this.sql.exec(`DELETE FROM cohosts WHERE teacher_id = ?`, id);
+    this.sql.exec(`DELETE FROM templates WHERE teacher_id = ?`, id);
     this.sql.exec(`DELETE FROM teachers WHERE id = ?`, id);
     return ids;
+  }
+
+  async teacherName(id: string): Promise<string> {
+    return (
+      this.sql.exec<{ name: string }>(`SELECT name FROM teachers WHERE id = ?`, id).toArray()[0]?.name ?? ''
+    );
+  }
+
+  /* ---------- 議程範本 ---------- */
+
+  async listTemplates(teacherId: string): Promise<TemplateRow[]> {
+    const own = this.sql
+      .exec<{ id: string; name: string; agenda: string; created_at: number }>(
+        `SELECT id, name, agenda, created_at FROM templates WHERE teacher_id = ? ORDER BY created_at DESC`,
+        teacherId,
+      )
+      .toArray()
+      .map((r) => {
+        const agenda = JSON.parse(r.agenda) as unknown[];
+        return {
+          id: r.id,
+          name: r.name,
+          count: agenda.length,
+          builtin: false,
+          types: typesOf(agenda),
+          createdAt: r.created_at,
+        };
+      });
+    const builtin = BUILTIN_TEMPLATES.map((b) => ({
+      id: b.id,
+      name: b.name,
+      count: b.agenda.length,
+      builtin: true,
+      types: typesOf(b.agenda),
+      createdAt: 0,
+    }));
+    return [...own, ...builtin];
+  }
+
+  async templateAgenda(teacherId: string, id: string): Promise<unknown[] | null> {
+    const b = BUILTIN_TEMPLATES.find((x) => x.id === id);
+    if (b) return b.agenda;
+    const r = this.sql
+      .exec<{ agenda: string }>(`SELECT agenda FROM templates WHERE id = ? AND teacher_id = ?`, id, teacherId)
+      .toArray()[0];
+    return r ? (JSON.parse(r.agenda) as unknown[]) : null;
+  }
+
+  async saveTemplate(teacherId: string, name: string, agenda: unknown[]): Promise<string | null> {
+    const n = this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM templates WHERE teacher_id = ?`, teacherId)
+      .one().n;
+    if (n >= MAX_TEMPLATES) return null;
+    const id = 't' + randomId(9).replace(/[-_]/g, 'x');
+    this.sql.exec(
+      `INSERT INTO templates (id, teacher_id, name, agenda, created_at) VALUES (?, ?, ?, ?, ?)`,
+      id,
+      teacherId,
+      name,
+      JSON.stringify(agenda),
+      Date.now(),
+    );
+    return id;
+  }
+
+  async deleteTemplate(teacherId: string, id: string): Promise<void> {
+    this.sql.exec(`DELETE FROM templates WHERE id = ? AND teacher_id = ?`, id, teacherId);
+  }
+
+  /* ---------- 共同講師 ---------- */
+
+  /** 這位講師對這個場次的身分 */
+  async access(sid: string, teacherId: string): Promise<'owner' | 'cohost' | null> {
+    const r = this.sql
+      .exec<{ teacher_id: string }>(`SELECT teacher_id FROM sessions WHERE id = ?`, sid)
+      .toArray()[0];
+    if (!r) return null;
+    if (r.teacher_id === teacherId) return 'owner';
+    const c = this.sql
+      .exec(`SELECT 1 FROM cohosts WHERE sid = ? AND teacher_id = ?`, sid, teacherId)
+      .toArray().length;
+    return c ? 'cohost' : null;
+  }
+
+  async isCohostAnywhere(teacherId: string): Promise<boolean> {
+    return (
+      this.sql.exec(`SELECT 1 FROM cohosts WHERE teacher_id = ? LIMIT 1`, teacherId).toArray().length > 0
+    );
+  }
+
+  async addCohost(sid: string, t: Teacher): Promise<void> {
+    this.sql.exec(
+      `INSERT INTO cohosts (sid, teacher_id, email, name, added_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(sid, teacher_id) DO UPDATE SET email = excluded.email, name = excluded.name`,
+      sid,
+      t.id,
+      t.email.toLowerCase(),
+      t.name,
+      Date.now(),
+    );
+  }
+
+  async removeCohost(sid: string, teacherId: string): Promise<void> {
+    this.sql.exec(`DELETE FROM cohosts WHERE sid = ? AND teacher_id = ?`, sid, teacherId);
+  }
+
+  async listCohosts(sid: string): Promise<Cohost[]> {
+    return this.sql
+      .exec<{ teacher_id: string; email: string; name: string; added_at: number }>(
+        `SELECT teacher_id, email, name, added_at FROM cohosts WHERE sid = ? ORDER BY added_at`,
+        sid,
+      )
+      .toArray()
+      .map((r) => ({ id: r.teacher_id, email: r.email, name: r.name, addedAt: r.added_at }));
+  }
+
+  /** 邀請連結的金鑰；reset = true 時換一把，舊連結立即失效 */
+  async inviteKey(sid: string, reset = false): Promise<string> {
+    const cur = this.sql.exec<{ key: string }>(`SELECT key FROM invites WHERE sid = ?`, sid).toArray()[0];
+    if (cur && !reset) return cur.key;
+    const key = randomId(9);
+    this.sql.exec(`INSERT OR REPLACE INTO invites (sid, key) VALUES (?, ?)`, sid, key);
+    return key;
+  }
+
+  async checkInviteKey(sid: string, key: string): Promise<boolean> {
+    const cur = this.sql.exec<{ key: string }>(`SELECT key FROM invites WHERE sid = ?`, sid).toArray()[0];
+    return !!cur && cur.key === key;
   }
 
   /* ---------- 場次 ---------- */
@@ -162,10 +322,19 @@ export class DirectoryDO extends DurableObject<Env> {
   }
 
   async listSessions(teacherId: string): Promise<SessionRow[]> {
-    return this.sql
+    const own = this.sql
       .exec<SessionDbRow>(`SELECT * FROM sessions WHERE teacher_id = ? ORDER BY updated_at DESC`, teacherId)
       .toArray()
-      .map(toRow);
+      .map((r) => toRow(r));
+    const shared = this.sql
+      .exec<SessionDbRow & { owner_name: string | null }>(
+        `SELECT s.*, t.name AS owner_name FROM cohosts c JOIN sessions s ON s.id = c.sid
+         LEFT JOIN teachers t ON t.id = s.teacher_id WHERE c.teacher_id = ? ORDER BY s.updated_at DESC`,
+        teacherId,
+      )
+      .toArray()
+      .map((r) => toRow(r, 'cohost', r.owner_name ?? ''));
+    return [...own, ...shared].sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
   async getSession(id: string): Promise<(SessionRow & { teacherId: string }) | null> {
@@ -194,5 +363,7 @@ export class DirectoryDO extends DurableObject<Env> {
 
   async deleteSession(id: string): Promise<void> {
     this.sql.exec(`DELETE FROM sessions WHERE id = ?`, id);
+    this.sql.exec(`DELETE FROM cohosts WHERE sid = ?`, id);
+    this.sql.exec(`DELETE FROM invites WHERE sid = ?`, id);
   }
 }

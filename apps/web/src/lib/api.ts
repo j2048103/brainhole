@@ -1,5 +1,10 @@
 import {
   AllowEntry,
+  Cohost,
+  InviteInfo,
+  InviteRes,
+  Report,
+  TemplateRow,
   JoinInfo,
   JoinRes,
   Me,
@@ -40,14 +45,15 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
 export const getMe = async () => Me.parse(await call('GET', '/api/me'));
 export const authConfig = async () =>
   (await call('GET', '/api/auth/config')) as { google: boolean; dev: boolean };
-export const devLogin = (email: string) => call('POST', '/api/auth/dev', { email });
+export const devLogin = async (email: string, invite?: string) =>
+  (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
 export const logout = () => call('POST', '/api/auth/logout', {});
 export const deleteAccount = () => call('DELETE', '/api/me');
 
 export const listSessions = async () => SessionRow.array().parse(await call('GET', '/api/sessions'));
 export const getSession = async (id: string) => SessionRow.parse(await call('GET', `/api/sessions/${id}`));
-export const createSession = async (title: string, mode: IdentityMode, theme: ThemeId) =>
-  (await call('POST', '/api/sessions', { title, mode, theme })) as { id: string; code: string };
+export const createSession = async (title: string, mode: IdentityMode, theme: ThemeId, template?: string) =>
+  (await call('POST', '/api/sessions', { title, mode, theme, template })) as { id: string; code: string };
 export const updateSession = (id: string, patch: { title?: string; status?: SessionStatus }) =>
   call('PATCH', `/api/sessions/${id}`, patch);
 export const deleteSession = (id: string, confirm: string) =>
@@ -63,6 +69,25 @@ export const newJoinCode = async (id: string) =>
 export const exportUrl = (id: string, aid?: string) =>
   aid ? `/api/sessions/${id}/export/${aid}.csv` : `/api/sessions/${id}/export.csv`;
 export const exportJsonUrl = (id: string) => `/api/sessions/${id}/export.json`;
+
+/* ---------- 第 2 階段：議程範本、共同講師、報告 ---------- */
+export const listTemplates = async () => TemplateRow.array().parse(await call('GET', '/api/templates'));
+export const saveTemplate = async (sid: string, name: string) =>
+  (await call('POST', `/api/sessions/${sid}/template`, { name })) as { id: string };
+export const deleteTemplate = async (id: string) =>
+  TemplateRow.array().parse(await call('DELETE', `/api/templates/${id}`));
+export const getReport = async (sid: string) =>
+  Report.parse(await call('GET', `/api/sessions/${sid}/report.json`));
+export const listCohosts = async (sid: string) =>
+  Cohost.array().parse(await call('GET', `/api/sessions/${sid}/cohosts`));
+export const removeCohost = async (sid: string, id: string) =>
+  Cohost.array().parse(await call('DELETE', `/api/sessions/${sid}/cohosts`, { id }));
+export const createInvite = async (sid: string, reset = false) =>
+  InviteRes.parse(await call('POST', `/api/sessions/${sid}/invite`, { reset }));
+export const inviteInfo = async (token: string) =>
+  InviteInfo.parse(await call('GET', `/api/invite-info?token=${encodeURIComponent(token)}`));
+export const acceptInvite = async (token: string) =>
+  (await call('POST', '/api/invite/accept', { token })) as { to: string };
 
 export const listAllow = async () => AllowEntry.array().parse(await call('GET', '/api/admin/allow'));
 export const addAllow = async (email: string) =>
