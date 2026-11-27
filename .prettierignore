@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+dist
+.wrangler
+node_modules
+reports
+apps/web/public
