@@ -35,7 +35,11 @@
     <Brand size={36} />
     <Button variant="ghost" onclick={() => router.go('/host')}>{t.back}</Button>
   </header>
-  <h1>{t.admin.title}</h1>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="m-0">{t.admin.title}</h1>
+    {#if !denied}<Button variant="secondary" onclick={() => router.go('/admin/guide')}>{t.admin.guide}</Button
+      >{/if}
+  </div>
   {#if denied}
     <Card><p class="m-0 text-danger">⚠ {t.host.notAllowed}</p></Card>
   {:else}
