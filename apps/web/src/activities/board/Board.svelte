@@ -1587,7 +1587,8 @@
     flex-direction: column;
     justify-content: center;
     color: var(--c-ink);
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-weight: 700;
     line-height: 1.3;
     box-shadow: 0 3px 8px rgb(0 0 0 / 0.18);
     overflow: hidden;
