@@ -149,3 +149,56 @@ describe('board helpers', () => {
     }
   });
 });
+
+describe('stage 2', () => {
+  it('keeps quiz fields when parsing an agg message', async () => {
+    const { parseServerMessage } = await import('../src');
+    const m = parseServerMessage(
+      JSON.stringify({ t: 'agg', seq: 1, aid: 'a', agg: { counts: [1, 2], voters: 3, answer: 1, right: 2 } }),
+    );
+    expect(m && m.t === 'agg' && m.agg).toEqual({ counts: [1, 2], voters: 3, answer: 1, right: 2 });
+    const r = parseServerMessage(
+      JSON.stringify({ t: 'agg', seq: 1, aid: 'a', agg: { n: 1, avg: [1, 2], dist: [[1], [0]] } }),
+    );
+    expect(r && r.t === 'agg' && 'avg' in (r.agg ?? {})).toBe(true);
+    const p = parseServerMessage(
+      JSON.stringify({ t: 'agg', seq: 1, aid: 'a', agg: { counts: [1], voters: 1 } }),
+    );
+    expect(p && p.t === 'agg' && p.agg).toEqual({ counts: [1], voters: 1 });
+  });
+  it('has defaults for the new activities', () => {
+    for (const ty of ['ranking', 'quadrant', 'quiz'] as const)
+      expect(parseConfig(ty, defaultConfig(ty))).not.toBeNull();
+  });
+  it('normalizes built-in templates', async () => {
+    const { BUILTIN_TEMPLATES, normalizeAgenda } = await import('../src');
+    for (const tp of BUILTIN_TEMPLATES) expect(normalizeAgenda(tp.agenda).length).toBe(tp.agenda.length);
+  });
+  it('accepts new board objects', () => {
+    const m = parseClientMessage(
+      JSON.stringify({
+        t: 'board.op',
+        op: 'op-123456',
+        aid: 'a1',
+        ops: [
+          {
+            k: 'add',
+            obj: {
+              id: 'abcdef',
+              frame: 'f1',
+              kind: 'link',
+              x: 0,
+              y: 0,
+              w: 0,
+              h: 0,
+              from: 'aaaaaa',
+              to: 'bbbbbb',
+            },
+          },
+          { k: 'set', id: 'abcdef', patch: { back: true } },
+        ],
+      }),
+    );
+    expect(m?.t).toBe('board.op');
+  });
+});

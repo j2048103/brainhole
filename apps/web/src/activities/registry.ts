@@ -13,6 +13,12 @@ import TextParticipant from './TextParticipant.svelte';
 import ScaleEditor from './ScaleEditor.svelte';
 import ScaleParticipant from './ScaleParticipant.svelte';
 import BoardEditor from './board/BoardEditor.svelte';
+import RankingEditor from './RankingEditor.svelte';
+import RankingParticipant from './RankingParticipant.svelte';
+import QuadrantEditor from './QuadrantEditor.svelte';
+import QuadrantParticipant from './QuadrantParticipant.svelte';
+import QuizEditor from './QuizEditor.svelte';
+import QuizParticipant from './QuizParticipant.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyComponent = Component<any>;
@@ -24,6 +30,9 @@ export const editors: Record<ActivityType, AnyComponent> = {
   qa: TextEditor,
   scale: ScaleEditor,
   board: BoardEditor,
+  ranking: RankingEditor,
+  quadrant: QuadrantEditor,
+  quiz: QuizEditor,
 };
 
 /** 白板的學員畫面就是白板本身（另外處理） */
@@ -33,4 +42,7 @@ export const participants: Partial<Record<ActivityType, AnyComponent>> = {
   opentext: TextParticipant,
   qa: TextParticipant,
   scale: ScaleParticipant,
+  ranking: RankingParticipant,
+  quadrant: QuadrantParticipant,
+  quiz: QuizParticipant,
 };

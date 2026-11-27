@@ -77,3 +77,42 @@ export const noteFont = (text: string, w: number) => {
   const base = Math.min(30, Math.max(14, (w / 160) * (30 - len / 6)));
   return Math.round(base);
 };
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** 從方框中心往 (tx, ty) 走，碰到框邊的點（再往外留 pad） */
+function edgePoint(b: Box, tx: number, ty: number, pad: number) {
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  const dx = tx - cx;
+  const dy = ty - cy;
+  if (!dx && !dy) return { x: cx, y: cy };
+  const hw = b.w / 2 + pad;
+  const hh = b.h / 2 + pad;
+  const k = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity);
+  return { x: cx + dx * Math.min(1, k), y: cy + dy * Math.min(1, k) };
+}
+
+/** 連線箭頭：兩個物件之間，起點與終點落在各自的框邊 */
+export function linkLine(a: Box, b: Box, pad = 6) {
+  const p1 = edgePoint(a, b.x + b.w / 2, b.y + b.h / 2, pad);
+  const p2 = edgePoint(b, a.x + a.w / 2, a.y + a.h / 2, pad);
+  return { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+}
+
+/** 箭頭頭部的路徑 */
+export function arrowHead(x1: number, y1: number, x2: number, y2: number, L = 22) {
+  const a = Math.atan2(y2 - y1, x2 - x1);
+  return `M${x2} ${y2}L${x2 - L * Math.cos(a - 0.45)} ${y2 - L * Math.sin(a - 0.45)}M${x2} ${y2}L${x2 - L * Math.cos(a + 0.45)} ${y2 - L * Math.sin(a + 0.45)}`;
+}
+
+/** 兩個方框有沒有重疊（框選用） */
+export const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** 中心點在不在方框裡（拖分群框時一起移動裡面的物件） */
+export const centerIn = (o: Box, g: Box) => {
+  const cx = o.x + o.w / 2;
+  const cy = o.y + o.h / 2;
+  return cx >= g.x && cx <= g.x + g.w && cy >= g.y && cy <= g.y + g.h;
+};

@@ -1,6 +1,22 @@
-/** 白板每頁匯出 PNG（在瀏覽器端畫，不經過伺服器）。 */
+/** 白板每頁匯出 PNG（在瀏覽器端畫，不經過伺服器）；報告頁也用同一套畫法。 */
 import { BOARD_H, BOARD_W, bgRegions, type BoardObj } from '@irs/shared';
-import { noteFont } from './geom';
+import { linkLine, noteFont } from './geom';
+
+const loadImg = (src: string) =>
+  new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+/** 圖片放進方框裡（保持比例、置中） */
+function contain(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) {
+  const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+  const dw = img.naturalWidth * k;
+  const dh = img.naturalHeight * k;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+}
 
 const css = (name: string, fallback: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -20,8 +36,37 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines;
 }
 
-export async function exportPng(objs: BoardObj[], bg: string, filename: string) {
-  const scale = 2;
+export interface FrameLike {
+  bg: string;
+  img?: string;
+}
+
+export async function exportPng(objs: BoardObj[], frame: FrameLike, sid: string, filename: string) {
+  const c = await renderBoard(objs, frame, sid, 2);
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** 報告頁用：一頁白板的圖片網址 */
+export async function boardDataUrl(objs: BoardObj[], frame: FrameLike, sid: string): Promise<string> {
+  return (await renderBoard(objs, frame, sid, 1)).toDataURL('image/png');
+}
+
+async function renderBoard(objs: BoardObj[], frame: FrameLike, sid: string, scale: number) {
+  const bg = frame.bg;
+  const src = (id: string) => `/f/${sid}/${id}`;
+  const imgs = new Map<string, HTMLImageElement | null>();
+  await Promise.all(
+    [frame.img, ...objs.filter((o) => o.kind === 'image').map((o) => o.src)]
+      .filter((x): x is string => !!x)
+      .map(async (id) => imgs.set(id, await loadImg(src(id)))),
+  );
   const c = document.createElement('canvas');
   c.width = BOARD_W * scale;
   c.height = BOARD_H * scale;
@@ -46,11 +91,54 @@ export async function exportPng(objs: BoardObj[], bg: string, filename: string) 
       }
     }
   }
-  for (const o of [...objs].sort((a, b) => a.z - b.z)) {
+  const bgImg = frame.img ? imgs.get(frame.img) : null;
+  if (bgImg) contain(ctx, bgImg, BOARD_W, BOARD_H);
+  const byId = new Map(objs.map((o) => [o.id, o]));
+  const sorted = [...objs].sort((a, b) => a.z - b.z);
+  const draw = (o: BoardObj) => {
     ctx.save();
     ctx.translate(o.x, o.y);
     const ink = o.color ?? css('--c-ink', '#1d1d1d');
-    if (o.kind === 'note') {
+    if (o.kind === 'group') {
+      ctx.fillStyle = css('--c-primary-soft', '#e4edfc');
+      ctx.globalAlpha = 0.5;
+      ctx.fillRect(0, 0, o.w, o.h);
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([12, 8]);
+      ctx.strokeStyle = css('--c-primary', '#2f6fde');
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, o.w, o.h);
+      ctx.fillStyle = css('--c-primary', '#2f6fde');
+      ctx.font = `700 28px ${font}`;
+      ctx.fillText(o.text ?? '', 16, 36, o.w - 32);
+    } else if (o.kind === 'image') {
+      const im = o.src ? imgs.get(o.src) : null;
+      if (im) contain(ctx, im, o.w, o.h);
+    } else if (o.kind === 'sticker') {
+      ctx.font = `${Math.round(o.h * 0.8)}px ${font}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(o.text ?? '', o.w / 2, o.h / 2);
+    } else if (o.kind === 'link') {
+      ctx.restore();
+      const a = o.from ? byId.get(o.from) : undefined;
+      const b = o.to ? byId.get(o.to) : undefined;
+      if (!a || !b) return;
+      const l = linkLine(a, b);
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(l.x1, l.y1);
+      ctx.lineTo(l.x2, l.y2);
+      const ang = Math.atan2(l.y2 - l.y1, l.x2 - l.x1);
+      ctx.moveTo(l.x2, l.y2);
+      ctx.lineTo(l.x2 - 22 * Math.cos(ang - 0.45), l.y2 - 22 * Math.sin(ang - 0.45));
+      ctx.moveTo(l.x2, l.y2);
+      ctx.lineTo(l.x2 - 22 * Math.cos(ang + 0.45), l.y2 - 22 * Math.sin(ang + 0.45));
+      ctx.stroke();
+    } else if (o.kind === 'note') {
       ctx.shadowColor = 'rgba(0,0,0,0.18)';
       ctx.shadowBlur = 8;
       ctx.shadowOffsetY = 3;
@@ -68,6 +156,17 @@ export async function exportPng(objs: BoardObj[], bg: string, filename: string) 
         ctx.font = `400 13px ${font}`;
         ctx.globalAlpha = 0.6;
         ctx.fillText(o.name, 10, o.h - 8, o.w - 20);
+        ctx.globalAlpha = 1;
+      }
+      if (o.dots) {
+        ctx.fillStyle = css('--c-primary', '#2f6fde');
+        ctx.beginPath();
+        ctx.arc(o.w - 22, o.h - 22, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = `700 18px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(o.dots), o.w - 22, o.h - 16);
       }
     } else if (o.kind === 'text') {
       ctx.fillStyle = ink;
@@ -114,13 +213,10 @@ export async function exportPng(objs: BoardObj[], bg: string, filename: string) 
       }
     }
     ctx.restore();
-  }
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
-  if (!blob) return;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  // 分群框在最底下、連線在便利貼下面
+  for (const o of sorted) if (o.kind === 'group') draw(o);
+  for (const o of sorted) if (o.kind === 'link') draw(o);
+  for (const o of sorted) if (o.kind !== 'group' && o.kind !== 'link') draw(o);
+  return c;
 }

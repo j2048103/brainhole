@@ -12,7 +12,7 @@
   import { router } from '../lib/router.svelte';
   import { prefs, type Size } from '../lib/prefs.svelte';
   import { t, statusIcon, statusTone } from '../lib/strings';
-  import { activityHeadline } from '@irs/shared';
+  import { ACTIVITY_KIND, activityHeadline } from '@irs/shared';
   import { participants } from '../activities/registry';
   import Result from '../activities/Result.svelte';
   import Board from '../activities/board/Board.svelte';
@@ -131,7 +131,7 @@
               {#if Comp}<Comp {act} {room} />{/if}
               {#if act.status === 'closed'}<p class="m-0 mt-2 text-muted">{t.room.closed}</p>{/if}
             </Card>
-            {#if act.type === 'poll' || act.type === 'scale' || act.type === 'wordcloud'}
+            {#if ACTIVITY_KIND[act.type] === 'agg'}
               {#if act.status !== 'revealed'}
                 <Toggle label={t.room.showResults} bind:checked={showLive} />
               {/if}

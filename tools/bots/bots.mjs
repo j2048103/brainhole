@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 第 1 階段壓測：N 個機器人在同一個場次裡投票、貼便利貼、拖曳、按讚、斷線重連。
+ * 壓測：N 個機器人在同一個場次裡投票、貼便利貼、拖曳、按讚、斷線重連。
  *
  *   node tools/bots/bots.mjs --url http://127.0.0.1:8787 --n 50
  *   node tools/bots/bots.mjs --url https://irs.winnie.tw --n 50 --cookie "irs_s=…"   # 正式站：貼上講師登入後的 cookie
@@ -11,6 +11,12 @@
  *   - 白板混戰：每人貼 5 張便利貼、拖曳、同時編輯同一張，結束後所有裝置摘要碼相同
  *   - 重連風暴：全部斷線 3 秒後重連，已 ack 的資料都在，3 秒內回到同步
  *   - QA 贊同：N 人同時按同一題，剛好 N 票
+ * 第 2 階段：
+ *   - 排序、象限矩陣：每人一份，改答案不會多算
+ *   - 小測驗：公布前學員與舞台拿不到正確答案，公布後答對率正確
+ *   - 點點投票：N 人同時投同一張剛好 N 顆，超過每人上限被拒絕
+ *   - 連線箭頭隨便利貼刪除、圖片上傳（假圖片與未開放的學員被拒絕）
+ *   - 議程範本、共同講師（不能刪場次）、活動報告
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -414,6 +420,308 @@ async function main() {
     'CSV 匯出',
     bom && csv.includes('便當'),
     `${csv.split('\r\n').length} 行，含 UTF-8 BOM：${bom ? '是' : '否'}`,
+  );
+
+  /* ================= 第 2 階段 ================= */
+  const goTo = async (aid) => {
+    await host.op({ t: 'host.status', aid, status: 'open' });
+    await host.op({ t: 'host.current', aid });
+    await waitFor(() => bots.every((b) => b.aid === aid) && host.aid === aid && stage.aid === aid);
+  };
+
+  // 8. 排序：每人送一個完整順序
+  const rank = await host.op({
+    t: 'host.add',
+    type: 'ranking',
+    title: '',
+    config: { question: '優先順序', options: ['甲', '乙', '丙'] },
+  });
+  await goTo(rank.id);
+  const perms = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+  ];
+  await Promise.all(
+    bots.map(async (b, i) => {
+      await sleep(Math.random() * 800);
+      await b.op({ t: 'submit', aid: rank.id, data: { order: perms[i % 6] } });
+    }),
+  );
+  const badRank = await bots[0].op({ t: 'submit', aid: rank.id, data: { order: [0, 0, 1] } }).then(
+    () => false,
+    () => true,
+  );
+  await waitFor(() => host.agg?.n === N && stage.agg?.n === N, 3000);
+  const avgSum = (host.agg?.avg ?? []).reduce((a, b) => a + (b ?? 0), 0);
+  const distOk = (host.agg?.dist ?? []).every((d) => d.reduce((a, b) => a + b, 0) === N);
+  check(
+    '排序：每人一份',
+    host.agg?.n === N && distOk && Math.abs(avgSum - 6) < 0.05 && badRank,
+    `${host.agg?.n} 人作答（應為 ${N}），平均名次總和 ${avgSum.toFixed(2)}（應為 6），不完整的順序被拒絕：${badRank ? '是' : '否'}`,
+  );
+
+  // 9. 象限矩陣：每人點一個位置，改位置不會多一點
+  const quad = await host.op({
+    t: 'host.add',
+    type: 'quadrant',
+    title: '',
+    config: { question: '重要 × 緊急' },
+  });
+  await goTo(quad.id);
+  await Promise.all(
+    bots.map(async (b) => {
+      await sleep(Math.random() * 800);
+      await b.op({ t: 'submit', aid: quad.id, data: { x: Math.random(), y: Math.random() } });
+      await b.op({ t: 'submit', aid: quad.id, data: { x: 0.5, y: 0.5 } });
+    }),
+  );
+  await waitFor(
+    () => host.agg?.n === N && stage.agg?.pts?.length === N && stage.agg?.mean?.[0] === 0.5,
+    3000,
+  );
+  check(
+    '象限矩陣：散佈圖',
+    host.agg?.n === N && stage.agg?.pts?.length === N && stage.agg?.mean?.[0] === 0.5,
+    `${stage.agg?.pts?.length} 個點（應為 ${N}），平均位置 ${JSON.stringify(stage.agg?.mean)}`,
+  );
+
+  // 10. 小測驗：公布前學員與舞台拿不到答案
+  const quiz = await host.op({
+    t: 'host.add',
+    type: 'quiz',
+    title: '',
+    config: { question: '1 + 1 = ?', options: ['1', '2', '3', '4'], correct: 1 },
+  });
+  await goTo(quiz.id);
+  await Promise.all(
+    bots.map(async (b, i) => {
+      await sleep(Math.random() * 800);
+      await b.op({ t: 'submit', aid: quiz.id, data: { choice: i % 4 } });
+    }),
+  );
+  const changed = await bots[0].op({ t: 'submit', aid: quiz.id, data: { choice: 3 } }).then(
+    () => true,
+    () => false,
+  );
+  const rightN = bots.filter((_, i) => i % 4 === 1).length;
+  await waitFor(() => host.agg?.voters === N, 3000);
+  const leaked =
+    stage.agg !== null ||
+    bots.some((b) => b.state?.agenda?.[0]?.config?.correct !== -1) ||
+    stage.state?.agenda?.[0]?.config?.correct !== -1;
+  check(
+    '小測驗：公布前不洩漏答案',
+    !leaked && host.agg?.answer === 1 && host.agg?.right === rightN && !changed,
+    `舞台結果 ${stage.agg === null ? '隱藏' : '可見'}、學員端正確答案 ${bots[0].state?.agenda?.[0]?.config?.correct}、講師看到答對 ${host.agg?.right}（應為 ${rightN}）、預設不能改答案：${changed ? '可以改' : '是'}`,
+  );
+  await host.op({ t: 'host.status', aid: quiz.id, status: 'revealed' });
+  await waitFor(
+    () => stage.agg?.answer === 1 && bots.every((b) => b.state?.agenda?.[0]?.config?.correct === 1),
+    3000,
+  );
+  check(
+    '小測驗：公布答案與答對率',
+    stage.agg?.answer === 1 && stage.agg?.right === rightN,
+    `舞台看到答案 ${stage.agg?.answer}、答對 ${stage.agg?.right} / ${stage.agg?.voters}`,
+  );
+
+  // 11. 點點投票：每人 2 顆點，同時投同一張
+  const dots = await host.op({
+    t: 'host.add',
+    type: 'board',
+    title: '點點投票',
+    config: { frames: [{ id: 'f1', bg: 'blank' }], mode: 'readonly', dots: 2 },
+  });
+  await goTo(dots.id);
+  const noteIds = ['dotA' + rid(4), 'dotB' + rid(4), 'dotC' + rid(4)];
+  await host.op({
+    t: 'board.op',
+    aid: dots.id,
+    ops: noteIds.map((id, k) => ({
+      k: 'add',
+      obj: { id, frame: 'f1', kind: 'note', x: 100 + k * 300, y: 300, w: 160, h: 160, text: `點子 ${k + 1}` },
+    })),
+  });
+  await waitFor(() => bots.every((b) => noteIds.every((id) => b.items.has(id))));
+  let limitErr = 0;
+  await Promise.all(
+    bots.map(async (b) => {
+      await sleep(Math.random() * 1000);
+      const op = 'dot-' + rid(10);
+      await b.op({ t: 'react', aid: dots.id, id: noteIds[0], on: true }, op);
+      await b.op({ t: 'react', aid: dots.id, id: noteIds[0], on: true }, op); // 重送
+      await b.op({ t: 'react', aid: dots.id, id: noteIds[1], on: true });
+      await b.op({ t: 'react', aid: dots.id, id: noteIds[2], on: true }).catch((e) => {
+        if (/limit/.test(e.message)) limitErr++;
+      });
+    }),
+  );
+  await waitFor(() => host.items.get(noteIds[0])?.dots === N && host.items.get(noteIds[1])?.dots === N, 3000);
+  check(
+    '點點投票：不重複、不超量',
+    host.items.get(noteIds[0])?.dots === N &&
+      host.items.get(noteIds[1])?.dots === N &&
+      (host.items.get(noteIds[2])?.dots ?? 0) === 0 &&
+      limitErr === N &&
+      bots.every((b) => b.items.get(noteIds[0])?.dotted === true),
+    `A ${host.items.get(noteIds[0])?.dots}、B ${host.items.get(noteIds[1])?.dots}、C ${host.items.get(noteIds[2])?.dots ?? 0}（應為 ${N}、${N}、0），第 3 顆被拒絕 ${limitErr} 次`,
+  );
+
+  // 12. 連線箭頭與圖片
+  const link = 'link' + rid(6);
+  await host.op({
+    t: 'board.op',
+    aid: dots.id,
+    ops: [
+      {
+        k: 'add',
+        obj: {
+          id: link,
+          frame: 'f1',
+          kind: 'link',
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          from: noteIds[0],
+          to: noteIds[1],
+        },
+      },
+    ],
+  });
+  await waitFor(() => bots.every((b) => b.items.has(link)));
+  await host.op({ t: 'board.op', aid: dots.id, ops: [{ k: 'del', id: noteIds[0] }] });
+  const linkGone = await waitFor(
+    () => bots.every((b) => !b.items.has(link) && !b.items.has(noteIds[0])),
+    3000,
+  );
+  const png = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='),
+    (c) => c.charCodeAt(0),
+  );
+  const ticket = (await api('POST', `/api/sessions/${s.id}/ticket`)).token;
+  const up = await fetch(`${BASE}/api/upload?aid=${dots.id}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ticket}`, 'content-type': 'image/png' },
+    body: png,
+  }).then((r) => r.json());
+  const served = up.id ? await fetch(BASE + up.url) : null;
+  const studentUp = await fetch(`${BASE}/api/upload?aid=${dots.id}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${joins[0].token}`, 'content-type': 'image/png' },
+    body: png,
+  });
+  const htmlUp = await fetch(`${BASE}/api/upload?aid=${dots.id}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${ticket}`, 'content-type': 'image/png' },
+    body: new TextEncoder().encode('<html><script>alert(1)</script></html>'),
+  });
+  const img = 'img' + rid(6);
+  await host.op({
+    t: 'board.op',
+    aid: dots.id,
+    ops: [
+      { k: 'add', obj: { id: img, frame: 'f1', kind: 'image', x: 10, y: 10, w: 100, h: 100, src: up.id } },
+    ],
+  });
+  await waitFor(() => bots.every((b) => b.items.has(img)));
+  check(
+    '白板：連線與圖片',
+    linkGone >= 0 &&
+      served?.status === 200 &&
+      served.headers.get('content-type') === 'image/png' &&
+      studentUp.status === 403 &&
+      htmlUp.status === 400 &&
+      bots.every((b) => b.items.get(img)?.src === up.id),
+    `刪掉便利貼後箭頭一起消失：${linkGone >= 0 ? '是' : '否'}；圖片 ${served?.status}；學員未開放上傳 ${studentUp.status}；假圖片 ${htmlUp.status}`,
+  );
+
+  // 13. 議程範本：存成範本，用範本開新場次
+  const tpl = await api('POST', `/api/sessions/${s.id}/template`, { name: '壓測範本' });
+  const tpls = await api('GET', '/api/templates');
+  const fromTpl = await api('POST', '/api/sessions', {
+    title: '範本建立',
+    mode: 'anonymous',
+    theme: 'blue',
+    template: tpl.id,
+  });
+  const builtin = await api('POST', '/api/sessions', {
+    title: '內建範本',
+    mode: 'anonymous',
+    theme: 'blue',
+    template: 'b:workshop',
+  });
+  const h2 = new Bot('host2', async () => (await api('POST', `/api/sessions/${fromTpl.id}/ticket`)).token);
+  await h2.connect();
+  const h3 = new Bot('host3', async () => (await api('POST', `/api/sessions/${builtin.id}/ticket`)).token);
+  await h3.connect();
+  const srcCount = host.state.agenda.length;
+  check(
+    '議程範本',
+    tpls.some((x) => x.id === tpl.id && x.count === srcCount) &&
+      h2.state.agenda.length === srcCount &&
+      h2.state.agenda.every((a) => a.status === 'draft') &&
+      h3.state.agenda.length === 4,
+    `範本 ${srcCount} 個活動 → 新場次 ${h2.state.agenda.length} 個（全部草稿）；內建「工作坊」${h3.state.agenda.length} 個`,
+  );
+  h2.close();
+  h3.close();
+  await api('DELETE', `/api/sessions/${fromTpl.id}`, { confirm: '範本建立' });
+  await api('DELETE', `/api/sessions/${builtin.id}`, { confirm: '內建範本' });
+  await api('DELETE', `/api/templates/${tpl.id}`);
+
+  // 14. 共同講師：用邀請連結登入，可以主持但不能刪除場次
+  const inv = await api('POST', `/api/sessions/${s.id}/invite`, {});
+  let coCookie = '';
+  const coApi = async (method, path, body) => {
+    const r = await fetch(BASE + path, {
+      method,
+      headers: { 'content-type': 'application/json', ...(coCookie ? { cookie: coCookie } : {}) },
+      body: body == null ? undefined : JSON.stringify(body),
+    });
+    for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) coCookie = c.split(';')[0];
+    return { status: r.status, data: await r.json().catch(() => null) };
+  };
+  const noInvite = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com' });
+  const login = await coApi('POST', '/api/auth/dev', { email: 'cohost@example.com', invite: inv.token });
+  const coList = await coApi('GET', '/api/sessions');
+  const coTicket = await coApi('POST', `/api/sessions/${s.id}/ticket`);
+  const coHost = new Bot('cohost', async () => coTicket.data.token);
+  await coHost.connect();
+  const coCan = await coHost.op({ t: 'host.status', aid: quiz.id, status: 'closed' }).then(
+    () => true,
+    () => false,
+  );
+  const coDel = await coApi('DELETE', `/api/sessions/${s.id}`, { confirm: `壓測 ${N} 人` });
+  const coCreate = await coApi('POST', '/api/sessions', { title: 'x', mode: 'anonymous', theme: 'blue' });
+  const cohosts = await api('GET', `/api/sessions/${s.id}/cohosts`);
+  check(
+    '共同講師',
+    noInvite.status === 403 &&
+      login.status === 200 &&
+      coList.data?.some((x) => x.id === s.id && x.role === 'cohost') &&
+      coCan &&
+      coDel.status === 403 &&
+      coCreate.status === 403 &&
+      cohosts.length === 1,
+    `沒邀請不能登入 ${noInvite.status}；用邀請登入 ${login.status}；可以操作活動：${coCan ? '是' : '否'}；刪除場次 ${coDel.status}；自己開場次 ${coCreate.status}`,
+  );
+  coHost.close();
+  await api('DELETE', `/api/sessions/${s.id}/cohosts`, { id: cohosts[0]?.id });
+  const afterRemove = await coApi('GET', '/api/sessions');
+  check('移除共同講師', afterRemove.status === 403, `移除後再呼叫 API：${afterRemove.status}`);
+
+  // 15. 報告（列印／PDF 用的資料）
+  const rep = await api('GET', `/api/sessions/${s.id}/report.json`);
+  const rq = rep.activities.find((a) => a.info.id === quiz.id);
+  check(
+    '活動報告',
+    rep.activities.length === host.state.agenda.length && rq?.view?.agg?.answer === 1,
+    `${rep.activities.length} 個活動，小測驗答對 ${rq?.view?.agg?.right} 人`,
   );
 
   bots.forEach((b) => b.close());

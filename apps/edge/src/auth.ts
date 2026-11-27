@@ -71,7 +71,7 @@ export const googleConfigured = (env: Env) => Boolean(env.GOOGLE_CLIENT_ID && en
 const redirectUri = (req: Request) => `${new URL(req.url).origin}/api/auth/callback`;
 
 /** 第一步：導向 Google */
-export async function startLogin(req: Request, env: Env): Promise<Response> {
+export async function startLogin(req: Request, env: Env, invite?: string): Promise<Response> {
   const state = randomId(16);
   const u = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   u.searchParams.set('client_id', env.GOOGLE_CLIENT_ID!);
@@ -80,7 +80,9 @@ export async function startLogin(req: Request, env: Env): Promise<Response> {
   u.searchParams.set('scope', 'openid email profile');
   u.searchParams.set('state', state);
   u.searchParams.set('prompt', 'select_account');
-  const signed = await sign({ s: state, exp: Date.now() + 10 * 60 * 1000 }, env.TOKEN_SECRET);
+  // 共同講師邀請連結：登入完成後自動接受
+  const inv = invite && invite.length < 1024 ? invite : undefined;
+  const signed = await sign({ s: state, inv, exp: Date.now() + 10 * 60 * 1000 }, env.TOKEN_SECRET);
   return new Response(null, {
     status: 302,
     headers: { location: u.toString(), 'set-cookie': cookie(STATE_COOKIE, signed, 600, isSecure(req)) },
@@ -91,12 +93,14 @@ export async function startLogin(req: Request, env: Env): Promise<Response> {
 export async function finishLogin(
   req: Request,
   env: Env,
-): Promise<{ ok: true; user: Omit<TeacherSession, 'exp'> } | { ok: false; reason: string }> {
+): Promise<{ ok: true; user: Omit<TeacherSession, 'exp'>; invite?: string } | { ok: false; reason: string }> {
   const url = new URL(req.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   const stateCookie = getCookie(req, STATE_COOKIE);
-  const st = stateCookie ? await verify<{ s: string; exp: number }>(stateCookie, env.TOKEN_SECRET) : null;
+  const st = stateCookie
+    ? await verify<{ s: string; inv?: string; exp: number }>(stateCookie, env.TOKEN_SECRET)
+    : null;
   if (!code || !state || !st || st.s !== state) return { ok: false, reason: 'state' };
 
   const res = await fetch('https://oauth2.googleapis.com/token', {
@@ -128,6 +132,7 @@ export async function finishLogin(
     return { ok: false, reason: 'claims' };
   return {
     ok: true,
+    invite: st.inv,
     user: {
       sub: 'g:' + claims.sub,
       email: claims.email.toLowerCase(),

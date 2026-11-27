@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * 協作白板（規格第 3 節，第 1 期）：固定 16:9 畫格、多頁、便利貼、文字、手寫、圖形。
+   * 協作白板（規格第 3 節）：固定 16:9 畫格、多頁、便利貼、文字、手寫、圖形。
+   * 第 2 期：點點投票、圖片（背景或素材）、便利貼之間的連線箭頭、框選分群並命名、表情貼紙。
    * DOM + SVG 渲染（不用 canvas），文字清晰、輸入法正常。
    * 手機：大的「＋ 便利貼」按鈕、雙指縮放與平移、單指拖便利貼。
    * 拖曳中只送暫時位置（每 100 毫秒一次），放手才寫入；復原、重做只對自己的操作有效。
@@ -13,6 +14,7 @@
     NOTE_COLORS,
     NOTE_TEXT_MAX,
     BG_TEMPLATES,
+    STICKERS,
     bgRegions,
     freeSpot,
     simplifyPoints,
@@ -29,8 +31,9 @@
   import Dialog from '../../lib/ui/Dialog.svelte';
   import Button from '../../lib/ui/Button.svelte';
   import Confirm from '../../lib/ui/Confirm.svelte';
-  import { bbox, hits, noteFont, pathD, relPoints } from './geom';
+  import { arrowHead, bbox, centerIn, hits, linkLine, noteFont, overlaps, pathD, relPoints } from './geom';
   import { exportPng } from './png';
+  import { compressImage, imageSize } from '../../lib/image';
 
   let { act, room, role }: { act: ActivityInfo; room: RoomClient; role: 'host' | 'stage' | 'participant' } =
     $props();
@@ -39,11 +42,26 @@
   const host = $derived(role === 'host');
   const stage = $derived(role === 'stage');
   const open = $derived(act.status === 'open');
-  type Tool = 'select' | 'note' | 'text' | 'pen' | 'hl' | 'eraser' | 'rect' | 'ellipse' | 'line' | 'arrow';
+  type Tool =
+    | 'select'
+    | 'note'
+    | 'text'
+    | 'pen'
+    | 'hl'
+    | 'eraser'
+    | 'rect'
+    | 'ellipse'
+    | 'line'
+    | 'arrow'
+    | 'link'
+    | 'sticker';
   let tool = $state<Tool>('select');
   let ink = $state<string>(INK_COLORS[0]);
   let noteColor = $state<string>(NOTE_COLORS[0]);
+  let sticker = $state<string>(STICKERS[0]);
   let note = $state('');
+  const sid = $derived(room.session?.id ?? '');
+  const fileUrl = (id: string) => `/f/${sid}/${id}`;
 
   /* ---------- 頁 ---------- */
   let localPage = $state(0);
@@ -74,6 +92,10 @@
   const objs = $derived(
     room.boardItems.filter((o) => o.frame === frame.id).sort((a, b) => a.z - b.z || (a.id < b.id ? -1 : 1)),
   );
+  // 分群框在最底下、連線畫在一層 SVG 裡、其餘照 z 排
+  const groups = $derived(objs.filter((o) => o.kind === 'group'));
+  const links = $derived(objs.filter((o) => o.kind === 'link'));
+  const plain = $derived(objs.filter((o) => o.kind !== 'group' && o.kind !== 'link'));
   function box(o: BoardObj) {
     const p = localPos[o.id] ?? room.drag[o.id] ?? o;
     const sz = localSize[o.id] ?? o;
@@ -141,8 +163,12 @@
     } else if (op.k === 'set') {
       const o = room.items[op.id] as BoardObj | undefined;
       if (!o) return;
-      const { top, ...patch } = op.patch;
-      const z = top ? Math.max(0, ...room.boardItems.map((x) => x.z)) + 1 : o.z;
+      const { top, back, ...patch } = op.patch;
+      const z = back
+        ? Math.min(0, ...room.boardItems.map((x) => x.z)) - 1
+        : top
+          ? Math.max(0, ...room.boardItems.map((x) => x.z)) + 1
+          : o.z;
       room.items[op.id] = { ...o, ...patch, z };
     } else delete room.items[op.id];
   }
@@ -161,7 +187,18 @@
     } else note = '';
   }
   function asNew(o: BoardObj): NewObj {
-    const { z: _z, ver: _v, own: _o, locked: _l, hidden: _h, pinned: _p, name: _n, ...rest } = o;
+    const {
+      z: _z,
+      ver: _v,
+      own: _o,
+      locked: _l,
+      hidden: _h,
+      pinned: _p,
+      name: _n,
+      dots: _d,
+      dotted: _dd,
+      ...rest
+    } = o;
     return rest;
   }
   function undo() {
@@ -178,7 +215,10 @@
     undoStack = [...undoStack, h];
     void apply(h.redo, null);
   }
-  function setOps(ids: string[], patchOf: (o: BoardObj) => Partial<BoardObj> & { top?: boolean }) {
+  function setOps(
+    ids: string[],
+    patchOf: (o: BoardObj) => Partial<BoardObj> & { top?: boolean; back?: boolean },
+  ) {
     const ops: BoardOp[] = [];
     const inv: BoardOp[] = [];
     for (const id of ids) {
@@ -187,7 +227,7 @@
       const patch = patchOf(o);
       const prev: Record<string, unknown> = {};
       for (const k of Object.keys(patch))
-        if (k !== 'top') prev[k] = (o as unknown as Record<string, unknown>)[k];
+        if (k !== 'top' && k !== 'back') prev[k] = (o as unknown as Record<string, unknown>)[k];
       ops.push({ k: 'set', id, patch: patch as never });
       inv.push({ k: 'set', id, patch: prev as never });
     }
@@ -197,6 +237,9 @@
     const os = ids
       .map((id) => room.items[id] as BoardObj | undefined)
       .filter((o): o is BoardObj => !!o && canEdit(o));
+    // 連到被刪物件的箭頭由房間一併刪除；畫面先藏起來
+    const gone = new Set(os.map((o) => o.id));
+    for (const l of links) if (gone.has(l.from ?? '') || gone.has(l.to ?? '')) delete room.items[l.id];
     void apply(
       os.map((o) => ({ k: 'del', id: o.id })),
       os.map((o) => ({ k: 'add', obj: asNew(o) })),
@@ -218,11 +261,14 @@
   let dlgOpen = $state(false);
   let dlg = $state<{
     id: string | null;
-    kind: 'note' | 'text';
+    kind: 'note' | 'text' | 'group';
     x: number;
     y: number;
     text: string;
     color: string;
+    /** 分群框的大小 */
+    w?: number;
+    h?: number;
   }>({
     id: null,
     kind: 'note',
@@ -242,7 +288,7 @@
     dlgOpen = true;
   }
   function openEdit(o: BoardObj) {
-    if (!canEdit(o) || (o.kind !== 'note' && o.kind !== 'text')) return;
+    if (!canEdit(o) || (o.kind !== 'note' && o.kind !== 'text' && o.kind !== 'group')) return;
     dlg = { id: o.id, kind: o.kind, x: o.x, y: o.y, text: o.text ?? '', color: o.color ?? NOTE_COLORS[0] };
     dlgOpen = true;
     room.transient({ t: 'board.editing', aid: act.id, id: o.id });
@@ -254,7 +300,18 @@
     const text = dlg.text.slice(0, NOTE_TEXT_MAX);
     if (dlg.id) {
       const o = room.items[dlg.id] as BoardObj | undefined;
-      if (o) setOps([o.id], () => ({ text, color: dlg.color }));
+      if (o) setOps([o.id], () => (o.kind === 'group' ? { text } : { text, color: dlg.color }));
+    } else if (dlg.kind === 'group') {
+      addObj({
+        id: uid(12),
+        frame: frame.id,
+        kind: 'group',
+        x: Math.round(dlg.x),
+        y: Math.round(dlg.y),
+        w: Math.round(dlg.w ?? 400),
+        h: Math.round(dlg.h ?? 300),
+        text: text.trim() || t.board.groupDefault,
+      });
     } else if (text.trim() || dlg.kind === 'note') {
       const w = dlg.kind === 'note' ? 160 : Math.min(600, Math.max(120, text.length * 30));
       const h = dlg.kind === 'note' ? 160 : 50 * Math.max(1, Math.ceil((text.length * 30) / 600));
@@ -294,11 +351,15 @@
     | { k: 'shape'; start: { x: number; y: number } }
     | { k: 'erase' }
     | { k: 'resize'; id: string; start: { x: number; y: number }; orig: { w: number; h: number } }
+    | { k: 'marquee'; start: { x: number; y: number }; add: boolean }
     | { k: 'pinch'; d0: number; mx: number; my: number; z0: number; bx: number; by: number };
   let g: Gesture = { k: 'none' };
   const pointers = new Map<number, { x: number; y: number }>();
   let drawPts = $state<number[]>([]);
   let shapeBox = $state<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  let marquee = $state<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  /** 連線工具：第一個點到的物件 */
+  let linkFrom = $state<string | null>(null);
   let lastTap = { id: '', at: 0 };
   let lastDragSent = 0;
   const erased = new Set<string>();
@@ -308,6 +369,7 @@
     if (g.k === 'resize') delete localSize[g.id];
     drawPts = [];
     shapeBox = null;
+    marquee = null;
     g = { k: 'none' };
   }
 
@@ -339,6 +401,46 @@
     const handle = el.closest('[data-handle]')?.getAttribute('data-handle');
     const oid = el.closest('[data-oid]')?.getAttribute('data-oid');
     const o = oid ? (room.items[oid] as BoardObj | undefined) : undefined;
+    const dotId = el.closest('[data-dot]')?.getAttribute('data-dot');
+    if (dotId) {
+      void toggleDot(dotId);
+      return;
+    }
+    if (tool === 'link') {
+      if (!canAdd) return;
+      if (!o || o.kind === 'link') linkFrom = null;
+      else if (!linkFrom || !room.items[linkFrom]) linkFrom = o.id;
+      else if (linkFrom !== o.id) {
+        addObj({
+          id: uid(12),
+          frame: frame.id,
+          kind: 'link',
+          x: 0,
+          y: 0,
+          w: 0,
+          h: 0,
+          from: linkFrom,
+          to: o.id,
+          color: ink,
+        });
+        linkFrom = null;
+      }
+      return;
+    }
+    if (tool === 'sticker') {
+      if (!canAdd) return;
+      addObj({
+        id: uid(12),
+        frame: frame.id,
+        kind: 'sticker',
+        x: Math.round(Math.max(0, Math.min(BOARD_W - 80, p.x - 40))),
+        y: Math.round(Math.max(0, Math.min(BOARD_H - 80, p.y - 40))),
+        w: 80,
+        h: 80,
+        text: sticker,
+      });
+      return;
+    }
 
     if (handle) {
       const ho = room.items[handle] as BoardObj | undefined;
@@ -379,18 +481,35 @@
         return;
       }
       if (!selected.includes(o.id)) selected = [o.id];
+      if (o.kind === 'link') return;
       if (canEdit(o)) {
         const ids = selected.filter((id) => {
           const x = room.items[id] as BoardObj | undefined;
-          return x && canEdit(x);
+          return x && x.kind !== 'link' && canEdit(x);
         });
+        // 拖分群框時，框裡的物件一起移動
+        for (const gid of [...ids]) {
+          const gr = room.items[gid] as BoardObj;
+          if (gr.kind !== 'group') continue;
+          for (const x of plain)
+            if (!ids.includes(x.id) && canEdit(x) && centerIn(box(x), box(gr))) ids.push(x.id);
+        }
         const orig = new Map(
           ids.map((id) => [id, { x: (room.items[id] as BoardObj).x, y: (room.items[id] as BoardObj).y }]),
         );
         g = { k: 'drag', ids, start: p, orig, moved: false, primary: o.id };
         return;
       }
-    } else if (!(e.shiftKey || e.metaKey || e.ctrlKey)) selected = [];
+    }
+    const add = e.shiftKey || e.metaKey || e.ctrlKey;
+    if (!o && (zoom === 1 || e.pointerType !== 'touch')) {
+      // 拖曳空白處：框選
+      if (!add) selected = [];
+      g = { k: 'marquee', start: p, add };
+      marquee = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+      return;
+    }
+    if (!o && !add) selected = [];
     g = { k: 'pan', sx: e.clientX, sy: e.clientY, px: panX, py: panY, moved: false };
   }
 
@@ -446,6 +565,8 @@
       if (Math.hypot(p.x - lx, p.y - ly) * s >= 2 && drawPts.length < 4000) drawPts = [...drawPts, p.x, p.y];
     } else if (g.k === 'shape') {
       shapeBox = { x1: g.start.x, y1: g.start.y, x2: p.x, y2: p.y };
+    } else if (g.k === 'marquee') {
+      marquee = { x1: g.start.x, y1: g.start.y, x2: p.x, y2: p.y };
     } else if (g.k === 'erase') {
       erase(p);
     } else if (g.k === 'resize') {
@@ -488,6 +609,19 @@
       finishStroke();
     } else if (gest.k === 'shape') {
       finishShape();
+    } else if (gest.k === 'marquee') {
+      const m = marquee;
+      marquee = null;
+      if (m && Math.hypot(m.x2 - m.x1, m.y2 - m.y1) * s > 6) {
+        const r = {
+          x: Math.min(m.x1, m.x2),
+          y: Math.min(m.y1, m.y2),
+          w: Math.abs(m.x2 - m.x1),
+          h: Math.abs(m.y2 - m.y1),
+        };
+        const hit = plain.filter((o) => (host || canEdit(o)) && overlaps(box(o), r)).map((o) => o.id);
+        selected = gest.add ? [...new Set([...selected, ...hit])] : hit;
+      }
     } else if (gest.k === 'resize') {
       const sz = localSize[gest.id];
       if (sz) setOps([gest.id], () => ({ w: sz.w, h: sz.h }));
@@ -622,13 +756,100 @@
 
   function duplicate() {
     if (!canAdd) return;
-    for (const o of selObjs)
+    for (const o of selObjs.filter((x) => x.kind !== 'link'))
       addObj({
         ...asNew(o),
         id: uid(12),
         x: Math.min(BOARD_W - 40, o.x + 24),
         y: Math.min(BOARD_H - 40, o.y + 24),
       });
+  }
+
+  /* ---------- 第 2 期：點點投票、分群、圖片 ---------- */
+  const myDots = $derived(room.boardItems.filter((o) => o.dotted).length);
+  const dotsOn = $derived(cfg.dots > 0);
+  async function toggleDot(id: string) {
+    const o = room.items[id] as BoardObj | undefined;
+    if (!o || !dotsOn || stage || (!host && !open)) return;
+    const on = !o.dotted;
+    if (on && myDots >= cfg.dots) {
+      note = t.board.dotsLeft(0, cfg.dots);
+      return;
+    }
+    room.items[id] = { ...o, dotted: on, dots: Math.max(0, (o.dots ?? 0) + (on ? 1 : -1)) };
+    const a = await room.send({ t: 'react', aid: act.id, id, on });
+    if (!a.ok) {
+      note = ackMessage(a);
+      room.resync();
+    } else note = '';
+  }
+  const dotRank = $derived(
+    room.boardItems
+      .filter((o) => o.kind === 'note' && (o.dots ?? 0) > 0)
+      .sort((a, b) => (b.dots ?? 0) - (a.dots ?? 0))
+      .slice(0, 10),
+  );
+
+  function makeGroup() {
+    const os = selObjs.filter((o) => o.kind !== 'link' && o.kind !== 'group');
+    if (!os.length || !canAdd) return;
+    const bs = os.map(box);
+    const x = Math.max(0, Math.min(...bs.map((b) => b.x)) - 30);
+    const y = Math.max(0, Math.min(...bs.map((b) => b.y)) - 60);
+    const x2 = Math.min(BOARD_W, Math.max(...bs.map((b) => b.x + b.w)) + 30);
+    const y2 = Math.min(BOARD_H, Math.max(...bs.map((b) => b.y + b.h)) + 30);
+    dlg = { id: null, kind: 'group', x, y, w: x2 - x, h: y2 - y, text: '', color: '' };
+    dlgOpen = true;
+  }
+
+  const canUpload = $derived(host || (open && cfg.studentImages && cfg.mode !== 'readonly'));
+  let fileInput: HTMLInputElement | undefined = $state();
+  let uploadMode: 'obj' | 'bg' = 'obj';
+  let uploading = $state(false);
+  function pickImage(mode: 'obj' | 'bg') {
+    uploadMode = mode;
+    fileInput?.click();
+  }
+  async function onFile() {
+    const f = fileInput?.files?.[0];
+    if (fileInput) fileInput.value = '';
+    if (!f) return;
+    uploading = true;
+    note = '';
+    const mode = uploadMode;
+    const fr = frame;
+    try {
+      const blob = await compressImage(f);
+      const r = await room.upload(act.id, blob);
+      if (!r.ok) {
+        note =
+          r.error === 'limit'
+            ? t.board.imageLimit
+            : r.error === 'too_large'
+              ? t.board.imageTooBig
+              : t.board.uploadFailed;
+        return;
+      }
+      if (mode === 'bg') {
+        void updateCfg({ frames: cfg.frames.map((x) => (x.id === fr.id ? { ...x, img: r.id } : x)) });
+        return;
+      }
+      const sz = await imageSize(fileUrl(r.id));
+      const k = Math.min(1, 480 / sz.w, 360 / sz.h);
+      const w = Math.max(40, Math.round(sz.w * k));
+      const h = Math.max(40, Math.round(sz.h * k));
+      const pos = freeSpot(objs.map(box), (vpW / 2 - tx) / s - w / 2, (vpH / 2 - ty) / s - h / 2, w, h);
+      addObj({ id: uid(12), frame: fr.id, kind: 'image', ...pos, w, h, src: r.id });
+    } catch {
+      note = t.board.imageTooBig;
+    } finally {
+      uploading = false;
+    }
+  }
+  function removeBg() {
+    void updateCfg({
+      frames: cfg.frames.map((x) => (x.id === frame.id ? { id: x.id, bg: x.bg } : x)),
+    });
   }
 
   /* ---------- 講師工具 ---------- */
@@ -660,7 +881,7 @@
   const arrange = (by: 'color' | 'region') =>
     room.send({ t: 'host.arrange', aid: act.id, frame: frame.id, by });
   function png() {
-    void exportPng(objs, frame.bg, `白板-第${pageIdx + 1}頁.png`);
+    void exportPng(objs, frame, sid, `白板-第${pageIdx + 1}頁.png`);
   }
 
   const regions = $derived(bgRegions(frame.bg));
@@ -679,8 +900,13 @@
     { k: 'ellipse', icon: '◯' },
     { k: 'line', icon: '╱' },
     { k: 'arrow', icon: '↗' },
+    { k: 'link', icon: '⤳' },
+    { k: 'sticker', icon: '😀' },
   ];
-  const inkTool = $derived(['pen', 'hl', 'rect', 'ellipse', 'line', 'arrow', 'text'].includes(tool));
+  const inkTool = $derived(['pen', 'hl', 'rect', 'ellipse', 'line', 'arrow', 'text', 'link'].includes(tool));
+  $effect(() => {
+    if (tool !== 'link') linkFrom = null;
+  });
 </script>
 
 <div class="board-wrap flex flex-col gap-2 {stage ? 'h-full' : ''}">
@@ -700,6 +926,30 @@
           >
         {/each}
       </div>
+      {#if tool === 'sticker'}
+        <div class="flex max-w-full gap-1 overflow-x-auto" role="radiogroup" aria-label={t.board.sticker}>
+          {#each STICKERS as st (st)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={sticker === st}
+              aria-label={st}
+              class="tool {sticker === st ? 'on' : ''}"
+              onclick={() => (sticker = st)}>{st}</button
+            >
+          {/each}
+        </div>
+      {/if}
+      {#if canUpload}
+        <button
+          type="button"
+          class="tool"
+          title={t.board.uploadImage}
+          aria-label={t.board.uploadImage}
+          disabled={uploading}
+          onclick={() => pickImage('obj')}>{uploading ? '⟳' : '🖼️'}</button
+        >
+      {/if}
       {#if inkTool}
         <div class="flex gap-1" role="radiogroup" aria-label={t.board.color}>
           {#each INK_COLORS as c (c)}
@@ -781,6 +1031,17 @@
           <Button variant="ghost" onclick={() => openEdit(selEditable[0]!)}>{t.edit}</Button>
         {/if}
         {#if canAdd}<Button variant="ghost" onclick={duplicate}>{t.board.duplicate}</Button>{/if}
+        {#if canAdd && selObjs.some((o) => o.kind !== 'link' && o.kind !== 'group')}
+          <Button variant="ghost" onclick={makeGroup}>▢ {t.board.group}</Button>
+        {/if}
+        {#if host}<Button
+            variant="ghost"
+            onclick={() =>
+              setOps(
+                selObjs.filter((o) => o.kind !== 'link').map((o) => o.id),
+                () => ({ back: true }),
+              )}>{t.board.toBack}</Button
+          >{/if}
         {#if selEditable.length}<Button
             variant="ghost"
             onclick={() => removeIds(selEditable.map((o) => o.id))}>{t.delete}</Button
@@ -820,6 +1081,15 @@
           class="chip rounded-full bg-primary-soft px-3 py-1 font-semibold text-on-primary-soft"
           >🙈 {host ? t.board.blind : t.board.blindHint}</span
         >{/if}
+      {#if dotsOn && (host || open)}<span
+          class="chip rounded-full bg-primary-soft px-3 py-1 font-semibold text-on-primary-soft"
+          >● {host
+            ? t.board.dotsHost(cfg.dots)
+            : t.board.dotsLeft(Math.max(0, cfg.dots - myDots), cfg.dots)}</span
+        >{/if}
+      {#if tool === 'link'}<span class="chip rounded-full bg-surface-2 px-3 py-1 font-semibold text-muted"
+          >⤳ {linkFrom ? t.board.linkPick : t.board.linkHint}</span
+        >{/if}
       {#if note}<span
           class="chip rounded-full bg-danger-soft px-3 py-1 font-semibold text-danger"
           role="alert">⚠ {note}</span
@@ -855,6 +1125,14 @@
     >
       <!-- 背景範本 -->
       <div class="absolute inset-0 bg-board {frame.bg === 'grid' ? 'grid-bg' : ''}"></div>
+      {#if frame.img}
+        <img
+          class="pointer-events-none absolute inset-0 h-full w-full object-contain"
+          src={fileUrl(frame.img)}
+          alt=""
+          draggable="false"
+        />
+      {/if}
       {#if frame.bg !== 'blank' && frame.bg !== 'grid'}
         {#each regions as r, i (i)}
           <div class="region absolute" style="left:{r.x}px;top:{r.y}px;width:{r.w}px;height:{r.h}px">
@@ -863,16 +1141,66 @@
         {/each}
       {/if}
 
-      {#each objs as o, i (o.id)}
+      {#each groups as o, i (o.id)}
         {@const b = box(o)}
-        {@const sel = selected.includes(o.id)}
+        <div
+          data-oid={o.id}
+          class="obj group-box absolute {selected.includes(o.id) ? 'sel' : ''} {o.hidden
+            ? 'is-hidden'
+            : ''} {canEdit(o) ? 'movable' : ''}"
+          style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;z-index:{i + 1}"
+        >
+          <div class="group-label">{o.text}</div>
+          {#if selected.includes(o.id) && canEdit(o)}
+            <span class="handle" data-handle={o.id} aria-hidden="true"></span>
+          {/if}
+        </div>
+      {/each}
+
+      {#if links.length}
+        <svg
+          class="links pointer-events-none absolute inset-0"
+          width={BOARD_W}
+          height={BOARD_H}
+          style="z-index:{groups.length + 1}"
+          aria-hidden="true"
+        >
+          {#each links as l (l.id)}
+            {@const a = l.from ? (room.items[l.from] as BoardObj | undefined) : undefined}
+            {@const z = l.to ? (room.items[l.to] as BoardObj | undefined) : undefined}
+            {#if a && z && a.frame === frame.id && z.frame === frame.id}
+              {@const ln = linkLine(box(a), box(z))}
+              {@const sel = selected.includes(l.id)}
+              <g data-oid={l.id} class={l.hidden ? 'is-hidden' : ''}>
+                <path
+                  d="M{ln.x1} {ln.y1}L{ln.x2} {ln.y2}"
+                  stroke="transparent"
+                  stroke-width="22"
+                  class={stage ? '' : 'hit'}
+                />
+                <path
+                  d="M{ln.x1} {ln.y1}L{ln.x2} {ln.y2}{arrowHead(ln.x1, ln.y1, ln.x2, ln.y2)}"
+                  fill="none"
+                  stroke={sel ? 'var(--c-focus)' : (l.color ?? 'var(--c-ink)')}
+                  stroke-width={sel ? 6 : 4}
+                  stroke-linecap="round"
+                />
+              </g>
+            {/if}
+          {/each}
+        </svg>
+      {/if}
+
+      {#each plain as o, i (o.id)}
+        {@const b = box(o)}
+        {@const sel = selected.includes(o.id) || linkFrom === o.id}
         {@const who = room.editing[o.id]}
         <div
           data-oid={o.id}
           class="obj absolute {o.kind} {sel ? 'sel' : ''} {o.hidden ? 'is-hidden' : ''} {canEdit(o)
             ? 'movable'
             : ''}"
-          style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;z-index:{i + 1}"
+          style="left:{b.x}px;top:{b.y}px;width:{b.w}px;height:{b.h}px;z-index:{groups.length + 2 + i}"
         >
           {#if o.kind === 'note'}
             <div
@@ -882,6 +1210,25 @@
               <span class="note-text">{o.text}</span>
               {#if o.name}<span class="note-name">{o.name}</span>{/if}
             </div>
+            {#if dotsOn || o.dots}
+              <span
+                class="dot {o.dotted ? 'on' : ''}"
+                data-dot={!stage && dotsOn ? o.id : undefined}
+                role={stage ? undefined : 'button'}
+                tabindex={stage ? undefined : -1}
+                aria-label={o.dotted ? t.board.undot : t.board.dot}
+                aria-pressed={stage ? undefined : !!o.dotted}>● {o.dots ?? 0}</span
+              >
+            {/if}
+          {:else if o.kind === 'image'}
+            {#if o.src}<img
+                class="pointer-events-none h-full w-full object-contain"
+                src={fileUrl(o.src)}
+                alt={t.board.image}
+                draggable="false"
+              />{/if}
+          {:else if o.kind === 'sticker'}
+            <div class="sticker-body" style="font-size:{Math.round(b.h * 0.8)}px">{o.text}</div>
           {:else if o.kind === 'text'}
             <div class="text-body" style="color:{o.color ?? 'var(--c-ink)'}">{o.text}</div>
           {:else}
@@ -941,7 +1288,7 @@
             <span class="badges">{o.pinned ? '📌' : ''}{o.locked ? '🔒' : ''}{o.hidden ? '🙈' : ''}</span>
           {/if}
           {#if who}<span class="editing-by">✎ {t.board.editingBy(who)}</span>{/if}
-          {#if sel && canEdit(o) && o.kind !== 'stroke' && !(o.kind === 'shape' && o.points)}
+          {#if selected.includes(o.id) && canEdit(o) && o.kind !== 'stroke' && !(o.kind === 'shape' && o.points)}
             <span class="handle" data-handle={o.id} aria-hidden="true"></span>
           {/if}
         </div>
@@ -959,6 +1306,15 @@
             opacity={tool === 'hl' ? 0.35 : 1}
           />
         </svg>
+      {/if}
+      {#if marquee}
+        {@const m = marquee}
+        <div
+          class="marquee pointer-events-none absolute"
+          style="left:{Math.min(m.x1, m.x2)}px;top:{Math.min(m.y1, m.y2)}px;width:{Math.abs(
+            m.x2 - m.x1,
+          )}px;height:{Math.abs(m.y2 - m.y1)}px;z-index:99999"
+        ></div>
       {/if}
       {#if shapeBox}
         {@const sb = shapeBox}
@@ -1038,6 +1394,13 @@
             {#each BG_TEMPLATES as bg (bg)}<option value={bg}>{t.board.bgs[bg]}</option>{/each}
           </select>
         </label>
+        {#if frame.img}
+          <Button variant="ghost" onclick={removeBg}>{t.board.removeBg}</Button>
+        {:else}
+          <Button variant="ghost" disabled={uploading} onclick={() => pickImage('bg')}
+            >🖼️ {t.board.uploadBg}</Button
+          >
+        {/if}
         <Button variant="ghost" onclick={() => arrange('color')}>{t.board.arrangeColor}</Button>
         {#if frame.bg !== 'blank' && frame.bg !== 'grid'}<Button
             variant="ghost"
@@ -1060,7 +1423,45 @@
         <Button variant="ghost" onclick={png}>{t.board.exportPng}</Button>
       {/if}
     </div>
+    {#if host && dotsOn}
+      <section class="rounded-[var(--radius)] bg-surface-2 p-3" aria-label={t.board.dotRanking}>
+        <h3 class="m-0 mb-2 font-bold">● {t.board.dotRanking}</h3>
+        {#if !dotRank.length}<p class="m-0 text-muted">{t.board.dotNone}</p>{/if}
+        <ol class="m-0 flex flex-col gap-1 pl-6">
+          {#each dotRank as o (o.id)}
+            <li>
+              <button
+                type="button"
+                class="w-full border-0 bg-transparent p-0 text-left text-text"
+                onclick={() => {
+                  const i = cfg.frames.findIndex((f) => f.id === o.frame);
+                  if (i >= 0 && i !== pageIdx) goPage(i);
+                  selected = [o.id];
+                }}
+              >
+                <b class="tabular-nums">{o.dots}</b> · {o.text || '…'}
+                {#if cfg.frames.length > 1}<span class="text-muted"
+                    >（{t.board.page(
+                      cfg.frames.findIndex((f) => f.id === o.frame) + 1,
+                      cfg.frames.length,
+                    )}）</span
+                  >{/if}
+              </button>
+            </li>
+          {/each}
+        </ol>
+      </section>
+    {/if}
   {/if}
+  <input
+    bind:this={fileInput}
+    type="file"
+    accept="image/*"
+    class="hidden"
+    aria-hidden="true"
+    tabindex="-1"
+    onchange={onFile}
+  />
 </div>
 
 <Confirm
@@ -1202,6 +1603,61 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .group-box {
+    border: 3px dashed var(--c-primary);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--c-primary-soft) 55%, transparent);
+  }
+  .group-label {
+    padding: 8px 16px;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--c-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .links :global(.hit) {
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+  .links :global(.is-hidden) {
+    opacity: 0.35;
+  }
+  .sticker-body {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    place-items: center;
+    line-height: 1;
+  }
+  /* 手機上白板縮得很小，點點按鈕維持至少約 32 px 方便點 */
+  .dot {
+    position: absolute;
+    right: -10px;
+    bottom: -12px;
+    min-width: max(44px, calc(40px / var(--s)));
+    height: max(36px, calc(32px / var(--s)));
+    padding: 0 10px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: max(18px, calc(15px / var(--s)));
+    font-weight: 700;
+    background: var(--c-surface);
+    color: var(--c-primary);
+    border: 3px solid var(--c-primary);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.2);
+    cursor: pointer;
+  }
+  .dot.on {
+    background: var(--c-primary);
+    color: var(--c-on-primary);
+  }
+  .marquee {
+    border: calc(2px / var(--s)) dashed var(--c-focus);
+    background: color-mix(in srgb, var(--c-focus) 12%, transparent);
   }
   .text-body {
     font-size: 32px;

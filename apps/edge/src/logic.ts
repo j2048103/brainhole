@@ -11,6 +11,11 @@ import {
   type BoardMode,
   type PollAgg,
   type PollConfig,
+  type QuadAgg,
+  type QuizAgg,
+  type QuizConfig,
+  type RankAgg,
+  type RankingConfig,
   type ScaleAgg,
   type ScaleConfig,
   type WordAgg,
@@ -57,6 +62,69 @@ export function scaleAgg(cfg: ScaleConfig, all: (number | null)[][]): ScaleAgg {
     return { avg: n ? Math.round((sum / n) * 100) / 100 : null, n, dist };
   });
   return { n: all.length, items };
+}
+
+/* ---------- 排序 ---------- */
+
+/** 順序必須剛好包含每個選項一次 */
+export function checkRanking(cfg: RankingConfig, order: number[]): number[] | 'invalid' {
+  const n = cfg.options.length;
+  if (order.length !== n) return 'invalid';
+  const seen = new Set(order);
+  if (seen.size !== n || order.some((i) => i < 0 || i >= n)) return 'invalid';
+  return order;
+}
+
+export function rankAgg(cfg: RankingConfig, all: number[][]): RankAgg {
+  const n = cfg.options.length;
+  const dist = cfg.options.map(() => Array.from({ length: n }, () => 0));
+  const sum = cfg.options.map(() => 0);
+  let people = 0;
+  for (const order of all) {
+    if (order.length !== n) continue; // 講師改了選項數，舊答案不算
+    people++;
+    order.forEach((opt, pos) => {
+      if (opt < 0 || opt >= n) return;
+      dist[opt]![pos]!++;
+      sum[opt]! += pos + 1;
+    });
+  }
+  return {
+    n: people,
+    avg: sum.map((s) => (people ? Math.round((s / people) * 100) / 100 : null)),
+    dist,
+  };
+}
+
+/* ---------- 象限矩陣 ---------- */
+
+export const roundPt = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
+
+export function quadAgg(pts: [number, number][]): QuadAgg {
+  const ok = pts.filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y));
+  const n = ok.length;
+  const mean: [number, number] | null = n
+    ? [roundPt(ok.reduce((a, p) => a + p[0], 0) / n), roundPt(ok.reduce((a, p) => a + p[1], 0) / n)]
+    : null;
+  // 上限 500 點，投影端畫得動
+  return { n, pts: ok.slice(0, 500), mean };
+}
+
+/* ---------- 小測驗 ---------- */
+
+/**
+ * @param reveal 是否附上正確答案與答對人數（講師永遠可以；學員與舞台要等公布）
+ */
+export function quizAgg(cfg: QuizConfig, choices: number[], reveal: boolean): QuizAgg {
+  const counts = cfg.options.map(() => 0);
+  for (const c of choices) if (c >= 0 && c < counts.length) counts[c]!++;
+  const valid = cfg.correct >= 0 && cfg.correct < counts.length;
+  return {
+    counts,
+    voters: choices.length,
+    answer: reveal && valid ? cfg.correct : null,
+    right: reveal && valid ? counts[cfg.correct]! : null,
+  };
 }
 
 /* ---------- 文字雲 ---------- */
@@ -188,4 +256,16 @@ export function idFromOp(prefix: string, op: string): string {
     h2 = Math.imul(h2 ^ c, 2246822507);
   }
   return prefix + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+}
+
+/** 依檔頭判斷圖片格式（不相信瀏覽器給的類型，避免把 HTML、SVG 當圖片送出） */
+export function sniffImage(b: Uint8Array): 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp' | null {
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return 'image/gif';
+  const riff = String.fromCharCode(b[0]!, b[1]!, b[2]!, b[3]!);
+  const webp = String.fromCharCode(b[8]!, b[9]!, b[10]!, b[11]!);
+  if (riff === 'RIFF' && webp === 'WEBP') return 'image/webp';
+  return null;
 }

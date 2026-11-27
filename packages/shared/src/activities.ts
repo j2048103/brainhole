@@ -4,7 +4,17 @@
  */
 import { z } from 'zod';
 
-export const ACTIVITY_TYPES = ['poll', 'wordcloud', 'opentext', 'scale', 'qa', 'board'] as const;
+export const ACTIVITY_TYPES = [
+  'poll',
+  'wordcloud',
+  'opentext',
+  'scale',
+  'qa',
+  'board',
+  'ranking',
+  'quadrant',
+  'quiz',
+] as const;
 export const ActivityType = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityType>;
 
@@ -35,6 +45,11 @@ export const CommonSettings = z.object({
 });
 export type CommonSettings = z.infer<typeof CommonSettings>;
 export const defaultCommon = (): CommonSettings => CommonSettings.parse({});
+/** 各活動的共同設定預設值：小測驗預設限時 30 秒、作答期間隱藏結果、不能改答案 */
+export function defaultCommonFor(type: ActivityType): CommonSettings {
+  if (type === 'quiz') return CommonSettings.parse({ hideResults: true, allowEdit: false, timeLimit: 30 });
+  return defaultCommon();
+}
 
 /* ---------- 投票 ---------- */
 export const PollConfig = z.object({
@@ -127,7 +142,14 @@ export type BgTemplate = z.infer<typeof BgTemplate>;
 export const BoardMode = z.enum(['all', 'own', 'add', 'readonly']);
 export type BoardMode = z.infer<typeof BoardMode>;
 export const MAX_FRAMES = 20;
-export const BoardFrame = z.object({ id: z.string().min(1).max(16), bg: BgTemplate.default('blank') });
+/** 上傳檔案的 id（房間裡的圖片） */
+export const fileId = z.string().regex(/^[A-Za-z0-9_-]{16,32}$/);
+export const BoardFrame = z.object({
+  id: z.string().min(1).max(16),
+  bg: BgTemplate.default('blank'),
+  /** 講師上傳的背景圖（檔案 id） */
+  img: fileId.optional(),
+});
 export type BoardFrame = z.infer<typeof BoardFrame>;
 export const BoardConfig = z.object({
   prompt: text(200).default(''),
@@ -146,8 +168,50 @@ export const BoardConfig = z.object({
     .min(0)
     .max(MAX_FRAMES - 1)
     .default(0),
+  /** 點點投票：每位學員可以貼幾顆點（0 = 關閉） */
+  dots: z.number().int().min(0).max(10).default(0),
+  /** 學員可以上傳圖片（預設關閉） */
+  studentImages: z.boolean().default(false),
 });
 export type BoardConfig = z.infer<typeof BoardConfig>;
+
+/* ---------- 排序 ---------- */
+export const RankingConfig = z.object({
+  question: text(200),
+  options: z.array(line(80)).min(2).max(8),
+});
+export type RankingConfig = z.infer<typeof RankingConfig>;
+/** 學員送出的順序：選項索引由第 1 名排到最後一名，必須剛好包含每個選項一次 */
+export const RankingSubmit = z.object({ order: z.array(z.number().int().min(0).max(7)).min(2).max(8) });
+
+/* ---------- 象限矩陣 ---------- */
+export const QuadrantConfig = z.object({
+  question: text(200),
+  xLabel: line(20).default('緊急'),
+  xMin: line(20).default('不緊急'),
+  xMax: line(20).default('很緊急'),
+  yLabel: line(20).default('重要'),
+  yMin: line(20).default('不重要'),
+  yMax: line(20).default('很重要'),
+});
+export type QuadrantConfig = z.infer<typeof QuadrantConfig>;
+/** 位置：0–1（左下是 0, 0） */
+export const QuadrantSubmit = z.object({
+  x: z.number().finite().min(0).max(1),
+  y: z.number().finite().min(0).max(1),
+});
+
+/* ---------- 小測驗 ---------- */
+export const QuizConfig = z.object({
+  question: text(200),
+  options: z.array(line(80)).min(2).max(6),
+  /** 正確答案（選項索引）；公布前不會傳給學員與舞台 */
+  correct: z.number().int().min(-1).max(5).default(0),
+  /** 公布答案時的說明（選填） */
+  explain: text(300).default(''),
+});
+export type QuizConfig = z.infer<typeof QuizConfig>;
+export const QuizSubmit = z.object({ choice: z.number().int().min(0).max(5) });
 
 export const CONFIG_SCHEMAS = {
   poll: PollConfig,
@@ -156,6 +220,9 @@ export const CONFIG_SCHEMAS = {
   scale: ScaleConfig,
   qa: QaConfig,
   board: BoardConfig,
+  ranking: RankingConfig,
+  quadrant: QuadrantConfig,
+  quiz: QuizConfig,
 } as const;
 
 export type ConfigOf<T extends ActivityType> = z.infer<(typeof CONFIG_SCHEMAS)[T]>;
@@ -175,6 +242,12 @@ export function defaultConfig(type: ActivityType): AnyConfig {
       return QaConfig.parse({ prompt: '' });
     case 'board':
       return BoardConfig.parse({ frames: [{ id: 'f1', bg: 'blank' }] });
+    case 'ranking':
+      return RankingConfig.parse({ question: '', options: ['', '', ''] });
+    case 'quadrant':
+      return QuadrantConfig.parse({ question: '' });
+    case 'quiz':
+      return QuizConfig.parse({ question: '', options: ['', '', '', ''] });
   }
 }
 
@@ -207,6 +280,9 @@ export const ACTIVITY_KIND: Record<ActivityType, 'agg' | 'items'> = {
   opentext: 'items',
   qa: 'items',
   board: 'items',
+  ranking: 'agg',
+  quadrant: 'agg',
+  quiz: 'agg',
 };
 
 /** 活動標題（沒填時用題目） */

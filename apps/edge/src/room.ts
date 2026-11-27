@@ -8,13 +8,22 @@ import {
   ACTIVITY_KIND,
   BoardConfig,
   CommonSettings,
+  MAX_IMAGE_BYTES,
   MAX_NOTES_PER_FRAME,
   MAX_OBJECTS_PER_PERSON_FRAME,
+  MAX_STUDENT_IMAGES,
   NOTE_TEXT_MAX,
   OpenTextConfig,
   PollConfig,
   PollSubmit,
   QaConfig,
+  QuadrantConfig,
+  QuadrantSubmit,
+  QuizConfig,
+  QuizSubmit,
+  RankingConfig,
+  RankingSubmit,
+  STICKERS,
   ScaleConfig,
   ScaleSubmit,
   TEXT_MAX,
@@ -22,7 +31,7 @@ import {
   WordcloudConfig,
   WordcloudSubmit,
   activityHeadline,
-  defaultCommon,
+  defaultCommonFor,
   defaultConfig,
   normalizeWord,
   parseClientMessage,
@@ -47,6 +56,7 @@ import {
   type SessionStatus,
   type TextItem,
   type ThemeId,
+  type Report,
 } from '@irs/shared';
 import type { Env } from './env';
 import {
@@ -54,11 +64,17 @@ import {
   canAdd,
   canTouch,
   checkPoll,
+  checkRanking,
   checkScale,
   idFromOp,
   matchesIgnore,
   pollAgg,
+  quadAgg,
+  quizAgg,
+  rankAgg,
+  roundPt,
   scaleAgg,
+  sniffImage,
   wordAgg,
 } from './logic';
 import { RateLimiter } from './ratelimit';
@@ -137,6 +153,8 @@ type ObjRow = {
   pinned: number;
 };
 
+type ObjMetaC = { aid: string; pid: string; locked: boolean; frame: string; kind: string };
+
 class OpError extends Error {
   constructor(
     public code: ErrCode,
@@ -172,7 +190,7 @@ export class RoomDO extends DurableObject<Env> {
   private dragLimiter = new RateLimiter(40, 1000);
   private acks = new Map<string, ServerMessage>();
   private maxZ = new Map<string, number>();
-  private objCache = new Map<string, { aid: string; pid: string; locked: boolean; frame: string }>();
+  private objCache = new Map<string, ObjMetaC>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -212,6 +230,10 @@ export class RoomDO extends DurableObject<Env> {
       locked INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
       schema INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
     s.exec(`CREATE INDEX IF NOT EXISTS board_aid ON board_objects (aid, frame)`);
+    // 講師（或開放時的學員）上傳的圖片；規格原本放 R2，這裡先放房間的 SQLite（不必另外開通 R2）
+    s.exec(`CREATE TABLE IF NOT EXISTS files (
+      id TEXT PRIMARY KEY, aid TEXT NOT NULL, pid TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
+      data BLOB NOT NULL, created_at INTEGER NOT NULL)`);
     s.exec(
       `CREATE TABLE IF NOT EXISTS audit_log (at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT)`,
     );
@@ -333,7 +355,11 @@ export class RoomDO extends DurableObject<Env> {
   > {
     return this.sortedActs().map((a) => {
       let config = a.config;
-      if (a.type === 'board') config = { ...(config as BoardConfig), revealed: false, page: 0 };
+      if (a.type === 'board') {
+        const b = config as BoardConfig;
+        // 圖片存在原本的房間，不帶過去
+        config = { ...b, revealed: false, page: 0, frames: b.frames.map(({ img: _i, ...f }) => f) };
+      }
       return { type: a.type, title: a.title, common: a.common, config };
     });
   }
@@ -409,6 +435,51 @@ export class RoomDO extends DurableObject<Env> {
       const resp = this.sql
         .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, a.id)
         .toArray();
+      if (a.type === 'ranking') {
+        const cfg = a.config as RankingConfig;
+        const all = resp.map((r) => (JSON.parse(r.payload) as { order: number[] }).order);
+        const agg = rankAgg(cfg, all);
+        rows.push(['選項', '平均名次', ...cfg.options.map((_, i) => `第 ${i + 1} 名人數`)]);
+        cfg.options.forEach((o, i) => rows.push([o, agg.avg[i] ?? null, ...agg.dist[i]!]));
+        rows.push(['作答人數', agg.n], []);
+        rows.push(['時間', '參與者', ...cfg.options.map((_, i) => `第 ${i + 1} 名`)]);
+        resp.forEach((r, i) =>
+          rows.push([
+            fmt(r.created_at),
+            this.displayName(r.pid),
+            ...all[i]!.map((o) => cfg.options[o] ?? ''),
+          ]),
+        );
+        return;
+      }
+      if (a.type === 'quadrant') {
+        const cfg = a.config as QuadrantConfig;
+        rows.push(['時間', '參與者', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`]);
+        for (const r of resp) {
+          const [x, y] = (JSON.parse(r.payload) as { pt: [number, number] }).pt;
+          rows.push([fmt(r.created_at), this.displayName(r.pid), Math.round(x * 100), Math.round(y * 100)]);
+        }
+        return;
+      }
+      if (a.type === 'quiz') {
+        const cfg = a.config as QuizConfig;
+        const ch = resp.map((r) => (JSON.parse(r.payload) as { choice: number }).choice);
+        const agg = quizAgg(cfg, ch, true);
+        rows.push(['選項', '人數', '正確答案']);
+        cfg.options.forEach((o, i) => rows.push([o, agg.counts[i] ?? 0, i === cfg.correct ? '✓' : '']));
+        rows.push(['作答人數', agg.voters], ['答對人數', agg.right ?? 0]);
+        rows.push(['答對率', agg.voters ? `${Math.round(((agg.right ?? 0) / agg.voters) * 100)}%` : '—'], []);
+        rows.push(['時間', '參與者', '選擇', '答對']);
+        resp.forEach((r, i) =>
+          rows.push([
+            fmt(r.created_at),
+            this.displayName(r.pid),
+            cfg.options[ch[i]!] ?? '',
+            ch[i] === cfg.correct ? '是' : '',
+          ]),
+        );
+        return;
+      }
       if (a.type === 'poll') {
         const cfg = a.config as PollConfig;
         const agg = pollAgg(
@@ -497,7 +568,84 @@ export class RoomDO extends DurableObject<Env> {
       reactions: all(`SELECT * FROM reactions`),
       hiddenWords: all(`SELECT * FROM hidden_words`),
       boardObjects: all(`SELECT * FROM board_objects`),
+      files: all(`SELECT id, aid, pid, mime, size, created_at FROM files`),
       audit: all(`SELECT * FROM audit_log`),
+    };
+  }
+
+  /* ---------- 圖片 ---------- */
+
+  /**
+   * 上傳一張圖片到白板活動。講師隨時可以；學員要講師開放「學員可上傳圖片」、活動開放中，
+   * 而且每人每個白板最多 MAX_STUDENT_IMAGES 張。
+   */
+  async putFile(
+    aid: string,
+    pid: string,
+    role: Role,
+    bytes: ArrayBuffer,
+  ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    if (!this.meta) return { ok: false, error: 'not_found' };
+    const a = this.acts.get(aid);
+    if (!a || a.type !== 'board') return { ok: false, error: 'not_found' };
+    if (bytes.byteLength > MAX_IMAGE_BYTES) return { ok: false, error: 'too_large' };
+    const mime = sniffImage(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)));
+    if (!mime) return { ok: false, error: 'bad_type' };
+    if (role === 'stage') return { ok: false, error: 'forbidden' };
+    if (role === 'participant') {
+      const cfg = a.config as BoardConfig;
+      if (this.names.get(pid)?.blocked) return { ok: false, error: 'forbidden' };
+      if (this.meta.status !== 'live' || a.status !== 'open') return { ok: false, error: 'closed' };
+      if (!cfg.studentImages || cfg.mode === 'readonly') return { ok: false, error: 'forbidden' };
+      const n = this.sql
+        .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM files WHERE aid = ? AND pid = ?`, aid, pid)
+        .one().n;
+      if (n >= MAX_STUDENT_IMAGES) return { ok: false, error: 'limit' };
+    }
+    // 每個場次的圖片總量上限 200 MB
+    const total = this.sql.exec<{ n: number | null }>(`SELECT SUM(size) AS n FROM files`).one().n ?? 0;
+    if (total + bytes.byteLength > 200 * 1024 * 1024) return { ok: false, error: 'limit' };
+    const id = randomId(15);
+    this.sql.exec(
+      `INSERT INTO files (id, aid, pid, mime, size, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      aid,
+      pid,
+      mime,
+      bytes.byteLength,
+      bytes,
+      Date.now(),
+    );
+    return { ok: true, id };
+  }
+
+  async getFile(id: string): Promise<{ mime: string; data: ArrayBuffer } | null> {
+    if (!this.meta) return null;
+    const r = this.sql
+      .exec<{ mime: string; data: ArrayBuffer }>(`SELECT mime, data FROM files WHERE id = ?`, id)
+      .toArray()[0];
+    return r ? { mime: r.mime, data: r.data } : null;
+  }
+
+  private fileIn(aid: string, id: string): boolean {
+    return this.sql.exec(`SELECT 1 FROM files WHERE id = ? AND aid = ?`, id, aid).toArray().length > 0;
+  }
+
+  /* ---------- 報告（列印、存成 PDF） ---------- */
+
+  async report(): Promise<Report | null> {
+    if (!this.meta) return null;
+    const att: Attachment = { pid: 'host-report', role: 'host', name: '講師', watch: null };
+    const counts = this.counts();
+    return {
+      title: this.meta.title,
+      mode: this.meta.mode,
+      createdAt: this.meta.createdAt,
+      participants: this.names.size,
+      activities: this.sortedActs().map((a) => ({
+        info: { ...this.infoOf(a, counts), config: a.config },
+        view: this.buildView(a.id, att),
+      })),
     };
   }
 
@@ -685,7 +833,7 @@ export class RoomDO extends DurableObject<Env> {
           ord,
           m.type,
           m.title,
-          CommonSettings.parse({ ...defaultCommon(), ...m.common }),
+          CommonSettings.parse({ ...defaultCommonFor(m.type), ...m.common }),
           cfg!,
         );
         this.audit(att, 'add', id);
@@ -698,7 +846,9 @@ export class RoomDO extends DurableObject<Env> {
           const merged = parseConfig(a.type, { ...(a.config as object), ...m.config });
           if (!merged) fail('invalid', '設定格式不正確');
           if (a.type === 'board') this.onBoardConfig(a, a.config as BoardConfig, merged as BoardConfig);
-          if (a.type === 'poll' || a.type === 'scale') this.aggDirty.add(a.id);
+          if (ACTIVITY_KIND[a.type] === 'agg') this.aggDirty.add(a.id);
+          // 小測驗改了正確答案：學員端的設定也要更新（公布後才看得到）
+          if (a.type === 'quiz') this.viewDirty.add(a.id);
           a.config = merged!;
         }
         if (m.common) {
@@ -719,6 +869,7 @@ export class RoomDO extends DurableObject<Env> {
         this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
+        this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
         if (this.meta!.current === a.id) {
           this.meta!.current = null;
           this.saveMeta();
@@ -767,8 +918,18 @@ export class RoomDO extends DurableObject<Env> {
       case 'host.clear': {
         const a = this.act(m.aid);
         if (a.type === 'board') {
-          if (m.frame) this.sql.exec(`DELETE FROM board_objects WHERE aid = ? AND frame = ?`, a.id, m.frame);
-          else this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
+          if (m.frame) {
+            this.sql.exec(
+              `DELETE FROM reactions WHERE aid = ? AND target IN (SELECT id FROM board_objects WHERE aid = ? AND frame = ?)`,
+              a.id,
+              a.id,
+              m.frame,
+            );
+            this.sql.exec(`DELETE FROM board_objects WHERE aid = ? AND frame = ?`, a.id, m.frame);
+          } else {
+            this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
+            this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
+          }
           for (const [id, o] of this.objCache)
             if (o.aid === a.id && (!m.frame || o.frame === m.frame)) this.objCache.delete(id);
         } else {
@@ -1019,6 +1180,35 @@ export class RoomDO extends DurableObject<Env> {
         this.markState();
         return ack({ id: op });
       }
+      case 'ranking': {
+        const d = RankingSubmit.safeParse(data);
+        if (!d.success) fail('invalid');
+        const order = checkRanking(a.config as RankingConfig, d.data!.order);
+        if (order === 'invalid') fail('invalid', '排序不完整');
+        this.upsertSingle(a, att.pid, JSON.stringify({ order }), now);
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { order: order as number[] } });
+      }
+      case 'quadrant': {
+        const d = QuadrantSubmit.safeParse(data);
+        if (!d.success) fail('invalid', '位置不正確');
+        const pt: [number, number] = [roundPt(d.data!.x), roundPt(d.data!.y)];
+        this.upsertSingle(a, att.pid, JSON.stringify({ pt }), now);
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { pt } });
+      }
+      case 'quiz': {
+        const d = QuizSubmit.safeParse(data);
+        if (!d.success) fail('invalid');
+        const cfg = a.config as QuizConfig;
+        if (d.data!.choice >= cfg.options.length) fail('invalid', '選項不正確');
+        this.upsertSingle(a, att.pid, JSON.stringify({ choice: d.data!.choice }), now);
+        this.aggDirty.add(a.id);
+        this.scheduleFlush();
+        return ack({ mine: { choice: d.data!.choice } });
+      }
       case 'board':
         fail('invalid');
     }
@@ -1104,6 +1294,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private onReact(att: Attachment, a: ActRow, id: string, on: boolean) {
+    if (a.type === 'board') return this.onDot(att, a, id, on);
     if (a.type !== 'opentext' && a.type !== 'qa') fail('invalid');
     const exists = this.sql
       .exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ? AND hidden = 0`, id, a.id)
@@ -1123,8 +1314,9 @@ export class RoomDO extends DurableObject<Env> {
           .exec<ObjRow>(`SELECT * FROM board_objects WHERE id = ? AND aid = ?`, m.id, a.id)
           .toArray()[0] ?? fail('not_found');
       if (m.remove) {
-        this.sql.exec(`DELETE FROM board_objects WHERE id = ?`, o!.id);
-        this.objCache.delete(o!.id);
+        this.deleteObj(a.id, o!.id);
+        this.audit(att, 'delete', `${a.id}:${m.id}`);
+        return;
       } else {
         const sets: string[] = [];
         const args: (number | string)[] = [];
@@ -1175,6 +1367,82 @@ export class RoomDO extends DurableObject<Env> {
 
   /* ---------- 白板 ---------- */
 
+  /** 點點投票：每位學員最多 cfg.dots 顆點，每張便利貼一人一顆（複合主鍵防重複） */
+  private onDot(att: Attachment, a: ActRow, id: string, on: boolean) {
+    const cfg = a.config as BoardConfig;
+    if (att.role !== 'host' && a.status !== 'open') fail('closed', '這個活動已截止');
+    if (!cfg.dots) fail('closed', '點點投票沒有開放');
+    if (on) {
+      const o =
+        this.sql
+          .exec<ObjRow>(`SELECT * FROM board_objects WHERE id = ? AND aid = ?`, id, a.id)
+          .toArray()[0] ?? fail('not_found', '這張便利貼已被刪除');
+      if (o!.kind !== 'note') fail('invalid', '只能投給便利貼');
+      if (!this.boardItem(a, o!, att)) fail('not_found', '這張便利貼已被刪除');
+      const mine = this.sql
+        .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM reactions WHERE aid = ? AND pid = ?`, a.id, att.pid)
+        .one().n;
+      const already = this.sql
+        .exec(`SELECT 1 FROM reactions WHERE aid = ? AND target = ? AND pid = ?`, a.id, id, att.pid)
+        .toArray().length;
+      if (!already && mine >= cfg.dots) fail('limit', `每人最多 ${cfg.dots} 顆點，可以先收回一顆`);
+      this.sql.exec(`INSERT OR IGNORE INTO reactions (aid, target, pid) VALUES (?, ?, ?)`, a.id, id, att.pid);
+    } else this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ? AND pid = ?`, a.id, id, att.pid);
+    this.dirtyItem(a.id, id);
+  }
+
+  /** 刪除白板物件，連同連到它的箭頭與點點 */
+  private deleteObj(aid: string, id: string) {
+    const links = this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM board_objects WHERE aid = ? AND kind = 'link'
+         AND (json_extract(data, '$.from') = ? OR json_extract(data, '$.to') = ?)`,
+        aid,
+        id,
+        id,
+      )
+      .toArray()
+      .map((r) => r.id);
+    for (const x of [id, ...links]) {
+      this.sql.exec(`DELETE FROM board_objects WHERE id = ?`, x);
+      this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, aid, x);
+      this.objCache.delete(x);
+      this.dirtyItem(aid, x);
+    }
+  }
+
+  /** 新物件的內容檢查（依類型） */
+  private checkNew(a: ActRow, o: BoardOp & { k: 'add' }, host: boolean) {
+    const { obj } = o;
+    const cfg = a.config as BoardConfig;
+    switch (obj.kind) {
+      case 'link': {
+        if (!obj.from || !obj.to || obj.from === obj.to) fail('invalid', '連線要接兩個物件');
+        for (const end of [obj.from!, obj.to!]) {
+          const m = this.objMeta(end);
+          if (!m || m.aid !== a.id || m.frame !== obj.frame) fail('not_found', '連線的物件已被刪除');
+          if (m!.kind === 'link') fail('invalid');
+        }
+        break;
+      }
+      case 'image':
+        if (!obj.src || !this.fileIn(a.id, obj.src)) fail('not_found', '找不到這張圖片');
+        if (!host && !cfg.studentImages) fail('forbidden', '講師沒有開放上傳圖片');
+        break;
+      case 'sticker':
+        if (!obj.text || !(STICKERS as readonly string[]).includes(obj.text)) fail('invalid');
+        break;
+    }
+  }
+
+  /** 放到最底下（分群框、設為背景的圖片） */
+  private minZ(aid: string): number {
+    const z =
+      this.sql.exec<{ z: number | null }>(`SELECT MIN(z) AS z FROM board_objects WHERE aid = ?`, aid).one()
+        .z ?? 0;
+    return z - 1;
+  }
+
   private nextZ(aid: string): number {
     let z = this.maxZ.get(aid);
     if (z == null)
@@ -1185,17 +1453,17 @@ export class RoomDO extends DurableObject<Env> {
     return z;
   }
 
-  private objMeta(id: string): { aid: string; pid: string; locked: boolean; frame: string } | null {
+  private objMeta(id: string): ObjMetaC | null {
     let c = this.objCache.get(id);
     if (!c) {
       const r = this.sql
-        .exec<{ aid: string; pid: string; locked: number; frame: string }>(
-          `SELECT aid, pid, locked, frame FROM board_objects WHERE id = ?`,
+        .exec<{ aid: string; pid: string; locked: number; frame: string; kind: string }>(
+          `SELECT aid, pid, locked, frame, kind FROM board_objects WHERE id = ?`,
           id,
         )
         .toArray()[0];
       if (!r) return null;
-      c = { aid: r.aid, pid: r.pid, locked: !!r.locked, frame: r.frame };
+      c = { aid: r.aid, pid: r.pid, locked: !!r.locked, frame: r.frame, kind: r.kind };
       this.objCache.set(id, c);
       if (this.objCache.size > 20000) this.objCache.clear();
     }
@@ -1213,6 +1481,7 @@ export class RoomDO extends DurableObject<Env> {
         if (!host && !canAdd(cfg.mode)) fail('forbidden', '白板目前不能新增');
         if (!cfg.frames.some((f) => f.id === o.frame)) fail('not_found', '找不到這一頁');
         if (this.objMeta(o.id)) continue; // 重送：已經有了
+        this.checkNew(a, op, host);
         if (o.kind === 'note') {
           const n = this.sql
             .exec<{ n: number }>(
@@ -1250,14 +1519,14 @@ export class RoomDO extends DurableObject<Env> {
           y,
           w,
           h,
-          this.nextZ(a.id),
+          kind === 'group' ? this.minZ(a.id) : this.nextZ(a.id),
           JSON.stringify(rest),
           att.pid,
           hidden,
           now,
           now,
         );
-        this.objCache.set(id, { aid: a.id, pid: att.pid, locked: false, frame });
+        this.objCache.set(id, { aid: a.id, pid: att.pid, locked: false, frame, kind });
         this.dirtyItem(a.id, id);
         continue;
       }
@@ -1269,14 +1538,18 @@ export class RoomDO extends DurableObject<Env> {
       if (!host && !canTouch(cfg.mode, meta!, att.pid))
         fail('forbidden', meta!.locked ? '這個物件被講師鎖定了' : '只能移動自己的物件');
       if (op.k === 'del') {
-        this.sql.exec(`DELETE FROM board_objects WHERE id = ?`, op.id);
-        this.objCache.delete(op.id);
-        this.dirtyItem(a.id, op.id);
+        this.deleteObj(a.id, op.id);
         continue;
       }
       // 以欄位為單位「後到者為準」：一人改文字、一人改位置，兩者都保留
       const row = this.sql.exec<ObjRow>(`SELECT * FROM board_objects WHERE id = ?`, op.id).one();
-      const { top, x, y, w, h, ...rest } = op.patch;
+      const { top, back, x, y, w, h, ...rest } = op.patch;
+      // 連線的兩端、圖片來源不能改（要改就刪掉重拉）
+      delete rest.from;
+      delete rest.to;
+      delete rest.src;
+      if (row.kind === 'sticker' && rest.text != null && !(STICKERS as readonly string[]).includes(rest.text))
+        fail('invalid');
       const data = { ...(JSON.parse(row.data) as object), ...rest };
       const text = (data as { text?: string }).text;
       const hidden =
@@ -1287,7 +1560,7 @@ export class RoomDO extends DurableObject<Env> {
         y ?? row.y,
         w ?? row.w,
         h ?? row.h,
-        top ? this.nextZ(a.id) : row.z,
+        back ? this.minZ(a.id) : top && row.kind !== 'group' ? this.nextZ(a.id) : row.z,
         JSON.stringify(data),
         hidden,
         now,
@@ -1303,8 +1576,16 @@ export class RoomDO extends DurableObject<Env> {
   /** 白板設定變了：刪掉被移除的頁、揭曉或權限改變時重送現狀 */
   private onBoardConfig(a: ActRow, before: BoardConfig, after: BoardConfig) {
     const keep = new Set(after.frames.map((f) => f.id));
+    // 背景圖必須是這個白板上傳過的檔案
+    for (const f of after.frames) if (f.img && !this.fileIn(a.id, f.img)) delete f.img;
     for (const f of before.frames)
       if (!keep.has(f.id)) {
+        this.sql.exec(
+          `DELETE FROM reactions WHERE aid = ? AND target IN (SELECT id FROM board_objects WHERE aid = ? AND frame = ?)`,
+          a.id,
+          a.id,
+          f.id,
+        );
         this.sql.exec(`DELETE FROM board_objects WHERE aid = ? AND frame = ?`, a.id, f.id);
         for (const [id, o] of this.objCache) if (o.aid === a.id && o.frame === f.id) this.objCache.delete(id);
       }
@@ -1312,7 +1593,8 @@ export class RoomDO extends DurableObject<Env> {
     if (
       before.blind !== after.blind ||
       before.revealed !== after.revealed ||
-      before.frames.length !== after.frames.length
+      before.frames.length !== after.frames.length ||
+      before.dots !== after.dots
     )
       this.viewDirty.add(a.id);
   }
@@ -1384,17 +1666,21 @@ export class RoomDO extends DurableObject<Env> {
     return out;
   }
 
-  private stateMsg(att: Attachment, counts: Map<string, number>): ServerMessage {
-    const info = (a: ActRow) => ({
+  private infoOf(a: ActRow, counts: Map<string, number>) {
+    return {
       id: a.id,
       type: a.type,
       title: a.title,
       status: a.status,
       common: a.common,
-      config: a.config,
+      config: a.config as unknown,
       closesAt: a.closesAt,
       count: counts.get(a.id) ?? 0,
-    });
+    };
+  }
+
+  private stateMsg(att: Attachment, counts: Map<string, number>): ServerMessage {
+    const info = (a: ActRow) => this.infoOf(a, counts);
     let agenda: ReturnType<typeof info>[];
     if (att.role === 'host') agenda = this.sortedActs().map(info);
     else {
@@ -1418,6 +1704,9 @@ export class RoomDO extends DurableObject<Env> {
   /** 給學員與舞台的活動設定：拿掉只有講師需要的欄位 */
   private publicAct(a: ActRow): ActRow {
     if (a.type === 'opentext') return { ...a, config: { ...(a.config as OpenTextConfig), bank: [] } };
+    // 小測驗：公布前不讓學員與舞台知道正確答案
+    if (a.type === 'quiz' && a.status !== 'revealed')
+      return { ...a, config: { ...(a.config as QuizConfig), correct: -1, explain: '' } };
     return a;
   }
 
@@ -1432,6 +1721,19 @@ export class RoomDO extends DurableObject<Env> {
   private aggFor(a: ActRow, att: Attachment): Agg | null {
     if (this.resultsHidden(a, att)) return null;
     const rows = this.sql.exec<RespRow>(`SELECT * FROM responses WHERE aid = ?`, a.id).toArray();
+    if (a.type === 'ranking')
+      return rankAgg(
+        a.config as RankingConfig,
+        rows.map((r) => (JSON.parse(r.payload) as { order: number[] }).order),
+      );
+    if (a.type === 'quadrant')
+      return quadAgg(rows.map((r) => (JSON.parse(r.payload) as { pt: [number, number] }).pt));
+    if (a.type === 'quiz')
+      return quizAgg(
+        a.config as QuizConfig,
+        rows.map((r) => (JSON.parse(r.payload) as { choice: number }).choice),
+        att.role === 'host' || a.status === 'revealed',
+      );
     if (a.type === 'poll')
       return pollAgg(
         a.config as PollConfig,
@@ -1462,7 +1764,7 @@ export class RoomDO extends DurableObject<Env> {
 
   private mineFor(a: ActRow, pid: string): Mine | undefined {
     if (a.type === 'wordcloud') return { words: this.myWords(a.id, pid) };
-    if (a.type !== 'poll' && a.type !== 'scale') return undefined;
+    if (ACTIVITY_KIND[a.type] !== 'agg') return undefined;
     const r = this.sql
       .exec<{ payload: string }>(
         `SELECT payload FROM responses WHERE aid = ? AND pid = ? AND single = 1`,
@@ -1500,7 +1802,12 @@ export class RoomDO extends DurableObject<Env> {
     };
   }
 
-  private boardItem(a: ActRow, o: ObjRow, att: Attachment): BoardObj | null {
+  private boardItem(
+    a: ActRow,
+    o: ObjRow,
+    att: Attachment,
+    lk?: { likes: Map<string, number>; liked: Set<string> },
+  ): BoardObj | null {
     const own = o.pid === att.pid;
     const cfg = a.config as BoardConfig;
     if (att.role !== 'host') {
@@ -1523,6 +1830,9 @@ export class RoomDO extends DurableObject<Env> {
       locked: !!o.locked,
       hidden: !!o.hidden,
       pinned: !!o.pinned,
+      ...(o.kind === 'note' && lk && (cfg.dots || lk.likes.get(o.id))
+        ? { dots: lk.likes.get(o.id) ?? 0, dotted: lk.liked.has(o.id) }
+        : {}),
     };
   }
 
@@ -1549,10 +1859,11 @@ export class RoomDO extends DurableObject<Env> {
       view.agg = this.aggFor(a, att);
       view.mine = this.mineFor(a, att.pid);
     } else if (a.type === 'board') {
+      const lk = this.likesFor(aid, att.pid);
       view.items = this.sql
         .exec<ObjRow>(`SELECT * FROM board_objects WHERE aid = ? ORDER BY z`, aid)
         .toArray()
-        .map((o) => this.boardItem(a, o, att))
+        .map((o) => this.boardItem(a, o, att, lk))
         .filter((x): x is BoardObj => !!x);
     } else {
       const { likes, liked } = this.likesFor(aid, att.pid);
@@ -1666,12 +1977,11 @@ export class RoomDO extends DurableObject<Env> {
         const up: Item[] = [];
         const rm = [...gone];
         const isBoard = a.type === 'board';
-        const textIds = isBoard ? [] : [...rows.keys()];
-        const lk = isBoard ? null : this.likesFor(aid, att.pid, textIds);
+        const lk = this.likesFor(aid, att.pid, [...rows.keys()]);
         for (const [id, row] of rows) {
           const it = isBoard
-            ? this.boardItem(a, row as ObjRow, att)
-            : this.textItem(a, row as RespRow, att, lk!.likes.get(id) ?? 0, lk!.liked.has(id));
+            ? this.boardItem(a, row as ObjRow, att, lk)
+            : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
           if (it) up.push(it);
           else rm.push(id);
         }
@@ -1742,6 +2052,9 @@ function typeLabel(t: ActivityType): string {
     scale: '量表',
     qa: 'QA 提問',
     board: '協作白板',
+    ranking: '排序',
+    quadrant: '象限矩陣',
+    quiz: '小測驗',
   }[t];
 }
 function idx(a: ActRow, list: ActRow[]): number {

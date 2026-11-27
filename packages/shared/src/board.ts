@@ -27,7 +27,8 @@ export const NOTE_COLORS = [
 /** 筆與圖形的顏色 */
 export const INK_COLORS = ['#1d1d1d', '#e53935', '#1e63d6', '#2e7d32', '#f9a825', '#8e24aa'] as const;
 
-export const ObjKind = z.enum(['note', 'text', 'stroke', 'shape']);
+/** 第 2 期加上：圖片、連線箭頭（便利貼對便利貼）、表情貼紙、分群框 */
+export const ObjKind = z.enum(['note', 'text', 'stroke', 'shape', 'image', 'link', 'sticker', 'group']);
 export type ObjKind = z.infer<typeof ObjKind>;
 export const ShapeKind = z.enum(['rect', 'ellipse', 'line', 'arrow']);
 export type ShapeKind = z.infer<typeof ShapeKind>;
@@ -45,6 +46,14 @@ const size = z
   .max(BOARD_W * 2);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const objId = z.string().regex(/^[A-Za-z0-9_-]{6,24}$/);
+
+/** 表情貼紙 */
+export const STICKERS = ['👍', '❤️', '⭐', '🎉', '💡', '❓', '❗', '😂', '😮', '🔥', '✅', '👀'] as const;
+/** 一張圖片最大位元組（瀏覽器端先壓縮） */
+export const MAX_IMAGE_BYTES = 1_500_000;
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
+/** 每位學員每個白板最多上傳幾張圖 */
+export const MAX_STUDENT_IMAGES = 3;
 
 /** 可以由使用者改的欄位 */
 export const ObjFields = z.object({
@@ -65,6 +74,14 @@ export const ObjFields = z.object({
   sw: z.number().min(1).max(60).optional(),
   /** 線與箭頭的方向：從左上到右下（false）或左下到右上（true） */
   flip: z.boolean().optional(),
+  /** 圖片：房間裡的檔案 id */
+  src: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,32}$/)
+    .optional(),
+  /** 連線箭頭：從哪個物件連到哪個物件 */
+  from: objId.optional(),
+  to: objId.optional(),
 });
 export type ObjFields = z.infer<typeof ObjFields>;
 
@@ -76,7 +93,7 @@ export const BoardOp = z.discriminatedUnion('k', [
   z.object({
     k: z.literal('set'),
     id: objId,
-    patch: ObjFields.partial().extend({ top: z.boolean().optional() }),
+    patch: ObjFields.partial().extend({ top: z.boolean().optional(), back: z.boolean().optional() }),
   }),
   z.object({ k: z.literal('del'), id: objId }),
 ]);
@@ -93,6 +110,9 @@ export const BoardObj = NewObj.extend({
   locked: z.boolean(),
   hidden: z.boolean(),
   pinned: z.boolean(),
+  /** 點點投票：這張便利貼有幾顆點、看的人自己有沒有貼 */
+  dots: z.number().int().optional(),
+  dotted: z.boolean().optional(),
 });
 export type BoardObj = z.infer<typeof BoardObj>;
 

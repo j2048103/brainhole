@@ -1,6 +1,6 @@
 <script lang="ts">
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
-  import type { IdentityMode, Me, SessionRow } from '@irs/shared';
+  import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -18,6 +18,10 @@
   let checked = $state(false);
   let cfg = $state<{ google: boolean; dev: boolean }>({ google: false, dev: false });
   let sessions = $state<SessionRow[]>([]);
+  let templates = $state<TemplateRow[]>([]);
+  let template = $state('');
+  let tplDel = $state<TemplateRow | null>(null);
+  let tplDelOpen = $state(false);
   let showArchived = $state(false);
   let note = $state('');
   const q = new URLSearchParams(location.search);
@@ -34,6 +38,7 @@
     try {
       me = await api.getMe();
       sessions = await api.listSessions();
+      templates = await api.listTemplates().catch(() => []);
     } catch {
       me = null;
       cfg = await api.authConfig().catch(() => cfg);
@@ -47,7 +52,7 @@
     if (!title.trim()) return;
     busy = true;
     try {
-      const r = await api.createSession(title.trim(), mode, theme);
+      const r = await api.createSession(title.trim(), mode, theme, template || undefined);
       router.go(`/host/${r.id}`);
     } catch {
       note = '建立失敗，請再試一次';
@@ -148,55 +153,98 @@
       </div>
     </Card>
   {:else}
-    <Card>
-      <form class="flex flex-col gap-4" onsubmit={create}>
-        <h2>{t.host.newSession}</h2>
-        <Field
-          label={t.host.sessionTitle}
-          bind:value={title}
-          maxlength={80}
-          required
-          placeholder="例如：11/28 教師研習"
-        />
-        <div>
-          <div class="mb-1 font-semibold">
-            {t.host.identity} <span class="font-normal text-muted">（{t.host.identityHint}）</span>
-          </div>
-          <Seg
-            label={t.host.identity}
-            bind:value={mode}
-            options={[
-              { value: 'anonymous', label: t.host.anonymous },
-              { value: 'named', label: t.host.named },
-            ]}
+    {#if !me.canCreate}
+      <p class="m-0 rounded-xl bg-primary-soft px-4 py-3 text-on-primary-soft">{t.cohost.cantCreate}</p>
+    {:else}
+      <Card>
+        <form class="flex flex-col gap-4" onsubmit={create}>
+          <h2>{t.host.newSession}</h2>
+          <Field
+            label={t.host.sessionTitle}
+            bind:value={title}
+            maxlength={80}
+            required
+            placeholder="例如：11/28 教師研習"
           />
-        </div>
-        <div>
-          <div class="mb-1 font-semibold">{t.host.theme}</div>
-          <div class="flex flex-wrap gap-2" role="radiogroup" aria-label={t.host.theme}>
-            {#each THEMES as th (th.id)}
-              <button
-                type="button"
-                role="radio"
-                aria-checked={theme === th.id}
-                onclick={() => (theme = th.id)}
-                class="chip flex min-h-[var(--tap)] items-center gap-2 rounded-full border-2 px-3 {theme ===
-                th.id
-                  ? 'border-text'
-                  : 'border-border'} bg-surface text-text"
-              >
-                <span class="h-6 w-6 rounded-full" style="background:{th.color}"></span>{th.name}
-              </button>
-            {/each}
+          <div>
+            <div class="mb-1 font-semibold">
+              {t.host.identity} <span class="font-normal text-muted">（{t.host.identityHint}）</span>
+            </div>
+            <Seg
+              label={t.host.identity}
+              bind:value={mode}
+              options={[
+                { value: 'anonymous', label: t.host.anonymous },
+                { value: 'named', label: t.host.named },
+              ]}
+            />
           </div>
-        </div>
-        <div>
-          <Button type="submit" size="lg" disabled={busy || !title.trim()}
-            >{busy ? t.host.creating : t.host.create}</Button
-          >
-        </div>
-      </form>
-    </Card>
+          <div>
+            <div class="mb-1 font-semibold">{t.host.theme}</div>
+            <div class="flex flex-wrap gap-2" role="radiogroup" aria-label={t.host.theme}>
+              {#each THEMES as th (th.id)}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === th.id}
+                  onclick={() => (theme = th.id)}
+                  class="chip flex min-h-[var(--tap)] items-center gap-2 rounded-full border-2 px-3 {theme ===
+                  th.id
+                    ? 'border-text'
+                    : 'border-border'} bg-surface text-text"
+                >
+                  <span class="h-6 w-6 rounded-full" style="background:{th.color}"></span>{th.name}
+                </button>
+              {/each}
+            </div>
+          </div>
+          <div>
+            <div class="mb-1 font-semibold">{t.templates.pick}</div>
+            <div class="flex flex-col gap-1.5" role="radiogroup" aria-label={t.templates.pick}>
+              {#each [{ id: '', name: t.templates.none, count: 0, builtin: true, types: [], createdAt: 0 }, ...templates] as tp (tp.id)}
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={template === tp.id}
+                    onclick={() => (template = tp.id)}
+                    class="flex min-h-[var(--tap)] flex-1 flex-wrap items-center gap-x-3 rounded-[var(--radius)] border-2 px-3 text-left {template ===
+                    tp.id
+                      ? 'border-primary bg-primary-soft text-on-primary-soft'
+                      : 'border-border bg-surface text-text'}"
+                  >
+                    <span class="font-semibold">{tp.name}</span>
+                    {#if tp.id}
+                      <span class="text-[length:var(--fs-small)] text-muted"
+                        >{tp.builtin ? t.templates.builtin : t.templates.mine} · {t.templates.activities(
+                          tp.count,
+                        )}
+                        · {tp.types.map((ty) => t.typeIcon[ty]).join('')}</span
+                      >
+                    {/if}
+                  </button>
+                  {#if tp.id && !tp.builtin}
+                    <Button
+                      variant="ghost"
+                      aria-label="{t.templates.remove}：{tp.name}"
+                      onclick={() => {
+                        tplDel = tp;
+                        tplDelOpen = true;
+                      }}>✕</Button
+                    >
+                  {/if}
+                </div>
+              {/each}
+            </div>
+          </div>
+          <div>
+            <Button type="submit" size="lg" disabled={busy || !title.trim()}
+              >{busy ? t.host.creating : t.host.create}</Button
+            >
+          </div>
+        </form>
+      </Card>
+    {/if}
 
     <section class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -225,17 +273,21 @@
                 >
                 <span>{t.joinCode} <b class="tracking-widest text-text">{s.code}</b></span>
                 <span>{s.mode === 'named' ? '實名' : '匿名'}</span>
+                {#if s.role === 'cohost'}<span
+                    class="chip rounded-full bg-primary-soft px-2 font-semibold text-on-primary-soft"
+                    >{t.cohost.shared} · {t.cohost.sharedBy(s.ownerName ?? '')}</span
+                  >{/if}
                 <span>{s.participants} {t.host.participants}</span>
                 <span>{fmtTime(s.updatedAt)}</span>
               </div>
             </div>
             <div class="flex flex-wrap gap-1">
               <Button onclick={() => router.go(`/host/${s.id}`)}>{t.host.open}</Button>
-              <Button
-                variant="ghost"
-                onclick={() => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
-                >{t.host.duplicate}</Button
-              >
+              {#if me.canCreate}<Button
+                  variant="ghost"
+                  onclick={() => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
+                  >{t.host.duplicate}</Button
+                >{/if}
               {#if s.status === 'live'}
                 <Button
                   variant="ghost"
@@ -253,13 +305,13 @@
                   >{t.host.archive}</Button
                 >
               {/if}
-              <Button
-                variant="ghost"
-                onclick={() => {
-                  toDelete = s;
-                  delOpen = true;
-                }}>{t.delete}</Button
-              >
+              {#if s.role === 'owner'}<Button
+                  variant="ghost"
+                  onclick={() => {
+                    toDelete = s;
+                    delOpen = true;
+                  }}>{t.delete}</Button
+                >{/if}
             </div>
           </div>
         </Card>
@@ -282,6 +334,16 @@
   message={t.host.deleteConfirm}
   requireText={toDelete?.title ?? ''}
   onconfirm={() => act(() => api.deleteSession(toDelete!.id, toDelete!.title))}
+/>
+<Confirm
+  bind:open={tplDelOpen}
+  title={t.templates.remove}
+  message={t.templates.removeConfirm}
+  onconfirm={async () => {
+    if (!tplDel) return;
+    templates = await api.deleteTemplate(tplDel.id).catch(() => templates);
+    if (template === tplDel.id) template = '';
+  }}
 />
 <Confirm
   bind:open={accOpen}
