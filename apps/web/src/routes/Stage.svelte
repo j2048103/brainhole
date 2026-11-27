@@ -6,6 +6,7 @@
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import Brand from '../lib/ui/Brand.svelte';
+  import Footer from '../lib/ui/Footer.svelte';
   import { loadToken, saveToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
   import { prefs } from '../lib/prefs.svelte';
@@ -29,6 +30,16 @@
   const qr = $derived(joinUrl ? qrSvg(joinUrl) : '');
   const act = $derived(room?.activity ?? null);
 
+  // 大 QR：講師從控制台切換（會同步到舞台），也可以直接點舞台上的 QR code 開關
+  let bigQr = $state(false);
+  $effect(() => {
+    bigQr = room?.session?.bigQr ?? false;
+  });
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape') bigQr = false;
+    else if ((e.key === 'q' || e.key === 'Q') && !e.metaKey && !e.ctrlKey) bigQr = !bigQr;
+  }
+
   $effect(() => {
     if (room?.session) prefs.useSession(room.session.theme);
   });
@@ -40,6 +51,8 @@
   });
 </script>
 
+<svelte:window {onkeydown} />
+
 {#if room}
   <ConnectionBanner status={room.status} />
   <EmoteLayer {room} big />
@@ -48,7 +61,12 @@
     <main
       class="stage no-select grid min-h-dvh grid-cols-1 items-center gap-[4vw] p-[4vw] lg:grid-cols-[auto_1fr]"
     >
-      <div class="mx-auto w-[min(36vw,60vh)] min-w-56 rounded-3xl bg-white p-4">{@html qr}</div>
+      <button
+        type="button"
+        class="qr mx-auto w-[min(88vw,52vh)] cursor-zoom-in rounded-3xl border-0 bg-white p-4 lg:w-[min(40vw,72vh)]"
+        aria-label={t.stage.qrZoom}
+        onclick={() => (bigQr = true)}>{@html qr}</button
+      >
       <div class="flex flex-col gap-[2vh]">
         <Brand size={56} />
         <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
@@ -65,11 +83,12 @@
         </div>
         <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
       </div>
+      <div class="lg:col-span-2"><Footer compact /></div>
     </main>
   {:else}
-    <main class="stage no-select flex h-dvh flex-col gap-[2vh] p-[3vw] pt-[2.5vh]">
-      <header class="flex items-start justify-between gap-[2vw]">
-        <div class="min-w-0">
+    <main class="stage no-select flex h-dvh flex-col gap-[2vh] p-[3vw] pt-[2.5vh] pb-[1vh]">
+      <header class="flex flex-wrap items-start justify-between gap-x-[2vw] gap-y-3">
+        <div class="min-w-[min(100%,18rem)] flex-1">
           <div class="flex items-center gap-3 text-[length:var(--fs-small)] text-muted">
             <span class="chip tape" style="--tc: var(--c-type-{act.type})"
               ><Icon name={act.type} /> {t.type[act.type]}</span
@@ -88,7 +107,12 @@
             </div>
             <b class="tracking-[0.15em] text-primary-ink">{code}</b>
           </div>
-          <div class="w-[min(9vw,15vh)] rounded-xl bg-white p-1.5">{@html qr}</div>
+          <button
+            type="button"
+            class="qr w-[clamp(112px,min(16vw,26vh),320px)] cursor-zoom-in rounded-xl border-0 bg-white p-2"
+            aria-label={t.stage.qrZoom}
+            onclick={() => (bigQr = true)}>{@html qr}</button
+          >
         </div>
       </header>
       <section
@@ -97,17 +121,33 @@
       >
         {#key act.id}<Result {act} {room} role="stage" big />{/key}
       </section>
+      <Footer compact />
     </main>
+  {/if}
+  {#if bigQr && qr}
+    <button
+      type="button"
+      class="bigqr no-select fixed inset-0 z-50 flex cursor-zoom-out flex-col items-center justify-center gap-[2vh] border-0 bg-bg p-[3vh] text-text"
+      aria-label={t.stage.qrClose}
+      onclick={() => (bigQr = false)}
+    >
+      <span class="qr block w-[min(92vw,74vh)] rounded-3xl bg-white p-[2vh]">{@html qr}</span>
+      <span class="text-[length:var(--fs-stage-body)] leading-tight">
+        {joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/.*/, '/j')}
+        <b class="ml-[1vw] tracking-[0.2em] text-primary-ink">{code}</b>
+      </span>
+      <span class="text-[length:var(--fs-small)] text-muted">{t.stage.qrClose}</span>
+    </button>
   {/if}
 {:else}
   <main class="grid min-h-dvh place-items-center p-8 text-center">
     <h1>{t.stage.invalid}</h1>
+    <Footer compact />
   </main>
 {/if}
 
 <style>
-  .stage :global(.rounded-3xl svg),
-  .stage :global(.rounded-xl svg) {
+  .qr :global(svg) {
     display: block;
     width: 100%;
     height: auto;

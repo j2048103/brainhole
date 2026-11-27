@@ -79,6 +79,16 @@ export class DirectoryDO extends DurableObject<Env> {
       added_at INTEGER NOT NULL, PRIMARY KEY (sid, teacher_id))`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS cohosts_teacher ON cohosts (teacher_id)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS invites (sid TEXT PRIMARY KEY, key TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+  }
+
+  /** 沒有設定 TOKEN_SECRET 時用的簽章密鑰：第一次呼叫時產生 32 bytes 亂數，之後都用同一把 */
+  async tokenSecret(): Promise<string> {
+    const row = this.sql.exec<{ v: string }>(`SELECT v FROM config WHERE k = 'token_secret'`).toArray()[0];
+    if (row) return row.v;
+    const v = randomId(32);
+    this.sql.exec(`INSERT INTO config (k, v) VALUES ('token_secret', ?)`, v);
+    return v;
   }
 
   /* ---------- 白名單 ---------- */

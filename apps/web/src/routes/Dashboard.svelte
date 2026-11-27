@@ -2,7 +2,6 @@
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
   import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
-  import Footer from '../lib/ui/Footer.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -331,7 +330,6 @@
       >
     </p>
   {/if}
-  <Footer />
 </main>
 
 <Confirm

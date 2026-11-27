@@ -1,7 +1,6 @@
 <script lang="ts">
   import LogoMark from '../lib/ui/LogoMark.svelte';
   import Doodles from '../lib/ui/Doodles.svelte';
-  import Footer from '../lib/ui/Footer.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -22,7 +21,7 @@
 </script>
 
 <Doodles />
-<main class="relative z-[1] mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-4 py-6">
+<main class="relative z-[1] mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col gap-6 px-4 py-6">
   <div class="flex justify-end"><LangSwitch /></div>
   <section class="flex flex-col items-center gap-2 pt-4 text-center">
     <LogoMark size={104} />
@@ -57,7 +56,6 @@
     >
     <a class="text-primary-ink underline-offset-4 hover:underline" href="/help" use:link>{t.help.title}</a>
   </nav>
-  <Footer />
 </main>
 
 <style>

@@ -117,6 +117,7 @@ export interface Meta {
   stageKey: string;
   /** 脈動回饋與表情反應；舊場次沒有這個欄位 = 開放 */
   pulse?: boolean;
+  bigQr?: boolean;
 }
 
 interface ActRow {
@@ -825,6 +826,7 @@ export class RoomDO extends DurableObject<Env> {
         if (p.theme != null) meta.theme = p.theme;
         if (p.locked != null) meta.locked = p.locked;
         if (p.ignoreWords != null) meta.ignoreWords = p.ignoreWords;
+        if (p.bigQr != null) meta.bigQr = p.bigQr;
         if (p.pulse != null) {
           meta.pulse = p.pulse;
           this.pulseDirty = true;
@@ -1764,6 +1766,7 @@ export class RoomDO extends DurableObject<Env> {
       current: m.current,
       ignoreWords: att.role === 'host' ? m.ignoreWords : undefined,
       pulse: m.pulse !== false,
+      bigQr: m.bigQr === true,
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };

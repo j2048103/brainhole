@@ -143,6 +143,12 @@
         <Button variant="secondary" onclick={() => (picking = true)}
           ><Icon name="dice" /> {t.pick.open}</Button
         >
+        <Button
+          variant="secondary"
+          aria-pressed={room.session?.bigQr ?? false}
+          onclick={() => room.send({ t: 'host.session', patch: { bigQr: !room.session?.bigQr } })}
+          ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
+        >
         <Button onclick={() => openStage(false)}><Icon name="present" /> {t.host.openStage}</Button>
       </div>
       <PulseMeter {room} />

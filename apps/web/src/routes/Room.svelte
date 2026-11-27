@@ -3,7 +3,6 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
-  import Footer from '../lib/ui/Footer.svelte';
   import LogoMark from '../lib/ui/LogoMark.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -144,7 +143,6 @@
         </section>
       {/key}
     {/if}
-    <Footer />
   </main>
   {#if room.status === 'open'}
     <PulseButton {room} />

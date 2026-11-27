@@ -4,7 +4,6 @@
   import type { JoinInfo } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
   import Icon from '../lib/ui/Icon.svelte';
-  import Footer from '../lib/ui/Footer.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -71,7 +70,7 @@
   }
 </script>
 
-<main class="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 px-4 py-8">
+<main class="mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col justify-center gap-6 px-4 py-8">
   <div class="flex items-start justify-between gap-3"><Brand size={48} tagline /><LangSwitch /></div>
   <Card>
     {#if loadErr}
@@ -116,5 +115,4 @@
       </form>
     {/if}
   </Card>
-  <Footer />
 </main>
