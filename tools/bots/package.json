@@ -1,0 +1,10 @@
+{
+  "name": "@irs/bots",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "壓測機器人：模擬多位學員連進同一個房間",
+  "scripts": {
+    "start": "node bots.mjs"
+  }
+}

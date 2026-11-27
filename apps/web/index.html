@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>腦洞 Brainhole</title>
+    <meta name="description" content="腦洞 — 大家的點子，一起開" />
+    <meta name="theme-color" content="#2f6fde" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="腦洞" />
+    <link rel="icon" href="/favicon-v1.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-v1.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-v1.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <script>
+      // 在畫面繪製前套用主題，避免閃爍
+      try {
+        const p = JSON.parse(localStorage.getItem('irs.prefs') || '{}');
+        const d = document.documentElement;
+        if (p.theme) d.dataset.theme = p.theme;
+        if (p.mode && p.mode !== 'system') d.dataset.mode = p.mode;
+        if (p.size) d.dataset.size = p.size;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

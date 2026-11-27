@@ -1,0 +1,59 @@
+name: Deploy
+
+# 合併到 main：上傳一個「預覽版本」（不影響正式站），可用預覽網址測試。
+# 正式發布：到 Actions → Deploy → Run workflow，選 production。
+# 需要的 GitHub Secrets：CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 部署目標
+        type: choice
+        options: [preview, production]
+        default: preview
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.target == 'production' && 'production' || 'preview' }}
+    steps:
+      - name: 檢查 Cloudflare 設定
+        id: cf
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::尚未設定 CLOUDFLARE_API_TOKEN，略過部署"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cf.outputs.skip != 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.cf.outputs.skip != 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cf.outputs.skip != 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.cf.outputs.skip != 'true'
+        run: pnpm install --frozen-lockfile && pnpm --filter @irs/web build
+      - name: 上傳預覽版本
+        if: steps.cf.outputs.skip != 'true' && github.event.inputs.target != 'production'
+        working-directory: apps/edge
+        run: pnpm exec wrangler versions upload --message "${{ github.sha }}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: 發布到正式站 irs.winnie.tw
+        if: steps.cf.outputs.skip != 'true' && github.event.inputs.target == 'production'
+        working-directory: apps/edge
+        run: pnpm exec wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

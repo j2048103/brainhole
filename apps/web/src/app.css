@@ -1,0 +1,255 @@
+@import 'tailwindcss';
+
+/*
+ * 腦洞設計系統：所有顏色都是主題變數（design tokens），元件不寫死色碼。
+ * - data-theme：8 組主題色（講師逐場設定，學員與舞台一起套用）
+ * - data-mode：light / dark（未設定時跟隨系統）
+ * - data-size：standard / large / xlarge（使用者自己的裝置）
+ */
+
+:root {
+  /* 中性色（淺色） */
+  --c-bg: #f5f7fa;
+  --c-surface: #ffffff;
+  --c-surface-2: #eef1f5;
+  --c-border: #d5dbe3;
+  --c-text: #17202b;
+  --c-text-muted: #4f5b69;
+  --c-focus: #1a5fd0;
+  /* 狀態色（一律搭配圖示與文字） */
+  --c-ok: #1b7f45;
+  --c-warn: #8a5a00;
+  --c-danger: #c42b2b;
+  --c-ok-soft: #e3f5ea;
+  --c-warn-soft: #fff3d6;
+  --c-danger-soft: #fde6e6;
+  /* 主題色：預設靈藍 */
+  --c-primary: #2f6fde;
+  --c-primary-strong: #1d55b8;
+  --c-on-primary: #ffffff;
+  --c-primary-soft: #e4edfc;
+  --c-on-primary-soft: #173f8a;
+
+  /* 字級與尺寸（規格第 9 節：學員內文 ≥18px、按鈕 ≥20px、點擊區 ≥48px） */
+  --fs-scale: 1;
+  --fs-body: calc(18px * var(--fs-scale));
+  --fs-button: calc(20px * var(--fs-scale));
+  --fs-small: calc(15px * var(--fs-scale));
+  --fs-h1: calc(32px * var(--fs-scale));
+  --fs-h2: calc(24px * var(--fs-scale));
+  --fs-stage-title: clamp(48px, 5vw, 120px);
+  --fs-stage-body: clamp(28px, 2.6vw, 64px);
+  --tap: 48px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.08);
+  --font: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  color-scheme: light;
+}
+
+[data-size='large'] {
+  --fs-scale: 1.15;
+}
+[data-size='xlarge'] {
+  --fs-scale: 1.32;
+}
+
+/* 深色 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']) {
+    --c-bg: #0f141a;
+    --c-surface: #182029;
+    --c-surface-2: #222c37;
+    --c-border: #34404d;
+    --c-text: #eef2f6;
+    --c-text-muted: #a9b5c2;
+    --c-focus: #8fb6ff;
+    --c-ok: #5fd18e;
+    --c-warn: #f2c14e;
+    --c-danger: #ff7b7b;
+    --c-ok-soft: #12321f;
+    --c-warn-soft: #3a2d0c;
+    --c-danger-soft: #3d1717;
+    color-scheme: dark;
+  }
+}
+:root[data-mode='dark'] {
+  --c-bg: #0f141a;
+  --c-surface: #182029;
+  --c-surface-2: #222c37;
+  --c-border: #34404d;
+  --c-text: #eef2f6;
+  --c-text-muted: #a9b5c2;
+  --c-focus: #8fb6ff;
+  --c-ok: #5fd18e;
+  --c-warn: #f2c14e;
+  --c-danger: #ff7b7b;
+  --c-ok-soft: #12321f;
+  --c-warn-soft: #3a2d0c;
+  --c-danger-soft: #3d1717;
+  color-scheme: dark;
+}
+
+/* 8 組主題色。primary 與 on-primary 的對比 ≥ 4.5:1 */
+[data-theme='blue'] {
+  --c-primary: #2f6fde;
+  --c-primary-strong: #1d55b8;
+  --c-on-primary: #fff;
+  --c-primary-soft: #e4edfc;
+  --c-on-primary-soft: #173f8a;
+}
+[data-theme='olive'] {
+  --c-primary: #4f7a28;
+  --c-primary-strong: #3c5f1d;
+  --c-on-primary: #fff;
+  --c-primary-soft: #e8f1dc;
+  --c-on-primary-soft: #2f4a16;
+}
+[data-theme='coral'] {
+  --c-primary: #d1453b;
+  --c-primary-strong: #ab3128;
+  --c-on-primary: #fff;
+  --c-primary-soft: #fde7e4;
+  --c-on-primary-soft: #8a241d;
+}
+[data-theme='amber'] {
+  --c-primary: #b45f06;
+  --c-primary-strong: #8f4a03;
+  --c-on-primary: #fff;
+  --c-primary-soft: #fdefd9;
+  --c-on-primary-soft: #6e3902;
+}
+[data-theme='violet'] {
+  --c-primary: #7448c9;
+  --c-primary-strong: #5a34a6;
+  --c-on-primary: #fff;
+  --c-primary-soft: #eee7fb;
+  --c-on-primary-soft: #46278a;
+}
+[data-theme='teal'] {
+  --c-primary: #0f7c86;
+  --c-primary-strong: #0a5f67;
+  --c-on-primary: #fff;
+  --c-primary-soft: #dcf3f4;
+  --c-on-primary-soft: #074a50;
+}
+[data-theme='corn'] {
+  --c-primary: #f2c230;
+  --c-primary-strong: #d9a910;
+  --c-on-primary: #2a2100;
+  --c-primary-soft: #fdf4d3;
+  --c-on-primary-soft: #5c4600;
+}
+[data-theme='graphite'] {
+  --c-primary: #46505c;
+  --c-primary-strong: #333b44;
+  --c-on-primary: #fff;
+  --c-primary-soft: #e8ebef;
+  --c-on-primary-soft: #2a3038;
+}
+
+/* 深色模式下 soft 色改為暗底 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode='light']) {
+    --c-primary-soft: color-mix(in oklab, var(--c-primary) 22%, #182029);
+    --c-on-primary-soft: color-mix(in oklab, var(--c-primary) 35%, #fff);
+  }
+}
+:root[data-mode='dark'] {
+  --c-primary-soft: color-mix(in oklab, var(--c-primary) 22%, #182029);
+  --c-on-primary-soft: color-mix(in oklab, var(--c-primary) 35%, #fff);
+}
+
+/* 讓 Tailwind 的工具類別使用同一組變數，例如 bg-surface、text-muted、bg-primary */
+@theme inline {
+  --color-bg: var(--c-bg);
+  --color-surface: var(--c-surface);
+  --color-surface-2: var(--c-surface-2);
+  --color-border: var(--c-border);
+  --color-text: var(--c-text);
+  --color-muted: var(--c-text-muted);
+  --color-primary: var(--c-primary);
+  --color-primary-strong: var(--c-primary-strong);
+  --color-on-primary: var(--c-on-primary);
+  --color-primary-soft: var(--c-primary-soft);
+  --color-on-primary-soft: var(--c-on-primary-soft);
+  --color-ok: var(--c-ok);
+  --color-warn: var(--c-warn);
+  --color-danger: var(--c-danger);
+  --color-ok-soft: var(--c-ok-soft);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-danger-soft: var(--c-danger-soft);
+  --font-sans: var(--font);
+  --radius-card: var(--radius);
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+}
+body {
+  min-height: 100dvh;
+  -webkit-text-size-adjust: 100%;
+}
+h1 {
+  font-size: var(--fs-h1);
+  line-height: 1.25;
+  margin: 0;
+  font-weight: 700;
+}
+h2 {
+  font-size: var(--fs-h2);
+  line-height: 1.3;
+  margin: 0;
+  font-weight: 700;
+}
+:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+/* PWA：長按不選字／不跳拷貝選單（輸入框除外） */
+button,
+[role='button'],
+nav,
+header,
+.toolbar,
+.dock,
+canvas,
+.card,
+.chip,
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
