@@ -70,7 +70,7 @@ pnpm bots --url http://127.0.0.1:8787 --n 50   # 對已啟動的本機站壓測�
 一次性設定（都填在 GitHub 倉庫 Settings → Secrets and variables → Actions）：
 
 1. `CLOUDFLARE_API_TOKEN`（Cloudflare 範本「Edit Cloudflare Workers」）與 `CLOUDFLARE_ACCOUNT_ID`。
-2. `TOKEN_SECRET`：一串長的隨機字。
+2. `TOKEN_SECRET`（選填）：一串長的隨機字。沒填的話，網站第一次啟動時會自動產生一把並存在目錄 Durable Object 裡。
 3. Google 登入：在 Google Cloud Console 建立「OAuth 用戶端 ID（網頁應用程式）」，
    已授權的重新導向 URI 填 `https://irs.winnie.tw/api/auth/callback`，把用戶端 ID 與密鑰存成 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`。
 4. `OWNER_EMAILS`：擁有者 Email（逗號分隔），永遠可以登入，也能管理白名單。
