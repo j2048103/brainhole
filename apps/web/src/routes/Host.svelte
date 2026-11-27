@@ -139,6 +139,12 @@
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
         <Button variant="secondary" onclick={() => (picking = true)}>{t.pick.open}</Button>
+        <Button
+          variant="secondary"
+          aria-pressed={room.session?.bigQr ?? false}
+          onclick={() => room.send({ t: 'host.session', patch: { bigQr: !room.session?.bigQr } })}
+          >{room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
+        >
         <Button onclick={() => openStage(false)}>📽 {t.host.openStage}</Button>
       </div>
       <PulseMeter {room} />

@@ -834,6 +834,21 @@ async function main() {
   await host.op({ t: 'host.pickReset' });
   await waitFor(() => host.state?.session?.picks?.length === 0, 2000);
 
+  // 19. 大 QR：講師切換後舞台同步，學員不能切換
+  const stuQr = await bots[0].op({ t: 'host.session', patch: { bigQr: true } }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  await host.op({ t: 'host.session', patch: { bigQr: true } });
+  const qrOn = await waitFor(() => stage.state?.session?.bigQr === true, 2000);
+  await host.op({ t: 'host.session', patch: { bigQr: false } });
+  const qrOff = await waitFor(() => stage.state?.session?.bigQr === false, 2000);
+  check(
+    '大 QR 同步到舞台',
+    qrOn >= 0 && qrOff >= 0 && /forbidden/.test(stuQr),
+    `打開：${qrOn >= 0 ? '舞台有收到' : '沒收到'}；關閉：${qrOff >= 0 ? '舞台有收到' : '沒收到'}；學員切換：${/forbidden/.test(stuQr) ? '被拒絕' : stuQr}`,
+  );
+
   bots.forEach((b) => b.close());
   host.close();
   stage.close();
