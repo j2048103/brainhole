@@ -26,10 +26,10 @@ jobs:
       - run: pnpm test
       - run: pnpm --filter @irs/web build
       - name: 學員端 JS 體積（上限 150 KB gzip）
+        # 只算學員手機會下載的程式（講師、舞台、管理頁不算）；全部檔案的總量也印出來參考
         run: |
-          size=$(cat apps/web/dist/assets/*.js | gzip -9 | wc -c)
-          echo "gzip JS: $((size/1024)) KB"
-          test "$size" -lt 153600
+          echo "全部 JS（參考）：$(( $(cat apps/web/dist/assets/*.js | gzip -9 | wc -c) / 1024 )) KB"
+          node tools/size/student-js.mjs 150
 
   bots:
     name: ${{ matrix.n }} 個機器人連進同一房間
