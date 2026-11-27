@@ -16,7 +16,8 @@ export type Route =
 
 export function match(path: string): Route {
   const p = path.replace(/\/+$/, '') || '/';
-  if (p === '/') return { name: 'home' };
+  // 舞台顯示「網址/j ＋ 加入碼」，學員只打到 /j 時也要能輸入加入碼
+  if (p === '/' || p === '/j' || p === '/room') return { name: 'home' };
   if (p === '/design') return { name: 'design' };
   if (p === '/help') return { name: 'help' };
   if (p === '/host') return { name: 'dashboard' };

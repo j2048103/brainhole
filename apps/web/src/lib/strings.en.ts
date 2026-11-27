@@ -157,6 +157,9 @@ export const en: DeepPartial<typeof t> = {
     linkPick: 'Now tap the second object',
     sticker: 'Sticker',
     marquee: 'Drag on empty space to select',
+    exportPng: 'Export this page (PNG)',
+    author: 'Author',
+    groupDefault: 'New group',
   },
   ranking: {
     hint: 'Drag or use ▲▼ to order. Top is #1.',

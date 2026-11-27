@@ -43,6 +43,37 @@
   $effect(() => {
     if (room?.session) prefs.useSession(room.session.theme);
   });
+
+  /**
+   * 投影時沒辦法捲動：結果比畫面高（選項多、卡片多、象限圖）就整體縮小到放得下，
+   * 最小縮到 55%，再多才讓它捲動。白板自己會縮放，不套用。
+   */
+  function fitStage(inner: HTMLElement) {
+    const outer = inner.parentElement!;
+    let raf = 0;
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        inner.style.zoom = '1';
+        const h = inner.scrollHeight;
+        const avail = outer.clientHeight;
+        const k = h > avail && avail > 0 ? Math.max(0.55, (avail / h) * 0.98) : 1;
+        inner.style.zoom = String(k);
+      });
+    };
+    const ro = new ResizeObserver(fit);
+    ro.observe(outer);
+    const mo = new MutationObserver(fit);
+    mo.observe(inner, { childList: true, subtree: true, characterData: true });
+    fit();
+    return {
+      destroy() {
+        cancelAnimationFrame(raf);
+        ro.disconnect();
+        mo.disconnect();
+      },
+    };
+  }
   onMount(() => prefs.force('light'));
   onDestroy(() => {
     room?.close();
@@ -119,7 +150,13 @@
         class="min-h-0 flex-1 overflow-hidden {act.type === 'board' ? '' : 'overflow-y-auto'}"
         aria-live="polite"
       >
-        {#key act.id}<Result {act} {room} role="stage" big />{/key}
+        {#key act.id}
+          {#if act.type === 'board'}
+            <Result {act} {room} role="stage" big />
+          {:else}
+            <div use:fitStage><Result {act} {room} role="stage" big /></div>
+          {/if}
+        {/key}
       </section>
       <Footer compact />
     </main>

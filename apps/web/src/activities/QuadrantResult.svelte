@@ -39,7 +39,8 @@
   <p class="m-0 flex flex-wrap gap-x-4 text-muted">
     <span>{agg?.n ?? 0} {t.quadrant.n}</span>
     <span
-      ><span class="inline-block h-3 w-3 rounded-full bg-[var(--c-series-2)]"></span> {t.quadrant.mean}</span
+      ><span class="inline-block h-[0.6em] w-[0.6em] rounded-full bg-[var(--c-series-2)]"></span>
+      {t.quadrant.mean}</span
     >
     {#if mine}<span>◯ {t.quadrant.you}</span>{/if}
   </p>
