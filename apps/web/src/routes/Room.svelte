@@ -16,6 +16,8 @@
   import { participants } from '../activities/registry';
   import Result from '../activities/Result.svelte';
   import Board from '../activities/board/Board.svelte';
+  import PulseButton from '../lib/live/PulseButton.svelte';
+  import PickedNotice from '../lib/live/PickedNotice.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -56,7 +58,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <main
-    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(24px,env(safe-area-inset-bottom))]"
+    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
     <header class="flex items-center justify-between gap-3">
       <Brand size={32} />
@@ -144,4 +146,8 @@
       {/key}
     {/if}
   </main>
+  {#if room.status === 'open'}
+    <PulseButton {room} />
+    <PickedNotice {room} />
+  {/if}
 {/if}

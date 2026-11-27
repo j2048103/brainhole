@@ -21,6 +21,11 @@
   import Settings from './host/Settings.svelte';
   import SessionPanel from './host/SessionPanel.svelte';
   import People from './host/People.svelte';
+  import PulseMeter from '../lib/live/PulseMeter.svelte';
+  import PickDialog from '../lib/live/PickDialog.svelte';
+  import EmoteLayer from '../lib/live/EmoteLayer.svelte';
+
+  let picking = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -133,8 +138,10 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button variant="secondary" onclick={() => (picking = true)}>{t.pick.open}</Button>
         <Button onclick={() => openStage(false)}>📽 {t.host.openStage}</Button>
       </div>
+      <PulseMeter {room} />
       {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
           {note}
         </p>{/if}
@@ -221,6 +228,8 @@
       <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>
     </div>
 
+    <PickDialog {room} bind:open={picking} />
+    <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       aria-label={t.host.remote}

@@ -11,6 +11,8 @@
   import { qrSvg } from '../lib/qr';
   import { t } from '../lib/strings';
   import Result from '../activities/Result.svelte';
+  import EmoteLayer from '../lib/live/EmoteLayer.svelte';
+  import PickOverlay from '../lib/live/PickOverlay.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -39,6 +41,8 @@
 
 {#if room}
   <ConnectionBanner status={room.status} />
+  <EmoteLayer {room} big />
+  <PickOverlay {room} />
   {#if !act}
     <main
       class="stage no-select grid min-h-dvh grid-cols-1 items-center gap-[4vw] p-[4vw] lg:grid-cols-[auto_1fr]"

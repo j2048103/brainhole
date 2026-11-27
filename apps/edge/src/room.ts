@@ -34,6 +34,7 @@ import {
   defaultCommonFor,
   defaultConfig,
   normalizeWord,
+  PULSE_TTL,
   parseClientMessage,
   parseConfig,
   toCsv,
@@ -46,7 +47,9 @@ import {
   type BoardOp,
   type ClientMessage,
   type ClientOpMessage,
+  type Emote,
   type ErrCode,
+  type Pulse,
   type IdentityMode,
   type Item,
   type Mine,
@@ -84,6 +87,8 @@ import { randomId } from './token';
 const FLUSH_MS = 100;
 /** 記住最近處理過的 op，重送時回同一個 ack */
 const RECENT_ACKS = 3000;
+/** 一個 SQL 查詢裡最多放幾個 id（Durable Object 的 SQLite 上限是 100 個參數，留 2 個給其他欄位） */
+const MAX_SQL_IDS = 98;
 
 interface Attachment {
   pid: string;
@@ -110,6 +115,8 @@ export interface Meta {
   ownerId: string;
   createdAt: number;
   stageKey: string;
+  /** 脈動回饋與表情反應；舊場次沒有這個欄位 = 開放 */
+  pulse?: boolean;
 }
 
 interface ActRow {
@@ -188,6 +195,9 @@ export class RoomDO extends DurableObject<Env> {
 
   private writeLimiter = new RateLimiter(10, 1000);
   private dragLimiter = new RateLimiter(40, 1000);
+  private emoteLimiter = new RateLimiter(3, 2000);
+  private pulseDirty = false;
+  private emotes = new Map<Emote, number>();
   private acks = new Map<string, ServerMessage>();
   private maxZ = new Map<string, number>();
   private objCache = new Map<string, ObjMetaC>();
@@ -234,6 +244,10 @@ export class RoomDO extends DurableObject<Env> {
     s.exec(`CREATE TABLE IF NOT EXISTS files (
       id TEXT PRIMARY KEY, aid TEXT NOT NULL, pid TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
       data BLOB NOT NULL, created_at INTEGER NOT NULL)`);
+    // 脈動回饋：每人一筆，蓋掉舊的
+    s.exec(`CREATE TABLE IF NOT EXISTS pulse (pid TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // 抽籤紀錄
+    s.exec(`CREATE TABLE IF NOT EXISTS picks (pid TEXT NOT NULL, at INTEGER NOT NULL)`);
     s.exec(
       `CREATE TABLE IF NOT EXISTS audit_log (at INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT)`,
     );
@@ -760,6 +774,8 @@ export class RoomDO extends DurableObject<Env> {
         return this.onDrag(ws, att, msg.aid, msg.id, msg.x, msg.y);
       case 'board.editing':
         return this.onEditing(ws, att, msg.aid, msg.id);
+      case 'emote':
+        return this.onEmote(att, msg.e);
     }
 
     // 以下都是寫入：帶 op、需要 ack
@@ -809,6 +825,10 @@ export class RoomDO extends DurableObject<Env> {
         if (p.theme != null) meta.theme = p.theme;
         if (p.locked != null) meta.locked = p.locked;
         if (p.ignoreWords != null) meta.ignoreWords = p.ignoreWords;
+        if (p.pulse != null) {
+          meta.pulse = p.pulse;
+          this.pulseDirty = true;
+        }
         this.saveMeta();
         if (p.title != null)
           void this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('dir')).updateSession(meta.id, {
@@ -982,6 +1002,19 @@ export class RoomDO extends DurableObject<Env> {
         this.audit(att, 'arrange', `${a.id}:${frame.id}`);
         return;
       }
+      case 'pulse':
+        return this.onPulse(att, m.v);
+      case 'host.pulseReset':
+        this.sql.exec(`DELETE FROM pulse`);
+        this.pulseDirty = true;
+        this.audit(att, 'pulse.reset', '');
+        // 學員自己的選擇也要清掉
+        return this.markState();
+      case 'host.pick':
+        return this.onPick(att, m.op, m.fresh);
+      case 'host.pickReset':
+        this.sql.exec(`DELETE FROM picks`);
+        return this.markState();
       case 'host.block': {
         const p = this.names.get(m.pid) ?? fail('not_found');
         p.blocked = m.blocked;
@@ -1627,6 +1660,87 @@ export class RoomDO extends DurableObject<Env> {
 
   /* ================= 檢視（依角色過濾） ================= */
 
+  /* ---------- 脈動回饋、表情、抽籤（第 3 階段） ---------- */
+
+  private pulseOn(): boolean {
+    return this.meta?.pulse !== false;
+  }
+
+  private onPulse(att: Attachment, v: Pulse | null): ServerMessage | void {
+    if (att.role !== 'participant') fail('forbidden');
+    if (!this.pulseOn()) fail('closed', '講師沒有開放節奏回饋');
+    if (v)
+      this.sql.exec(`INSERT OR REPLACE INTO pulse (pid, v, at) VALUES (?, ?, ?)`, att.pid, v, Date.now());
+    else this.sql.exec(`DELETE FROM pulse WHERE pid = ?`, att.pid);
+    this.pulseDirty = true;
+    this.scheduleFlush();
+  }
+
+  private onEmote(att: Attachment, e: Emote) {
+    // 表情不需要確認：不合規定就安靜丟掉
+    if (att.role !== 'participant' || !this.pulseOn() || this.meta!.status !== 'live') return;
+    if (this.names.get(att.pid)?.blocked || !this.emoteLimiter.allow(att.pid)) return;
+    this.emotes.set(e, (this.emotes.get(e) ?? 0) + 1);
+    this.scheduleFlush();
+  }
+
+  /** 在線、沒被封鎖的學員 */
+  private onlineParticipants(sockets = this.openSockets()): Set<string> {
+    const out = new Set<string>();
+    for (const w of sockets) {
+      const a = w.deserializeAttachment() as Attachment;
+      if (a.role === 'participant' && !this.names.get(a.pid)?.blocked) out.add(a.pid);
+    }
+    return out;
+  }
+
+  private pickedPids(): Set<string> {
+    return new Set(
+      this.sql
+        .exec<{ pid: string }>(`SELECT DISTINCT pid FROM picks`)
+        .toArray()
+        .map((r) => r.pid),
+    );
+  }
+
+  private onPick(att: Attachment, op: string, fresh: boolean): ServerMessage {
+    const online = this.onlineParticipants();
+    const done = fresh ? this.pickedPids() : new Set<string>();
+    const pool = [...online].filter((pid) => !done.has(pid));
+    if (!pool.length) fail('not_found', online.size ? '在線學員都抽過了' : '目前沒有在線學員');
+    const buf = new Uint32Array(1);
+    crypto.getRandomValues(buf);
+    const pid = pool[buf[0]! % pool.length]!;
+    const at = Date.now();
+    this.sql.exec(`INSERT INTO picks (pid, at) VALUES (?, ?)`, pid, at);
+    this.audit(att, 'pick', pid);
+    const msg: ServerMessage = {
+      t: 'picked',
+      pid,
+      name: this.names.get(pid)?.name ?? '',
+      at,
+      left: pool.length - 1 + (fresh ? 0 : 1),
+    };
+    const json = JSON.stringify(msg);
+    for (const w of this.openSockets()) this.rawSend(w, json);
+    return { t: 'ack', op, id: pid };
+  }
+
+  private picksList() {
+    return this.sql
+      .exec<{ pid: string; at: number }>(`SELECT pid, at FROM picks ORDER BY at DESC LIMIT 100`)
+      .toArray()
+      .map((r) => ({ pid: r.pid, name: this.names.get(r.pid)?.name ?? '', at: r.at }));
+  }
+
+  private myPulse(pid: string): { v: Pulse; age: number } | null {
+    const r = this.sql
+      .exec<{ v: string; at: number }>(`SELECT v, at FROM pulse WHERE pid = ?`, pid)
+      .toArray()[0];
+    const age = r ? Date.now() - r.at : Infinity;
+    return r && age < PULSE_TTL ? { v: r.v as Pulse, age } : null;
+  }
+
   private targetAid(att: Attachment): string | null {
     const cur = this.meta?.current ?? null;
     const aid = att.role === 'host' ? (att.watch ?? cur) : cur;
@@ -1649,6 +1763,8 @@ export class RoomDO extends DurableObject<Env> {
       locked: m.locked,
       current: m.current,
       ignoreWords: att.role === 'host' ? m.ignoreWords : undefined,
+      pulse: m.pulse !== false,
+      picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };
   }
@@ -1697,6 +1813,7 @@ export class RoomDO extends DurableObject<Env> {
         pid: att.pid,
         role: att.role,
         name: att.role === 'participant' ? (this.names.get(att.pid)?.name ?? att.name) : att.name,
+        pulse: att.role === 'participant' ? this.myPulse(att.pid) : undefined,
       },
     };
   }
@@ -1837,17 +1954,34 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private likesFor(aid: string, pid: string, ids?: string[]) {
-    const likes = new Map<string, number>();
-    const liked = new Set<string>();
+    return this.likesOf(this.reactionsOf(aid, ids), pid);
+  }
+
+  /** 讀一次讚／點點（每個目標：誰按的），廣播時所有連線共用 */
+  private reactionsOf(aid: string, ids?: string[]): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    // SQLite 每個查詢最多 100 個參數：太多就整個活動一起讀
+    if (ids && ids.length > MAX_SQL_IDS) ids = undefined;
+    if (ids && !ids.length) return out;
     const filter = ids ? ` AND target IN (${ids.map(() => '?').join(',')})` : '';
-    for (const r of this.sql.exec<{ target: string; n: number; me: number }>(
-      `SELECT target, COUNT(*) AS n, SUM(pid = ?) AS me FROM reactions WHERE aid = ?${filter} GROUP BY target`,
-      pid,
+    for (const r of this.sql.exec<{ target: string; pid: string }>(
+      `SELECT target, pid FROM reactions WHERE aid = ?${filter}`,
       aid,
       ...(ids ?? []),
     )) {
-      likes.set(r.target, r.n);
-      if (r.me) liked.add(r.target);
+      let set = out.get(r.target);
+      if (!set) out.set(r.target, (set = new Set()));
+      set.add(r.pid);
+    }
+    return out;
+  }
+
+  private likesOf(rx: Map<string, Set<string>>, pid: string) {
+    const likes = new Map<string, number>();
+    const liked = new Set<string>();
+    for (const [target, set] of rx) {
+      likes.set(target, set.size);
+      if (set.has(pid)) liked.add(target);
     }
     return { likes, liked };
   }
@@ -1932,7 +2066,10 @@ export class RoomDO extends DurableObject<Env> {
     // 同一種角色看到的聚合結果相同，只算一次
     const aggCache = new Map<string, string>();
     // 變動的原始資料只讀一次
-    const rawItems = new Map<string, { rows: Map<string, RespRow | ObjRow>; gone: string[] }>();
+    const rawItems = new Map<
+      string,
+      { rows: Map<string, RespRow | ObjRow>; gone: string[]; rx: Map<string, Set<string>> }
+    >();
     const loadRaw = (aid: string) => {
       let r = rawItems.get(aid);
       if (r) return r;
@@ -1940,65 +2077,109 @@ export class RoomDO extends DurableObject<Env> {
       const ids = [...(itemsDirty.get(aid) ?? [])];
       const rows = new Map<string, RespRow | ObjRow>();
       if (a && ids.length) {
-        const q = ids.map(() => '?').join(',');
         const table = a.type === 'board' ? 'board_objects' : 'responses';
-        for (const row of this.sql.exec<RespRow | ObjRow>(
-          `SELECT * FROM ${table} WHERE id IN (${q})`,
-          ...ids,
-        ))
-          rows.set(row.id, row);
+        // SQLite 每個查詢最多 100 個參數：分批讀（100 人同時貼便利貼時一批會超過）
+        for (let i = 0; i < ids.length; i += MAX_SQL_IDS) {
+          const part = ids.slice(i, i + MAX_SQL_IDS);
+          for (const row of this.sql.exec<RespRow | ObjRow>(
+            `SELECT * FROM ${table} WHERE id IN (${part.map(() => '?').join(',')})`,
+            ...part,
+          ))
+            rows.set(row.id, row);
+        }
       }
-      r = { rows, gone: ids.filter((id) => !rows.has(id)) };
+      r = { rows, gone: ids.filter((id) => !rows.has(id)), rx: this.reactionsOf(aid, [...rows.keys()]) };
       rawItems.set(aid, r);
       return r;
     };
 
     for (const ws of sockets) {
-      const att = ws.deserializeAttachment() as Attachment;
-      if (stateDirty) this.send(ws, this.stateMsg(att, counts));
-      const aid = this.targetAid(att);
-      if (aid !== att.viewAid || (aid && viewDirty.has(aid))) {
-        this.sendView(ws, att);
-        continue;
-      }
-      if (!aid) continue;
-      const a = this.acts.get(aid)!;
-      if (aggDirty.has(aid)) {
-        const key = `${aid}:${att.role}:${this.resultsHidden(a, att)}`;
-        let json = aggCache.get(key);
-        if (!json) {
-          json = JSON.stringify({ t: 'agg', seq: 0, aid, agg: this.aggFor(a, att) } satisfies ServerMessage);
-          aggCache.set(key, json);
+      // 一條連線出錯不要拖累其他人（變動已經從待送清單拿出來了）
+      try {
+        const att = ws.deserializeAttachment() as Attachment;
+        if (stateDirty) this.send(ws, this.stateMsg(att, counts));
+        const aid = this.targetAid(att);
+        if (aid !== att.viewAid || (aid && viewDirty.has(aid))) {
+          this.sendView(ws, att);
+          continue;
         }
-        this.rawSend(ws, json);
-      }
-      if (itemsDirty.has(aid)) {
-        const { rows, gone } = loadRaw(aid);
-        const up: Item[] = [];
-        const rm = [...gone];
-        const isBoard = a.type === 'board';
-        const lk = this.likesFor(aid, att.pid, [...rows.keys()]);
-        for (const [id, row] of rows) {
-          const it = isBoard
-            ? this.boardItem(a, row as ObjRow, att, lk)
-            : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
-          if (it) up.push(it);
-          else rm.push(id);
+        if (!aid) continue;
+        const a = this.acts.get(aid)!;
+        if (aggDirty.has(aid)) {
+          const key = `${aid}:${att.role}:${this.resultsHidden(a, att)}`;
+          let json = aggCache.get(key);
+          if (!json) {
+            json = JSON.stringify({
+              t: 'agg',
+              seq: 0,
+              aid,
+              agg: this.aggFor(a, att),
+            } satisfies ServerMessage);
+            aggCache.set(key, json);
+          }
+          this.rawSend(ws, json);
         }
-        this.send(ws, { t: 'items', seq: ++this.seq, aid, up, rm });
+        if (itemsDirty.has(aid)) {
+          const { rows, gone, rx } = loadRaw(aid);
+          const up: Item[] = [];
+          const rm = [...gone];
+          const isBoard = a.type === 'board';
+          const lk = this.likesOf(rx, att.pid);
+          for (const [id, row] of rows) {
+            const it = isBoard
+              ? this.boardItem(a, row as ObjRow, att, lk)
+              : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
+            if (it) up.push(it);
+            else rm.push(id);
+          }
+          this.send(ws, { t: 'items', seq: ++this.seq, aid, up, rm });
+        }
+        const d = drags.get(aid);
+        if (d?.size) {
+          const moves = [...d].filter(([, v]) => v.from !== ws).map(([id, v]) => ({ id, x: v.x, y: v.y }));
+          if (moves.length) this.send(ws, { t: 'drag', aid, moves });
+        }
+        if (editingDirty.has(aid)) {
+          const ed = this.editing.get(aid) ?? new Map();
+          this.send(ws, {
+            t: 'editing',
+            aid,
+            by: Object.fromEntries([...ed].filter(([, v]) => v.ws !== ws).map(([k, v]) => [k, v.name])),
+          });
+        }
+      } catch (e) {
+        console.error('flush', e);
       }
-      const d = drags.get(aid);
-      if (d?.size) {
-        const moves = [...d].filter(([, v]) => v.from !== ws).map(([id, v]) => ({ id, x: v.x, y: v.y }));
-        if (moves.length) this.send(ws, { t: 'drag', aid, moves });
+    }
+
+    // 表情：舞台與講師
+    if (this.emotes.size) {
+      const json = JSON.stringify({
+        t: 'emotes',
+        counts: Object.fromEntries(this.emotes),
+      } satisfies ServerMessage);
+      this.emotes = new Map();
+      for (const w of sockets) {
+        const r = (w.deserializeAttachment() as Attachment).role;
+        if (r !== 'participant') this.rawSend(w, json);
       }
-      if (editingDirty.has(aid)) {
-        const ed = this.editing.get(aid) ?? new Map();
-        this.send(ws, {
-          t: 'editing',
-          aid,
-          by: Object.fromEntries([...ed].filter(([, v]) => v.ws !== ws).map(([k, v]) => [k, v.name])),
-        });
+    }
+    // 脈動回饋：只給講師（有人進出也要重算，因為只算在線的人）
+    if (this.pulseDirty || this.presenceDirty) {
+      this.pulseDirty = false;
+      const hosts = sockets.filter((w) => (w.deserializeAttachment() as Attachment).role === 'host');
+      if (hosts.length) {
+        const online = this.onlineParticipants(sockets);
+        const now = Date.now();
+        const votes: [Pulse, number][] = [];
+        if (this.pulseOn())
+          for (const r of this.sql.exec<{ pid: string; v: string; at: number }>(
+            `SELECT pid, v, at FROM pulse WHERE at > ?`,
+            now - PULSE_TTL,
+          ))
+            if (online.has(r.pid)) votes.push([r.v as Pulse, now - r.at]);
+        const json = JSON.stringify({ t: 'pulse', online: online.size, votes } satisfies ServerMessage);
+        for (const w of hosts) this.rawSend(w, json);
       }
     }
 

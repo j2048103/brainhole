@@ -13,6 +13,8 @@ import {
   type Item,
   type Mine,
   type Person,
+  type Pulse,
+  type ServerPicked,
   type Role,
   type SessionState,
   type TextItem,
@@ -41,6 +43,15 @@ export class RoomClient {
   session = $state<SessionState | null>(null);
   agenda = $state<ActivityInfo[]>([]);
   you = $state<{ pid: string; role: Role; name: string } | null>(null);
+  /** 學員：自己目前的脈動回饋與按下的時間（本機時鐘） */
+  myPulse = $state<{ v: Pulse; at: number } | null>(null);
+  /** 講師：在線學員的脈動回饋（v, 本機時間） */
+  pulseVotes = $state<{ v: Pulse; at: number }[]>([]);
+  pulseOnline = $state(0);
+  /** 最近一次抽籤結果 */
+  picked = $state<ServerPicked | null>(null);
+  /** 舞台與講師：表情反應（元件註冊後收到每一批） */
+  onEmotes: ((counts: Record<string, number>) => void) | null = null;
 
   /* 目前畫面上這個活動的現狀 */
   aid = $state<string | null>(null);
@@ -157,6 +168,8 @@ export class RoomClient {
         this.session = m.session;
         this.agenda = m.agenda as ActivityInfo[];
         this.you = m.you;
+        if (m.you.pulse !== undefined)
+          this.myPulse = m.you.pulse ? { v: m.you.pulse.v, at: Date.now() - m.you.pulse.age } : null;
         if (first) {
           this.status = 'open';
           this.everOpen = true;
@@ -202,6 +215,20 @@ export class RoomClient {
         this.online = m.online;
         this.byRole = m.byRole;
         if (m.people) this.people = m.people;
+        break;
+      case 'pulse': {
+        const now = Date.now();
+        this.pulseOnline = m.online;
+        this.pulseVotes = m.votes.map(([v, age]) => ({ v, at: now - age }));
+        break;
+      }
+      case 'emotes':
+        this.onEmotes?.(m.counts);
+        break;
+      case 'picked':
+        this.picked = m;
+        if (this.session?.picks)
+          this.session.picks = [{ pid: m.pid, name: m.name, at: m.at }, ...this.session.picks];
         break;
       case 'ack': {
         const p = this.pending.get(m.op);
@@ -251,6 +278,15 @@ export class RoomClient {
   /** 不需要確認的暫時訊息（拖曳、正在編輯） */
   transient(msg: ClientMessage) {
     if (this.ws?.readyState === 1 && this.status === 'open') this.ws.send(JSON.stringify(msg));
+  }
+
+  /** 學員：回報節奏（null = 取消） */
+  async pulse(v: Pulse | null): Promise<Ack> {
+    const prev = this.myPulse;
+    this.myPulse = v ? { v, at: Date.now() } : null;
+    const a = await this.send({ t: 'pulse', v });
+    if (!a.ok) this.myPulse = prev;
+    return a;
   }
 
   /** 重新拿完整現狀（樂觀更新被拒絕時用） */
