@@ -498,6 +498,14 @@ if (WHAT === 'cert') {
     .click();
   await sleep(1500);
   await snap(hp, 'cert-host');
+  // 證明的樣子：預覽，點姓名選起來（說明頁用）
+  const cv = hp.locator('dialog[open] canvas');
+  await cv.scrollIntoViewIfNeeded();
+  const bb = await cv.boundingBox();
+  if (bb) await hp.mouse.click(bb.x + bb.width * 0.5, bb.y + bb.height * 0.41);
+  await sleep(500);
+  await hp.locator('dialog[open] input[type=range]').scrollIntoViewIfNeeded();
+  await snap(hp, 'cert-editor');
   const [dl2] = await Promise.all([
     hp.waitForEvent('download'),
     hp.getByRole('button', { name: /下載全部證明/ }).click(),
