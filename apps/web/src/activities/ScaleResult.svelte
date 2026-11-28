@@ -19,13 +19,17 @@
         >
         <span class="text-muted"> / {cfg.max}</span>
       </div>
-      <div class="flex h-[3em] items-end gap-[3px]" role="img" aria-label="{item} 分布">
+      <!-- 分布：每個分數一根長條，下方標分數（之前長條容器沒有高度，長條全部變成一條線） -->
+      <div class="flex h-[3.6em] gap-[3px]" role="img" aria-label="{item} 分布">
         {#each x?.dist ?? Array(cfg.max).fill(0) as d, k (k)}
-          <div class="flex flex-1 flex-col items-center justify-end gap-0.5">
-            <div
-              class="w-full rounded-t bg-primary"
-              style="height:{(d / maxD) * 100}%;min-height:2px;opacity:{0.35 + (0.65 * (k + 1)) / cfg.max}"
-            ></div>
+          <div class="flex h-full flex-1 flex-col items-center gap-0.5">
+            <div class="relative w-full min-h-0 flex-1">
+              <div
+                class="absolute inset-x-0 bottom-0 rounded-t bg-primary"
+                style="height:{(d / maxD) * 100}%;min-height:2px;opacity:{0.35 + (0.65 * (k + 1)) / cfg.max}"
+              ></div>
+            </div>
+            <span class="text-[0.55em] leading-none text-muted tabular-nums">{k + 1}</span>
           </div>
         {/each}
       </div>

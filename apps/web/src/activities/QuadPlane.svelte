@@ -42,8 +42,8 @@
   <g font-size="4.6" fill="var(--c-text-muted)">
     <text x="12" y="11">{cfg.yMax}</text>
     <text x="12" y="104">{cfg.yMin}</text>
-    <text x="108" y="104" text-anchor="end">{cfg.xMax}</text>
-    <text x="12" y="112">{cfg.xMin}</text>
+    <text x="110" y="112" text-anchor="end">{cfg.xMax}</text>
+    <text x="10" y="112">{cfg.xMin}</text>
     <text x="60" y="117" text-anchor="middle" font-weight="700" fill="var(--c-text)">{cfg.xLabel} →</text>
     <text
       x="5"
