@@ -46,8 +46,8 @@ export const helpSteps: HelpStep[] = [
   {
     img: 'stage-wait',
     alt: '舞台等待畫面，左邊是大大的 QR code',
-    title: '開啟舞台、投影',
-    text: '按「開啟舞台」，把新視窗拖到投影機上。',
+    title: '投影到大螢幕',
+    text: '控制台上就看得到大螢幕的畫面。電腦接投影機按「投影」全螢幕，Esc 回控制台；有第二個螢幕就按「開新視窗」。',
   },
   {
     img: 'join',

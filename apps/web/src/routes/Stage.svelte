@@ -22,7 +22,10 @@
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
+  const hashParams = new URLSearchParams(location.hash.slice(1));
+  const fromHash = hashParams.get('t');
+  /** 講師控制台裡的小預覽（p=1）：不響鈴 */
+  const preview = hashParams.get('p') === '1';
   if (fromHash) {
     saveToken('stage', sid, { token: fromHash });
     history.replaceState(null, '', location.pathname);
@@ -91,7 +94,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <EmoteLayer {room} big />
-  <TimerOverlay {room} />
+  <TimerOverlay {room} chime={!preview} />
   <GroupsOverlay {room} />
   <SpotOverlay {room} />
   <PickOverlay {room} />

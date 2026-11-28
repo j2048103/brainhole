@@ -32,6 +32,7 @@
   import TimerDialog from '../lib/live/TimerDialog.svelte';
   import BigTimer from '../lib/live/BigTimer.svelte';
   import EndDialog from '../lib/live/EndDialog.svelte';
+  import Present from '../lib/live/Present.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
@@ -41,6 +42,8 @@
   let ending = $state(false);
   /** 場次設定預設收起（手機切到「場次」分頁時打開） */
   let sessionOpen = $state(false);
+  /** 這個分頁全螢幕投影 */
+  let presenting = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -94,13 +97,17 @@
   const viewing = $derived(act && room.aid === act.id);
   const joinUrl = $derived(room.session ? `${location.origin}/j/${room.session.code}` : '');
 
+  /** 重新產生舞台連結：舊的投影視窗會失效，控制台重新載入拿新的連結 */
   async function openStage(reset = false) {
+    if (!reset) {
+      presenting = true;
+      return;
+    }
     try {
-      const token = await api.stageToken(sid, reset);
-      if (!reset) open(`/stage/${sid}#t=${encodeURIComponent(token)}`, `stage-${sid}`);
-      else note = '舞台連結已重新產生，請重新開啟舞台';
+      await api.stageToken(sid, true);
+      location.reload();
     } catch {
-      note = '無法開啟舞台';
+      note = t.present.failed;
     }
   }
   async function invite() {
@@ -146,7 +153,7 @@
 {:else}
   <div class="flex min-h-dvh flex-col">
     <header
-      class="toolbar sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2"
+      class="toolbar top-0 z-30 flex flex-wrap lg:sticky items-center gap-x-4 gap-y-2 border-b border-border bg-surface px-4 py-2"
     >
       <button
         type="button"
@@ -166,6 +173,26 @@
         </div>
       </div>
       <div class="flex flex-wrap gap-2">
+        <span class="contents max-lg:hidden"
+          ><Button onclick={() => (presenting = true)}><Icon name="present" /> {t.present.go}</Button></span
+        >
+        {#if room.agenda.length && (nextAct || room.session?.current)}
+          <Button
+            onclick={next}
+            title={nextAct ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type]) : t.flow.end}
+            >{t.flow.next} ▶</Button
+          >
+        {/if}
+        <Button variant="danger" onclick={() => (ending = true)}
+          ><Icon name="flag" /> {t.endSession.open}</Button
+        >
+      </div>
+      <!-- 工具列：一行，放不下就左右滑 -->
+      <div
+        class="dense tools -mx-4 flex w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 pb-1 whitespace-nowrap [&>*]:shrink-0"
+        role="toolbar"
+        aria-label={t.host.tools}
+      >
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
         <Button variant="secondary" onclick={() => (walling = true)}
           ><Icon name="qa" />
@@ -228,17 +255,6 @@
           onclick={() => room.send({ t: 'host.session', patch: { bigQr: !room.session?.bigQr } })}
           ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
         >
-        <Button onclick={() => openStage(false)}><Icon name="present" /> {t.host.openStage}</Button>
-        <Button variant="danger" onclick={() => (ending = true)}
-          ><Icon name="flag" /> {t.endSession.open}</Button
-        >
-        {#if room.agenda.length && (nextAct || room.session?.current)}
-          <Button
-            onclick={next}
-            title={nextAct ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type]) : t.flow.end}
-            >{t.flow.next} ▶</Button
-          >
-        {/if}
       </div>
       {#if room.session?.status === 'ended'}
         <p
@@ -265,6 +281,18 @@
       </aside>
 
       <section class="{tab === 'preview' ? '' : 'hidden'} min-w-0 lg:block" aria-label={t.host.preview}>
+        <div
+          class="dense mb-4 rounded-[var(--radius-lg)] border border-border bg-surface p-3 shadow-[var(--shadow)]"
+        >
+          <Present
+            {sid}
+            bind:show={presenting}
+            onnext={room.agenda.length && (nextAct || room.session?.current) ? next : undefined}
+            nextLabel={nextAct
+              ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type])
+              : t.flow.end}
+          />
+        </div>
         {#if act}
           <div class="mb-3 flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-2">
