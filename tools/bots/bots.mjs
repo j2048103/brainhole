@@ -763,6 +763,31 @@ async function main() {
     await api('DELETE', `/api/sessions/${s.id}/cohosts`, { id: cohosts[0]?.id });
     const afterRemove = await coApi('GET', '/api/sessions');
     check('移除共同講師', afterRemove.status === 403, `移除後再呼叫 API：${afterRemove.status}`);
+
+    // 14b. 擁有者在白名單頁刪除講師與所有資料（講師自己不能刪帳號）
+    const PURGE = 'purge-' + rid(6).toLowerCase() + '@example.com';
+    await api('POST', '/api/admin/allow', { email: PURGE });
+    coCookie = '';
+    await coApi('POST', '/api/auth/dev', { email: PURGE });
+    const ps = await coApi('POST', '/api/sessions', { title: '要被刪除', mode: 'anonymous', theme: 'blue' });
+    const selfDel = await coApi('DELETE', '/api/me');
+    const ownerPurge = await api('DELETE', '/api/admin/allow', { email: DEV_EMAIL, purge: true }).then(
+      () => 200,
+      (e) => String(e.message),
+    );
+    const left = await api('DELETE', '/api/admin/allow', { email: PURGE, purge: true });
+    const after = await coApi('GET', '/api/sessions');
+    const joinGone = await fetch(`${BASE}/api/join-info?code=${ps.data?.code}`).then((r) => r.status);
+    check(
+      '擁有者刪除講師與資料',
+      ps.status === 200 &&
+        selfDel.status !== 200 &&
+        /403/.test(ownerPurge) &&
+        !left.some((a) => a.email === PURGE) &&
+        after.status === 403 &&
+        joinGone === 404,
+      `講師建場次 ${ps.status}；講師自刪帳號 ${selfDel.status}（應不能）；刪擁有者：${ownerPurge}；刪除後還在名單：${left.some((a) => a.email === PURGE) ? '是' : '否'}；該講師再呼叫 API ${after.status}；場次加入碼 ${joinGone}`,
+    );
   }
 
   // 15. 報告（列印／PDF 用的資料）

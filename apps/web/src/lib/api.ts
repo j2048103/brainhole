@@ -48,7 +48,6 @@ export const authConfig = async () =>
 export const devLogin = async (email: string, invite?: string) =>
   (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
 export const logout = () => call('POST', '/api/auth/logout', {});
-export const deleteAccount = () => call('DELETE', '/api/me');
 
 export const listSessions = async () => SessionRow.array().parse(await call('GET', '/api/sessions'));
 export const getSession = async (id: string) => SessionRow.parse(await call('GET', `/api/sessions/${id}`));
@@ -93,8 +92,8 @@ export const acceptInvite = async (token: string) =>
 export const listAllow = async () => AllowEntry.array().parse(await call('GET', '/api/admin/allow'));
 export const addAllow = async (email: string) =>
   AllowEntry.array().parse(await call('POST', '/api/admin/allow', { email }));
-export const removeAllow = async (email: string) =>
-  AllowEntry.array().parse(await call('DELETE', '/api/admin/allow', { email }));
+export const removeAllow = async (email: string, purge = false) =>
+  AllowEntry.array().parse(await call('DELETE', '/api/admin/allow', { email, purge }));
 
 /* ---------- 學員 ---------- */
 export const joinInfo = async (code: string) =>

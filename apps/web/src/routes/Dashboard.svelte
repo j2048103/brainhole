@@ -82,7 +82,6 @@
   }
   let toDelete = $state<SessionRow | null>(null);
   let delOpen = $state(false);
-  let accOpen = $state(false);
   let exportFor = $state<SessionRow | null>(null);
   let exportOpen = $state(false);
   let exportEnded = $state(false);
@@ -343,14 +342,6 @@
         </Card>
       {/each}
     </section>
-
-    <p class="mt-6 text-center">
-      <button
-        type="button"
-        class="text-[length:var(--fs-small)] text-danger underline"
-        onclick={() => (accOpen = true)}>{t.host.deleteAccount}</button
-      >
-    </p>
   {/if}
 </main>
 
@@ -380,16 +371,5 @@
     if (!tplDel) return;
     templates = await api.deleteTemplate(tplDel.id).catch(() => templates);
     if (template === tplDel.id) template = '';
-  }}
-/>
-<Confirm
-  bind:open={accOpen}
-  title={t.host.deleteAccount}
-  message={t.host.deleteAccountConfirm}
-  requireText="刪除"
-  onconfirm={async () => {
-    await api.deleteAccount();
-    me = null;
-    await load();
   }}
 />

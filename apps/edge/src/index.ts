@@ -4,8 +4,8 @@
  * 講師（Google 登入 + 白名單，session cookie）
  *   GET  /api/auth/login · /api/auth/callback · POST /api/auth/logout · POST /api/auth/dev（只在本機）
  *   POST /api/auth/loadtest（壓測專用，需 x-loadtest-key）
- *   GET  /api/me · DELETE /api/me（刪除我的帳號與所有資料）
- *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）
+ *   GET  /api/me
+ *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）；DELETE 帶 purge 連同講師資料一起刪
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
  *   GET  /api/sessions/:id/export.csv · /export.xlsx · /export/:aid.csv · /export.json · /report.json
@@ -26,6 +26,7 @@ import {
   CreateSessionReq,
   DeleteSessionReq,
   JoinReq,
+  RemoveAllowReq,
   MAX_IMAGE_BYTES,
   SaveTemplateReq,
   UpdateSessionReq,
@@ -375,12 +376,6 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         admin: await d.isAdmin(s.email),
         canCreate: await canCreate(env, s),
       } satisfies Me);
-    if (m === 'DELETE') {
-      // 刪除我的帳號與所有資料：所有場次的房間一併清除
-      const ids = await d.deleteTeacher(s.sub);
-      await Promise.all(ids.map((id) => room(env, id).destroy()));
-      return json({ ok: true, deleted: ids.length }, 200, { 'set-cookie': clearSession(req) });
-    }
   }
 
   if (path === '/api/admin/allow') {
@@ -393,8 +388,14 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 120)
       return json({ error: 'bad_email' }, 400);
     if (m === 'POST') await d.addAllow(email, s.email);
-    else if (m === 'DELETE') await d.removeAllow(email);
-    else return json({ error: 'method' }, 405);
+    else if (m === 'DELETE') {
+      if (RemoveAllowReq.safeParse(body).data?.purge) {
+        // 刪除講師與所有資料：擁有者不能刪；所有場次的房間一併清除
+        if (await d.isAdmin(email)) return json({ error: 'forbidden' }, 403);
+        const ids = await d.purgeTeacherByEmail(email);
+        await Promise.all(ids.map((id) => room(env, id).destroy()));
+      } else await d.removeAllow(email);
+    } else return json({ error: 'method' }, 405);
     return json(await d.listAllow());
   }
 
