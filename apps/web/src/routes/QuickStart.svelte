@@ -23,7 +23,7 @@
 
   <div class="head flex flex-wrap items-end justify-between gap-4">
     <div class="flex min-w-0 flex-col gap-2">
-      <div class="print-only"><Brand size={34} /></div>
+      <div class="print-only"><Brand size={26} /></div>
       <h1 class="m-0">{t.quick.title}</h1>
       <p class="lead m-0 text-[length:var(--fs-body)] text-muted">{t.quick.lead}</p>
     </div>
@@ -31,7 +31,7 @@
       <button type="button" class="act act-primary" onclick={() => print()}
         ><Icon name="print" /> {t.quick.print}</button
       >
-      <a class="act act-secondary" href="/help/quickstart-v1.pdf" download={t.quick.pdfName}
+      <a class="act act-secondary" href="/help/quickstart-v2.pdf" download={t.quick.pdfName}
         ><Icon name="download" /> {t.quick.pdf}</a
       >
     </div>
