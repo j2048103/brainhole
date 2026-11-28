@@ -55,6 +55,8 @@ let cookie = args.cookie || '';
 const LOADTEST_KEY = process.env.LOADTEST_KEY || '';
 /** 執行中建立的場次，出錯時也要刪掉，不留垃圾資料 */
 let created = null;
+/** 被伺服器限流後重送的次數（見 Bot.op） */
+let rateRetries = 0;
 
 async function api(method, path, body, extra = {}) {
   const r = await fetch(BASE + path, {
@@ -149,8 +151,23 @@ class Bot {
   send(msg) {
     this.ws.send(JSON.stringify(msg));
   }
-  /** 送出帶 op 的訊息並等 ack */
-  op(msg, op = 'op-' + rid(12)) {
+  /**
+   * 送出帶 op 的訊息並等 ack。
+   * 伺服器每人每秒最多 10 筆寫入；被限流（rate_limited）時像正常前端一樣等一秒再送同一個 op，
+   * 最多 3 次。次數記在 rateRetries，報告會印出來，不會藏起來。
+   */
+  async op(msg, op = 'op-' + rid(12)) {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await this.opOnce(msg, op);
+      } catch (e) {
+        if (!/^rate_limited/.test(e.message) || tries >= 3) throw e;
+        rateRetries++;
+        await sleep(1100);
+      }
+    }
+  }
+  opOnce(msg, op) {
     return new Promise((resolve, reject) => {
       this.acks.set(op, { resolve, reject });
       this.send({ ...msg, op });
@@ -819,8 +836,9 @@ async function main() {
   const picked = [];
   for (let k = 0; k < N; k++) {
     picked.push((await host.op({ t: 'host.pick', fresh: true })).id);
-    await sleep(110); // 每人每秒最多 10 筆寫入
+    await sleep(125); // 每人每秒最多 10 筆寫入，留餘裕
   }
+  await sleep(1100); // 連抽完先讓講師的限流額度回滿，後面還有 3 筆講師寫入
   const extra = await host.op({ t: 'host.pick', fresh: true }).then(
     () => 'accepted',
     (e) => e.message,
@@ -866,6 +884,8 @@ async function main() {
   await api('DELETE', `/api/sessions/${s.id}`, { confirm: `壓測 ${N} 人` });
   created = null;
 
+  report.rateRetries = rateRetries;
+  if (rateRetries) console.log(`（有 ${rateRetries} 筆寫入被限流後重送成功）`);
   report.finishedAt = new Date().toISOString();
   report.ok = report.checks.every((c) => c.ok);
   mkdirSync('reports', { recursive: true });

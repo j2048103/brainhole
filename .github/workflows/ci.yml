@@ -35,6 +35,8 @@ jobs:
     name: ${{ matrix.n }} 個機器人連進同一房間
     runs-on: ubuntu-latest
     needs: check
+    # 機器人測試只在 PR 上跑（合併前已經驗過同一份程式），合併到 main 不再重跑一次
+    if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
