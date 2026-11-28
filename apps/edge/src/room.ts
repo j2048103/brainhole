@@ -38,6 +38,11 @@ import {
   parseClientMessage,
   parseConfig,
   toCsv,
+  toXlsx,
+  sheetNames,
+  type XCell,
+  type XRow,
+  type XSheet,
   type ActivityStatus,
   type ActivityType,
   type ActivityView,
@@ -413,158 +418,276 @@ export class RoomDO extends DurableObject<Env> {
     return this.names.get(pid)?.name ?? '';
   }
 
+  /** 一個活動的明細表（CSV 與 Excel 共用） */
+  private activityRows(a: ActRow): XRow[] {
+    const rows: XRow[] = [];
+    const row = (...cells: XCell[]) => rows.push({ cells });
+    const head = (...cells: XCell[]) => rows.push({ cells, style: 'head' });
+    const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
+    if (a.type === 'board') {
+      const cfg = a.config as BoardConfig;
+      head('頁', '類型', '文字', '顏色', '作者', '隱藏', '時間');
+      const objs = this.sql
+        .exec<ObjRow & { created_at: number }>(
+          `SELECT * FROM board_objects WHERE aid = ? AND kind IN ('note', 'text') ORDER BY frame, created_at`,
+          a.id,
+        )
+        .toArray();
+      for (const o of objs) {
+        const d = JSON.parse(o.data) as { text?: string; color?: string };
+        const page = cfg.frames.findIndex((f) => f.id === o.frame) + 1;
+        row(
+          page,
+          o.kind === 'note' ? '便利貼' : '文字',
+          d.text ?? '',
+          d.color ?? '',
+          this.displayName(o.pid),
+          o.hidden ? '是' : '',
+          fmt(o.created_at),
+        );
+      }
+      return rows;
+    }
+    const resp = this.sql
+      .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, a.id)
+      .toArray();
+    if (a.type === 'ranking') {
+      const cfg = a.config as RankingConfig;
+      const all = resp.map((r) => (JSON.parse(r.payload) as { order: number[] }).order);
+      const agg = rankAgg(cfg, all);
+      head('選項', '平均名次', ...cfg.options.map((_, i) => `第 ${i + 1} 名人數`));
+      cfg.options.forEach((o, i) => row(o, agg.avg[i] ?? null, ...agg.dist[i]!));
+      row('作答人數', agg.n);
+      row();
+      head('時間', '參與者', ...cfg.options.map((_, i) => `第 ${i + 1} 名`));
+      resp.forEach((r, i) =>
+        row(fmt(r.created_at), this.displayName(r.pid), ...all[i]!.map((o) => cfg.options[o] ?? '')),
+      );
+    } else if (a.type === 'quadrant') {
+      const cfg = a.config as QuadrantConfig;
+      const pts = resp.map((r) => (JSON.parse(r.payload) as { pt: [number, number] }).pt);
+      if (pts.length) {
+        const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+        head('', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`);
+        row('平均位置', Math.round(mx * 100), Math.round(my * 100));
+        row('作答人數', pts.length);
+        row();
+      }
+      head('時間', '參與者', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`);
+      resp.forEach((r, i) =>
+        row(
+          fmt(r.created_at),
+          this.displayName(r.pid),
+          Math.round(pts[i]![0] * 100),
+          Math.round(pts[i]![1] * 100),
+        ),
+      );
+    } else if (a.type === 'quiz') {
+      const cfg = a.config as QuizConfig;
+      const ch = resp.map((r) => (JSON.parse(r.payload) as { choice: number }).choice);
+      const agg = quizAgg(cfg, ch, true);
+      head('選項', '人數', '正確答案');
+      cfg.options.forEach((o, i) => row(o, agg.counts[i] ?? 0, i === cfg.correct ? '✓' : ''));
+      row('作答人數', agg.voters);
+      row('答對人數', agg.right ?? 0);
+      row('答對率', agg.voters ? `${Math.round(((agg.right ?? 0) / agg.voters) * 100)}%` : '—');
+      row();
+      head('時間', '參與者', '選擇', '答對');
+      resp.forEach((r, i) =>
+        row(
+          fmt(r.created_at),
+          this.displayName(r.pid),
+          cfg.options[ch[i]!] ?? '',
+          ch[i] === cfg.correct ? '是' : '',
+        ),
+      );
+    } else if (a.type === 'poll') {
+      const cfg = a.config as PollConfig;
+      const agg = pollAgg(
+        cfg,
+        resp.map((r) => (JSON.parse(r.payload) as { choices: number[] }).choices),
+      );
+      head('選項', '票數', '比例');
+      cfg.options.forEach((o, i) =>
+        row(
+          o,
+          agg.counts[i] ?? 0,
+          agg.voters ? `${Math.round(((agg.counts[i] ?? 0) / agg.voters) * 100)}%` : '—',
+        ),
+      );
+      row('投票人數', agg.voters);
+      row();
+      head('時間', '參與者', '選擇');
+      for (const r of resp) {
+        const ch = (JSON.parse(r.payload) as { choices: number[] }).choices
+          .map((c) => cfg.options[c])
+          .join('、');
+        row(fmt(r.created_at), this.displayName(r.pid), ch);
+      }
+    } else if (a.type === 'scale') {
+      const cfg = a.config as ScaleConfig;
+      const all = resp.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings);
+      const agg = scaleAgg(cfg, all);
+      head('項目', '平均', '人數', ...Array.from({ length: cfg.max }, (_, i) => `${i + 1} 分`));
+      cfg.items.forEach((it, i) => {
+        const x = agg.items[i]!;
+        row(it, x.avg, x.n, ...x.dist);
+      });
+      row();
+      head('時間', '參與者', ...cfg.items);
+      resp.forEach((r, i) => row(fmt(r.created_at), this.displayName(r.pid), ...all[i]!));
+    } else {
+      const likes = new Map<string, number>();
+      for (const r of this.sql.exec<{ target: string; n: number }>(
+        `SELECT target, COUNT(*) AS n FROM reactions WHERE aid = ? GROUP BY target`,
+        a.id,
+      ))
+        likes.set(r.target, r.n);
+      if (a.type === 'wordcloud') {
+        // 先給每個詞的人數，再給明細
+        const hidden = new Set(
+          this.sql
+            .exec<{ word: string }>(`SELECT word FROM hidden_words WHERE aid = ?`, a.id)
+            .toArray()
+            .map((r) => r.word),
+        );
+        const tally = new Map<string, { w: string; n: number }>();
+        for (const r of resp) {
+          const key = r.word ?? '';
+          const p = JSON.parse(r.payload) as { w?: string };
+          const cur = tally.get(key) ?? { w: p.w ?? key, n: 0 };
+          cur.n++;
+          tally.set(key, cur);
+        }
+        head('詞', '人數', '隱藏');
+        [...tally.entries()]
+          .sort((x, y) => y[1].n - x[1].n)
+          .forEach(([k, v]) => row(v.w, v.n, hidden.has(k) ? '是' : ''));
+        row();
+      }
+      head(
+        ...(a.type === 'wordcloud'
+          ? ['時間', '參與者', '詞', '隱藏']
+          : a.type === 'qa'
+            ? ['時間', '參與者', '問題', '贊同', '已回答', '置頂', '隱藏']
+            : ['時間', '參與者', '題目', '回覆', '讚', '隱藏']),
+      );
+      for (const r of resp) {
+        const p = JSON.parse(r.payload) as { text?: string; w?: string; prompt?: string };
+        const hid = r.hidden ? '是' : '';
+        if (a.type === 'wordcloud') row(fmt(r.created_at), this.displayName(r.pid), p.w ?? '', hid);
+        else if (a.type === 'qa')
+          row(
+            fmt(r.created_at),
+            this.displayName(r.pid),
+            p.text ?? '',
+            likes.get(r.id) ?? 0,
+            r.answered ? '是' : '',
+            r.pinned ? '是' : '',
+            hid,
+          );
+        else
+          row(
+            fmt(r.created_at),
+            this.displayName(r.pid),
+            p.prompt ?? '',
+            p.text ?? '',
+            likes.get(r.id) ?? 0,
+            hid,
+          );
+      }
+    }
+    return rows;
+  }
+
   /** 每個活動一份 CSV；沒指定活動就整場合併成一份 */
   async exportCsv(aid?: string): Promise<{ filename: string; csv: string } | null> {
     if (!this.meta) return null;
     const list = aid ? [this.acts.get(aid)].filter((a): a is ActRow => !!a) : this.sortedActs();
     if (aid && !list.length) return null;
-    const rows: (string | number | null)[][] = [];
-    const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
-    list.forEach((a, idx) => {
-      if (idx) rows.push([]);
-      rows.push([`#${idx + 1} ${typeLabel(a.type)}`, activityHeadline(a)]);
-      if (a.type === 'board') {
-        const cfg = a.config as BoardConfig;
-        rows.push(['頁', '類型', '文字', '顏色', '作者', '隱藏', '時間']);
-        const objs = this.sql
-          .exec<ObjRow & { created_at: number }>(
-            `SELECT * FROM board_objects WHERE aid = ? AND kind IN ('note', 'text') ORDER BY frame, created_at`,
-            a.id,
-          )
-          .toArray();
-        for (const o of objs) {
-          const d = JSON.parse(o.data) as { text?: string; color?: string };
-          const page = cfg.frames.findIndex((f) => f.id === o.frame) + 1;
-          rows.push([
-            page,
-            o.kind === 'note' ? '便利貼' : '文字',
-            d.text ?? '',
-            d.color ?? '',
-            this.displayName(o.pid),
-            o.hidden ? '是' : '',
-            fmt(o.created_at),
-          ]);
-        }
-        return;
-      }
-      const resp = this.sql
-        .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, a.id)
-        .toArray();
-      if (a.type === 'ranking') {
-        const cfg = a.config as RankingConfig;
-        const all = resp.map((r) => (JSON.parse(r.payload) as { order: number[] }).order);
-        const agg = rankAgg(cfg, all);
-        rows.push(['選項', '平均名次', ...cfg.options.map((_, i) => `第 ${i + 1} 名人數`)]);
-        cfg.options.forEach((o, i) => rows.push([o, agg.avg[i] ?? null, ...agg.dist[i]!]));
-        rows.push(['作答人數', agg.n], []);
-        rows.push(['時間', '參與者', ...cfg.options.map((_, i) => `第 ${i + 1} 名`)]);
-        resp.forEach((r, i) =>
-          rows.push([
-            fmt(r.created_at),
-            this.displayName(r.pid),
-            ...all[i]!.map((o) => cfg.options[o] ?? ''),
-          ]),
-        );
-        return;
-      }
-      if (a.type === 'quadrant') {
-        const cfg = a.config as QuadrantConfig;
-        rows.push(['時間', '參與者', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`]);
-        for (const r of resp) {
-          const [x, y] = (JSON.parse(r.payload) as { pt: [number, number] }).pt;
-          rows.push([fmt(r.created_at), this.displayName(r.pid), Math.round(x * 100), Math.round(y * 100)]);
-        }
-        return;
-      }
-      if (a.type === 'quiz') {
-        const cfg = a.config as QuizConfig;
-        const ch = resp.map((r) => (JSON.parse(r.payload) as { choice: number }).choice);
-        const agg = quizAgg(cfg, ch, true);
-        rows.push(['選項', '人數', '正確答案']);
-        cfg.options.forEach((o, i) => rows.push([o, agg.counts[i] ?? 0, i === cfg.correct ? '✓' : '']));
-        rows.push(['作答人數', agg.voters], ['答對人數', agg.right ?? 0]);
-        rows.push(['答對率', agg.voters ? `${Math.round(((agg.right ?? 0) / agg.voters) * 100)}%` : '—'], []);
-        rows.push(['時間', '參與者', '選擇', '答對']);
-        resp.forEach((r, i) =>
-          rows.push([
-            fmt(r.created_at),
-            this.displayName(r.pid),
-            cfg.options[ch[i]!] ?? '',
-            ch[i] === cfg.correct ? '是' : '',
-          ]),
-        );
-        return;
-      }
-      if (a.type === 'poll') {
-        const cfg = a.config as PollConfig;
-        const agg = pollAgg(
-          cfg,
-          resp.map((r) => (JSON.parse(r.payload) as { choices: number[] }).choices),
-        );
-        rows.push(['選項', '票數']);
-        cfg.options.forEach((o, i) => rows.push([o, agg.counts[i] ?? 0]));
-        rows.push(['投票人數', agg.voters], []);
-        rows.push(['時間', '參與者', '選擇']);
-        for (const r of resp) {
-          const ch = (JSON.parse(r.payload) as { choices: number[] }).choices
-            .map((c) => cfg.options[c])
-            .join('、');
-          rows.push([fmt(r.created_at), this.displayName(r.pid), ch]);
-        }
-      } else if (a.type === 'scale') {
-        const cfg = a.config as ScaleConfig;
-        const all = resp.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings);
-        const agg = scaleAgg(cfg, all);
-        rows.push(['項目', '平均', '人數', ...Array.from({ length: cfg.max }, (_, i) => `${i + 1} 分`)]);
-        cfg.items.forEach((it, i) => {
-          const x = agg.items[i]!;
-          rows.push([it, x.avg, x.n, ...x.dist]);
-        });
-        rows.push([]);
-        rows.push(['時間', '參與者', ...cfg.items]);
-        resp.forEach((r, i) => rows.push([fmt(r.created_at), this.displayName(r.pid), ...all[i]!]));
-      } else {
-        const likes = new Map<string, number>();
-        for (const r of this.sql.exec<{ target: string; n: number }>(
-          `SELECT target, COUNT(*) AS n FROM reactions WHERE aid = ? GROUP BY target`,
-          a.id,
-        ))
-          likes.set(r.target, r.n);
-        const head =
-          a.type === 'wordcloud'
-            ? ['時間', '參與者', '詞', '隱藏']
-            : a.type === 'qa'
-              ? ['時間', '參與者', '問題', '贊同', '已回答', '置頂', '隱藏']
-              : ['時間', '參與者', '題目', '回覆', '讚', '隱藏'];
-        rows.push(head);
-        for (const r of resp) {
-          const p = JSON.parse(r.payload) as { text?: string; w?: string; prompt?: string };
-          const hid = r.hidden ? '是' : '';
-          if (a.type === 'wordcloud') rows.push([fmt(r.created_at), this.displayName(r.pid), p.w ?? '', hid]);
-          else if (a.type === 'qa')
-            rows.push([
-              fmt(r.created_at),
-              this.displayName(r.pid),
-              p.text ?? '',
-              likes.get(r.id) ?? 0,
-              r.answered ? '是' : '',
-              r.pinned ? '是' : '',
-              hid,
-            ]);
-          else
-            rows.push([
-              fmt(r.created_at),
-              this.displayName(r.pid),
-              p.prompt ?? '',
-              p.text ?? '',
-              likes.get(r.id) ?? 0,
-              hid,
-            ]);
-        }
-      }
+    const rows: XCell[][] = [];
+    list.forEach((a, i) => {
+      if (i) rows.push([]);
+      rows.push([`#${i + 1} ${typeLabel(a.type)}`, activityHeadline(a)]);
+      for (const r of this.activityRows(a)) rows.push(r.cells);
     });
     const base = aid ? `${this.meta.title}-${idx(list[0]!, this.sortedActs())}` : this.meta.title;
     return { filename: `${base}.csv`, csv: toCsv(rows) };
+  }
+
+  /** 整場 Excel：第一頁總覽、第二頁參與者，之後每個活動一頁 */
+  async exportXlsx(): Promise<{ filename: string; data: Uint8Array } | null> {
+    if (!this.meta) return null;
+    const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
+    const acts = this.sortedActs();
+    const counts = this.counts();
+    const status: Record<string, string> = {
+      draft: '草稿',
+      open: '開放作答',
+      closed: '已截止',
+      revealed: '已公布',
+    };
+    const overview: XRow[] = [
+      { cells: [this.meta.title], style: 'title' },
+      { cells: ['建立時間', fmt(this.meta.createdAt)] },
+      { cells: ['匯出時間', fmt(Date.now())] },
+      { cells: ['參與人數', this.names.size] },
+      { cells: ['身分', this.meta.mode === 'named' ? '實名' : '匿名'] },
+      { cells: [] },
+      { cells: ['#', '類型', '題目', '狀態', '參與／物件數', '工作表'], style: 'head' },
+    ];
+    const sheetTitle = (a: ActRow, i: number) => `${i + 1} ${typeLabel(a.type)} ${activityHeadline(a)}`;
+    const names = sheetNames(['總覽', '參與者', ...acts.map(sheetTitle)]);
+    acts.forEach((a, i) =>
+      overview.push({
+        cells: [
+          i + 1,
+          typeLabel(a.type),
+          activityHeadline(a),
+          status[a.status] ?? a.status,
+          counts.get(a.id) ?? 0,
+          names[i + 2],
+        ],
+      }),
+    );
+    const per = new Map<string, number>();
+    for (const r of this.sql.exec<{ pid: string; n: number }>(
+      `SELECT pid, COUNT(*) AS n FROM responses GROUP BY pid`,
+    ))
+      per.set(r.pid, r.n);
+    for (const r of this.sql.exec<{ pid: string; n: number }>(
+      `SELECT pid, COUNT(*) AS n FROM board_objects GROUP BY pid`,
+    ))
+      per.set(r.pid, (per.get(r.pid) ?? 0) + r.n);
+    const people: XRow[] = [
+      { cells: ['參與者'], style: 'title' },
+      { cells: ['名稱', '加入時間', '最後活動', '作答與貼文數', '已封鎖'], style: 'head' },
+      ...this.sql
+        .exec<{ pid: string; name: string; blocked: number; first_at: number; last_at: number }>(
+          `SELECT * FROM participants ORDER BY first_at`,
+        )
+        .toArray()
+        .map((p) => ({
+          cells: [p.name, fmt(p.first_at), fmt(p.last_at), per.get(p.pid) ?? 0, p.blocked ? '是' : ''],
+        })),
+    ];
+    const sheets: XSheet[] = [
+      { name: names[0]!, rows: overview },
+      { name: names[1]!, rows: people },
+      ...acts.map((a, i) => ({
+        name: names[i + 2]!,
+        rows: [
+          {
+            cells: [`#${i + 1} ${typeLabel(a.type)}：${activityHeadline(a) || typeLabel(a.type)}`],
+            style: 'title' as const,
+          },
+          { cells: [] },
+          ...this.activityRows(a),
+        ],
+      })),
+    ];
+    return { filename: `${this.meta.title}.xlsx`, data: toXlsx(sheets) };
   }
 
   /** 整場完整備份（JSON） */

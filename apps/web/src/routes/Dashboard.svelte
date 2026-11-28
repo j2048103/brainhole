@@ -9,6 +9,8 @@
   import Seg from '../lib/ui/Seg.svelte';
   import Toggle from '../lib/ui/Toggle.svelte';
   import Confirm from '../lib/ui/Confirm.svelte';
+  import Dialog from '../lib/ui/Dialog.svelte';
+  import ExportButtons from '../lib/ui/ExportButtons.svelte';
   import * as api from '../lib/api';
   import { link, router } from '../lib/router.svelte';
   import { THEMES, type ThemeId } from '../lib/prefs.svelte';
@@ -81,6 +83,9 @@
   let toDelete = $state<SessionRow | null>(null);
   let delOpen = $state(false);
   let accOpen = $state(false);
+  let exportFor = $state<SessionRow | null>(null);
+  let exportOpen = $state(false);
+  let exportEnded = $state(false);
   const list = $derived(sessions.filter((s) => showArchived || s.status !== 'archived'));
 </script>
 
@@ -292,10 +297,24 @@
                   onclick={() => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
                   >{t.host.duplicate}</Button
                 >{/if}
+              <Button
+                variant="ghost"
+                onclick={() => {
+                  exportFor = s;
+                  exportEnded = false;
+                  exportOpen = true;
+                }}><Icon name="download" /> {t.report.export}</Button
+              >
               {#if s.status === 'live'}
                 <Button
                   variant="ghost"
-                  onclick={() => act(() => api.updateSession(s.id, { status: 'ended' }))}>{t.host.end}</Button
+                  onclick={() =>
+                    act(async () => {
+                      await api.updateSession(s.id, { status: 'ended' });
+                      exportFor = s;
+                      exportEnded = true;
+                      exportOpen = true;
+                    })}>{t.host.end}</Button
                 >
               {:else}
                 <Button variant="ghost" onclick={() => act(() => api.updateSession(s.id, { status: 'live' }))}
@@ -331,6 +350,17 @@
     </p>
   {/if}
 </main>
+
+<Dialog bind:open={exportOpen} title={t.report.dialogTitle}>
+  {#if exportFor}
+    <div class="flex flex-col gap-3">
+      {#if exportEnded}<p class="m-0 font-semibold text-ok" role="status">✓ {t.report.ended}</p>{/if}
+      <p class="m-0 font-bold break-words">{exportFor.title}</p>
+      <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.report.hint}</p>
+      <ExportButtons sid={exportFor.id} onnavigate={() => (exportOpen = false)} />
+    </div>
+  {/if}
+</Dialog>
 
 <Confirm
   bind:open={delOpen}

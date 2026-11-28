@@ -5,3 +5,4 @@ export * from './csv';
 export * from './joincode';
 export * from './names';
 export * from './templates';
+export * from './xlsx';

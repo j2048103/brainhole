@@ -13,6 +13,7 @@
   import Toggle from '../../lib/ui/Toggle.svelte';
   import TextArea from '../../lib/ui/TextArea.svelte';
   import Field from '../../lib/ui/Field.svelte';
+  import ExportButtons from '../../lib/ui/ExportButtons.svelte';
 
   let {
     room,
@@ -162,13 +163,9 @@
       {/each}
     </div>
   {/if}
-  <div class="flex flex-wrap gap-2 border-t border-border pt-3">
-    <Button onclick={() => router.go(`/host/${sid}/report`)}><Icon name="print" /> {t.report.open}</Button>
-    <Button variant="secondary" onclick={() => api.download(api.exportUrl(sid))}
-      ><Icon name="download" /> {t.host.exportAll}</Button
-    >
-    <Button variant="secondary" onclick={() => api.download(api.exportJsonUrl(sid))}
-      ><Icon name="download" /> {t.host.exportJson}</Button
-    >
+  <div class="flex flex-col gap-2 border-t border-border pt-3">
+    <h3 class="m-0 font-bold">{t.report.export}</h3>
+    <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.report.hint}</p>
+    <ExportButtons {sid} />
   </div>
 </div>

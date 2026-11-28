@@ -90,6 +90,21 @@
     const w = agg as WordAgg | null;
     return w ? { ...w, words: w.words.filter((x) => !x.hidden) } : null;
   };
+  let busy = $state(false);
+  let note = $state('');
+  async function pdf() {
+    if (!rep) return;
+    busy = true;
+    note = '';
+    try {
+      const { downloadReportPdf } = await import('../lib/reportPdf');
+      await downloadReportPdf(sid, $state.snapshot(rep) as Report);
+    } catch {
+      note = t.report.failed;
+    } finally {
+      busy = false;
+    }
+  }
   const date = (n: number) => new Date(n).toLocaleString('zh-TW');
 </script>
 
@@ -97,8 +112,17 @@
   <div class="no-print flex flex-wrap items-center gap-2">
     <Button variant="ghost" onclick={() => router.go(`/host/${sid}`)}>{t.report.back}</Button>
     <span class="flex-1"></span>
-    <Button disabled={!rep} onclick={() => print()}>{t.report.print}</Button>
+    <Button disabled={!rep || busy} aria-busy={busy} onclick={pdf}
+      ><Icon name="download" /> {busy ? t.report.making : t.report.pdf}</Button
+    >
+    <Button variant="secondary" onclick={() => api.download(api.exportXlsxUrl(sid))}
+      ><Icon name="download" /> {t.report.excel}</Button
+    >
+    <Button variant="ghost" disabled={!rep} onclick={() => print()}
+      ><Icon name="print" /> {t.report.print}</Button
+    >
   </div>
+  {#if note}<p class="no-print m-0 font-semibold text-danger" role="alert">⚠ {note}</p>{/if}
   <p class="no-print m-0 text-muted">{t.report.printHint}</p>
 
   {#if err}

@@ -69,6 +69,7 @@ export const newJoinCode = async (id: string) =>
 export const exportUrl = (id: string, aid?: string) =>
   aid ? `/api/sessions/${id}/export/${aid}.csv` : `/api/sessions/${id}/export.csv`;
 export const exportJsonUrl = (id: string) => `/api/sessions/${id}/export.json`;
+export const exportXlsxUrl = (id: string) => `/api/sessions/${id}/export.xlsx`;
 
 /* ---------- 第 2 階段：議程範本、共同講師、報告 ---------- */
 export const listTemplates = async () => TemplateRow.array().parse(await call('GET', '/api/templates'));
