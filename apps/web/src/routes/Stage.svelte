@@ -16,6 +16,7 @@
   import Result from '../activities/Result.svelte';
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import PickOverlay from '../lib/live/PickOverlay.svelte';
+  import SpotOverlay from '../lib/live/SpotOverlay.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -88,6 +89,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <EmoteLayer {room} big />
+  <SpotOverlay {room} />
   <PickOverlay {room} />
   {#if !act}
     <main
@@ -113,6 +115,12 @@
           ● {t.online} <b>{room.byRole.participant}</b>
           {t.people}
         </div>
+        {#if room.session?.wall}
+          <div class="flex items-center gap-2 text-[length:var(--fs-stage-body)] font-semibold text-primary-ink">
+            <Icon name="qa" />
+            {t.wall.stageHint}
+          </div>
+        {/if}
         <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
         <img src={waitingArt} alt="" draggable="false" class="block h-[24vh] w-auto self-start" />
       </div>
@@ -127,6 +135,11 @@
               ><Icon name={act.type} /> {t.type[act.type]}</span
             >
             {t.status[act.status]}
+            {#if room.session?.wall && room.session.wall !== act.id}
+              <span class="flex items-center gap-1 font-semibold text-primary-ink"
+                ><Icon name="qa" /> {t.wall.stageHint}</span
+              >
+            {/if}
           </div>
           <h1 class="text-[length:var(--fs-stage-title)] leading-tight break-words">
             {activityHeadline(act) || t.type[act.type]}

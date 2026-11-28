@@ -64,6 +64,9 @@ export class RoomClient {
   editing = $state<Record<string, string>>({});
   /** 收到現狀的次數（重連後元件可以據此重設） */
   viewVersion = $state(0);
+  /** 提問牆（學員隨時可以提問）：活動資訊與問題 */
+  wallInfo = $state<ActivityInfo | null>(null);
+  wallItems = $state<Record<string, TextItem>>({});
 
   private ws: WebSocket | null = null;
   private attempt = 0;
@@ -78,6 +81,17 @@ export class RoomClient {
     void this.connect();
     addEventListener('online', this.onOnline);
     document.addEventListener('visibilitychange', this.onVisible);
+  }
+
+  /** 提問牆的活動（學員從 state.wall 拿；講師從議程找） */
+  get wall(): ActivityInfo | null {
+    const id = this.session?.wall;
+    if (!id) return null;
+    if (this.wallInfo?.id === id) return this.wallInfo;
+    return this.agenda.find((a) => a.id === id) ?? null;
+  }
+  get wallList(): TextItem[] {
+    return Object.values(this.wallItems);
   }
 
   /** 目前活動（學員與舞台）；講師是正在看的活動 */
@@ -168,6 +182,8 @@ export class RoomClient {
         this.session = m.session;
         this.agenda = m.agenda as ActivityInfo[];
         this.you = m.you;
+        if (m.wall !== undefined) this.wallInfo = (m.wall as ActivityInfo | null) ?? null;
+        if (!m.session.wall) this.wallItems = {};
         if (m.you.pulse !== undefined)
           this.myPulse = m.you.pulse ? { v: m.you.pulse.v, at: Date.now() - m.you.pulse.age } : null;
         if (first) {
@@ -188,15 +204,26 @@ export class RoomClient {
         const items: Record<string, Item> = {};
         for (const it of m.view.items ?? []) items[it.id] = it;
         this.items = items;
+        if (m.view.aid === this.session?.wall) this.wallItems = { ...items } as Record<string, TextItem>;
         this.drag = {};
         this.editing = {};
         this.viewVersion++;
+        break;
+      }
+      case 'wall': {
+        const items: Record<string, TextItem> = {};
+        for (const it of m.view.items ?? []) items[it.id] = it as TextItem;
+        this.wallItems = items;
         break;
       }
       case 'agg':
         if (m.aid === this.aid) this.agg = m.agg;
         break;
       case 'items':
+        if (m.aid === this.session?.wall) {
+          for (const it of m.up) this.wallItems[it.id] = it as TextItem;
+          for (const id of m.rm) delete this.wallItems[id];
+        }
         if (m.aid !== this.aid) return;
         for (const it of m.up) {
           this.items[it.id] = it;

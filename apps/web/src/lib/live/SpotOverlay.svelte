@@ -1,0 +1,67 @@
+<script lang="ts">
+  /** 舞台：講師按「投影這題」時，把那則提問放大蓋在畫面上；講師收起或點一下就消失。 */
+  import Icon from '../ui/Icon.svelte';
+  import type { RoomClient } from '../room.svelte';
+  import { t } from '../strings';
+
+  let { room }: { room: RoomClient } = $props();
+  const spot = $derived(room.session?.spot ?? null);
+  let dismissed = $state(0);
+</script>
+
+{#if spot && spot.at !== dismissed}
+  <button
+    type="button"
+    class="no-select fixed inset-0 z-40 grid place-items-center border-0 bg-[var(--c-overlay)] p-[4vw] text-left"
+    onclick={() => (dismissed = spot.at)}
+    aria-label={t.close}
+  >
+    <div
+      class="spot card relative w-[min(92vw,1400px)] rounded-[var(--radius-lg)] border-2 border-border bg-surface px-[5vw] py-[6vh] shadow-2xl"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="tape" aria-hidden="true"></span>
+      <div class="flex items-center gap-3 text-[length:var(--fs-stage-body)] font-semibold text-muted">
+        <Icon name="qa" />
+        {t.wall.stageLabel}
+      </div>
+      <p
+        class="m-0 mt-[2vh] font-display text-[clamp(36px,5.2vw,112px)] leading-snug font-bold break-words whitespace-pre-wrap text-text"
+      >
+        {spot.text}
+      </p>
+      {#if spot.likes}
+        <div class="mt-[3vh] text-[length:var(--fs-stage-body)] font-bold text-primary-ink">
+          ▲ {spot.likes} {t.qa.upvote}
+        </div>
+      {/if}
+    </div>
+  </button>
+{/if}
+
+<style>
+  .spot {
+    animation: rise 0.35s ease-out;
+  }
+  .tape {
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    width: 160px;
+    height: 34px;
+    transform: translateX(-50%) rotate(-2deg);
+    background: color-mix(in oklab, var(--c-primary) 30%, transparent);
+  }
+  @keyframes rise {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .spot {
+      animation: none;
+    }
+  }
+</style>

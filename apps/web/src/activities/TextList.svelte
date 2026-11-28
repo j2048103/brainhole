@@ -8,6 +8,7 @@
   import { ackMessage, type RoomClient } from '../lib/room.svelte';
   import { t } from '../lib/strings';
   import Button from '../lib/ui/Button.svelte';
+  import Icon from '../lib/ui/Icon.svelte';
   import TextArea from '../lib/ui/TextArea.svelte';
 
   let {
@@ -16,18 +17,24 @@
     role,
     big = false,
     limit = 0,
+    source,
   }: {
     act: ActivityInfo;
     room: RoomClient;
     role: 'host' | 'stage' | 'participant';
     big?: boolean;
     limit?: number;
+    /** 提問牆：用另外收到的問題（不是目前活動） */
+    source?: TextItem[];
   } = $props();
 
   const qa = $derived(act.type === 'qa');
+  /** 先審後上：藏起來的新問題是「待審核」 */
+  const moderated = $derived(qa && (act.config as { moderate?: boolean }).moderate === true);
+  const spot = $derived(room.session?.spot ?? null);
   let sort = $state<'top' | 'new'>('top');
   const list = $derived.by(() => {
-    const all = room.textItems.slice();
+    const all = (source ?? room.textItems).slice();
     all.sort((a, b) => {
       if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
       if (qa && a.answered !== b.answered) return a.answered ? 1 : -1;
@@ -98,7 +105,10 @@
           <div class="mb-1 flex flex-wrap gap-2 text-[length:var(--fs-small)] font-semibold">
             {#if it.pinned}<span class="text-primary-ink">📌 {t.host.pin}</span>{/if}
             {#if it.answered}<span class="text-ok">✓ {t.host.answered}</span>{/if}
-            {#if it.hidden}<span class="text-warn">🙈 {t.host.hidden}</span>{/if}
+            {#if it.hidden}<span class="text-warn"
+                >{moderated ? `⏳ ${t.qa.pending}` : `🙈 ${t.host.hidden}`}</span
+              >{/if}
+            {#if spot?.id === it.id}<span class="text-primary-ink">📣 {t.qa.spotOn}</span>{/if}
           </div>
         {/if}
         {#if editing === it.id}
@@ -142,6 +152,20 @@
         {/if}
         {#if role === 'host'}
           <div class="mt-2 flex flex-wrap gap-1">
+            {#if moderated && it.hidden}
+              <Button variant="primary" onclick={() => mod(it, { hidden: false })}>{t.qa.approve}</Button>
+            {/if}
+            {#if !it.hidden}
+              <Button
+                variant={spot?.id === it.id ? 'primary' : 'secondary'}
+                onclick={() =>
+                  room.send({
+                    t: 'host.session',
+                    patch: { spot: spot?.id === it.id ? null : { aid: act.id, id: it.id } },
+                  })}
+                ><Icon name="present" /> {spot?.id === it.id ? t.qa.spotOff : t.qa.spot}</Button
+              >
+            {/if}
             <Button variant="ghost" onclick={() => mod(it, { pinned: !it.pinned })}
               >{it.pinned ? t.host.unpin : t.host.pin}</Button
             >
@@ -150,9 +174,11 @@
                 >{it.answered ? '↺' : t.host.markAnswered}</Button
               >
             {/if}
-            <Button variant="ghost" onclick={() => mod(it, { hidden: !it.hidden })}
-              >{it.hidden ? t.host.unhide : t.host.hide}</Button
-            >
+            {#if !(moderated && it.hidden)}
+              <Button variant="ghost" onclick={() => mod(it, { hidden: !it.hidden })}
+                >{it.hidden ? t.host.unhide : t.host.hide}</Button
+              >
+            {/if}
             <Button variant="ghost" onclick={() => mod(it, { remove: true })}>{t.delete}</Button>
           </div>
         {/if}

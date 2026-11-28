@@ -1,6 +1,6 @@
 <script lang="ts">
   /** 開放問答卡與 QA 的學員作答：寫下回覆或提問，下方看到大家的內容。 */
-  import type { ActivityInfo, OpenTextConfig, QaConfig } from '@irs/shared';
+  import type { ActivityInfo, OpenTextConfig, QaConfig, TextItem } from '@irs/shared';
   import { TEXT_MAX } from '@irs/shared';
   import Button from '../lib/ui/Button.svelte';
   import TextArea from '../lib/ui/TextArea.svelte';
@@ -10,10 +10,10 @@
   import Submit from './Submit.svelte';
   import TextList from './TextList.svelte';
 
-  let { act, room }: { act: ActivityInfo; room: RoomClient } = $props();
+  let { act, room, source }: { act: ActivityInfo; room: RoomClient; source?: TextItem[] } = $props();
   const qa = $derived(act.type === 'qa');
   const cfg = $derived(act.config as OpenTextConfig | QaConfig);
-  const mineCount = $derived(room.textItems.filter((x) => x.own).length);
+  const mineCount = $derived((source ?? room.textItems).filter((x) => x.own).length);
   const left = $derived(Math.max(0, cfg.perPerson - mineCount));
   const open = $derived(act.status === 'open');
   const dk = $derived(`tx.${act.id}`);
@@ -37,6 +37,9 @@
 </script>
 
 <div class="flex flex-col gap-4">
+  {#if qa && (cfg as QaConfig).anonymous}
+    <p class="m-0 text-[length:var(--fs-small)] text-muted">🔒 {t.qa.anonNotice}</p>
+  {/if}
   {#if open && left > 0}
     <form class="flex flex-col gap-2" onsubmit={submit}>
       <TextArea
@@ -54,5 +57,8 @@
     </form>
   {/if}
   <Submit state={st} error={err} />
-  <TextList {act} {room} role="participant" />
+  {#if st === 'sent' && qa && (cfg as QaConfig).moderate}
+    <p class="m-0 text-[length:var(--fs-small)] font-semibold text-ok" role="status">{t.qa.pendingHint}</p>
+  {/if}
+  <TextList {act} {room} role="participant" {source} />
 </div>

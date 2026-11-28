@@ -26,12 +26,15 @@
   import PulseMeter from '../lib/live/PulseMeter.svelte';
   import PickDialog from '../lib/live/PickDialog.svelte';
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
+  import WallDialog from '../lib/live/WallDialog.svelte';
 
   let picking = $state(false);
+  let walling = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
   const room = new RoomClient(() => api.hostTicket(sid));
+  const wallTodo = $derived(room.wallList.filter((x) => !x.answered).length);
   onDestroy(() => {
     room.close();
     prefs.useSession(null);
@@ -140,6 +143,12 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button variant="secondary" onclick={() => (walling = true)}
+          ><Icon name="qa" /> {t.wall.title}{#if room.session?.wall && wallTodo}<span
+              class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
+              >{wallTodo}</span
+            >{/if}</Button
+        >
         <Button variant="secondary" onclick={() => (picking = true)}
           ><Icon name="dice" /> {t.pick.open}</Button
         >
@@ -239,6 +248,7 @@
     </main>
 
     <PickDialog {room} bind:open={picking} />
+    <WallDialog {room} bind:open={walling} />
     <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"

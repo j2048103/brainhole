@@ -75,6 +75,13 @@
       {note}
     </p>{/if}
   <Field label={t.host.title} bind:value={title} maxlength={80} />
+  {#if act.type === 'qa'}
+    <Toggle
+      label={t.qa.wallToggle}
+      checked={room.session?.wall === act.id}
+      onchange={(v) => room.send({ t: 'host.session', patch: { wall: v ? act.id : null } })}
+    />
+  {/if}
   <Editor bind:config type={act.type} />
   <fieldset class="m-0 flex flex-col border-0 border-t border-border p-0 pt-3">
     <legend class="sr-only">{t.host.settings}</legend>
