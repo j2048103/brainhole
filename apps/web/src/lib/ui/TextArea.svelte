@@ -7,6 +7,7 @@
     error = '',
     id = 'ta-' + Math.random().toString(36).slice(2, 8),
     srLabel = false,
+    big = false,
     ...rest
   }: HTMLTextareaAttributes & {
     label: string;
@@ -14,6 +15,7 @@
     hint?: string;
     error?: string;
     srLabel?: boolean;
+    big?: boolean;
   } = $props();
 </script>
 
@@ -24,7 +26,9 @@
     bind:value
     aria-invalid={error ? 'true' : undefined}
     aria-describedby={hint || error ? id + '-d' : undefined}
-    class="min-h-[calc(var(--tap)*2)] rounded-[var(--radius)] border-2 border-border bg-surface p-3 text-text outline-none focus:border-primary"
+    class="min-h-[calc(var(--tap)*2)] rounded-[var(--radius)] border-2 border-border bg-surface p-3 text-text outline-none focus:border-primary {big
+      ? 'min-h-[28dvh] text-[length:var(--fs-button)]'
+      : ''}"
     {...rest}
   ></textarea>
   {#if error}

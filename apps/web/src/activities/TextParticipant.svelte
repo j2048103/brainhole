@@ -48,7 +48,8 @@
         placeholder={qa ? t.qa.placeholder : t.opentext.placeholder}
         bind:value={text}
         maxlength={TEXT_MAX}
-        rows={3}
+        rows={5}
+        big
         hint="{text.length} / {TEXT_MAX}"
       />
       <Button type="submit" size="lg" block disabled={!text.trim() || st === 'sending'}
