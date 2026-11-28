@@ -168,7 +168,7 @@ export const helpTools: HelpTip[] = [
   {
     id: 'cert',
     img: 'tool-cert',
-    alt: '研習證明（橫式 A4）與活動報告裡的「研習成果摘要」頁',
+    alt: '研習證明設定：預覽上點選姓名、用滑桿調大小，下方是「已公布」狀態',
     title: '🎓 研習證明與成果報告',
     points: [
       '按上方「研習證明」，填主辦單位、時數、日期、簽署人。',
@@ -181,7 +181,7 @@ export const helpTools: HelpTip[] = [
     id: 'cert-phone',
     img: 'tool-cert-phone',
     phone: true,
-    alt: '學員手機等待畫面出現「下載研習證明」按鈕',
+    alt: '學員手機上的研習證明視窗：確認姓名後按「下載研習證明」',
     title: '學員自己下載證明',
     points: [
       '按「確認公布」後，學員手機會出現「下載研習證明」按鈕。',

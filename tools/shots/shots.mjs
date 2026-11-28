@@ -161,6 +161,8 @@ await (
     const first = p.getByText('今天最想學會哪一招？').first();
     if (await first.count()) await first.click();
     await sleep(500);
+    // 說明頁用：只截一個畫面高的控制台
+    await p.screenshot({ path: `${OUT}/h-console.png` });
     const add = p.getByRole('button', { name: /新增活動/ }).first();
     if (await add.count()) await add.click();
     await sleep(400);
