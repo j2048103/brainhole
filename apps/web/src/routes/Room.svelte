@@ -68,7 +68,7 @@
     class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-3 px-4 py-3 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
     <header class="flex items-center gap-2">
-      <Brand size={26} />
+      <Brand size={34} phone={34} />
       <span class="flex-1"></span>
       <span class="chip flex items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
         ><Icon name="users" />

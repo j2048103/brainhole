@@ -90,7 +90,7 @@
 
 <main class="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 px-4 py-6">
   <header class="toolbar flex flex-wrap items-center justify-between gap-3">
-    <a href="/" use:link class="no-underline"><Brand size={40} /></a>
+    <a href="/" use:link class="no-underline"><Brand size={56} /></a>
     {#if me}
       <h1 class="sr-only">{t.host.mySessions}</h1>
       <div class="flex flex-wrap items-center gap-2">

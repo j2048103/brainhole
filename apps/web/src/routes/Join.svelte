@@ -71,7 +71,9 @@
 </script>
 
 <main class="mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col justify-center gap-6 px-4 py-8">
-  <div class="flex items-start justify-between gap-3"><Brand size={48} tagline /><LangSwitch /></div>
+  <div class="flex items-start justify-between gap-3">
+    <Brand size={60} phone={52} tagline /><LangSwitch />
+  </div>
   <Card>
     {#if loadErr}
       <div class="flex flex-col gap-4">

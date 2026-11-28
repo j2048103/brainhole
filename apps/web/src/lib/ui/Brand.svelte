@@ -1,16 +1,20 @@
 <script lang="ts">
-  /** 品牌：標誌＋手寫感字標「腦洞」＋英文小字。 */
+  /** 品牌：標誌＋字標「腦洞」＋英文小字。手機上自動縮小一點（phone，預設最多 44px），免得把頁首擠成好幾行。 */
   import LogoMark from './LogoMark.svelte';
   import { t } from '../strings';
-  let { size = 40, tagline = false }: { size?: number; tagline?: boolean } = $props();
+  let {
+    size = 40,
+    phone = Math.min(size, 44),
+    tagline = false,
+  }: { size?: number; phone?: number; tagline?: boolean } = $props();
 </script>
 
-<div class="no-select flex items-center gap-2.5">
-  <LogoMark {size} />
+<div class="brand no-select flex items-center gap-2.5" style="--s:{size}px;--sp:{phone}px">
+  <span class="mark"><LogoMark {size} /></span>
   <div class="leading-tight">
     <div class="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span class="font-display font-bold text-text" style="font-size:{size * 0.62}px">{t.brand}</span>
-      <span class="en text-muted" style="font-size:{Math.max(11, size * 0.28)}px">{t.brandEn}</span>
+      <span class="zh font-display font-bold text-text">{t.brand}</span>
+      <span class="en text-muted">{t.brandEn}</span>
     </div>
     {#if tagline}
       <div class="text-[length:var(--fs-small)] text-muted">{t.tagline}</div>
@@ -19,7 +23,29 @@
 </div>
 
 <style>
+  .brand {
+    --b: var(--s);
+  }
+  @media (max-width: 639.98px) {
+    .brand {
+      --b: var(--sp);
+    }
+  }
+  .mark {
+    display: block;
+    flex: none;
+    width: var(--b);
+    height: var(--b);
+  }
+  .mark :global(video) {
+    width: 100%;
+    height: 100%;
+  }
+  .zh {
+    font-size: calc(var(--b) * 0.66);
+  }
   .en {
+    font-size: max(11px, calc(var(--b) * 0.3));
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;

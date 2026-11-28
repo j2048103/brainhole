@@ -88,7 +88,7 @@
 
 <main class="help mx-auto flex min-h-dvh max-w-5xl flex-col gap-8 px-4 py-6">
   <header class="toolbar flex flex-wrap items-center justify-between gap-3">
-    <a href="/" use:link class="no-underline"><Brand size={40} /></a>
+    <a href="/" use:link class="no-underline"><Brand size={56} /></a>
     <a href="/host" use:link class="font-semibold text-primary-ink underline">{t.host.mySessions}</a>
   </header>
   <div class="flex flex-col gap-3">

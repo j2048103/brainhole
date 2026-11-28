@@ -109,7 +109,7 @@
         onclick={() => (bigQr = true)}>{@html qr}</button
       >
       <div class="flex flex-col gap-[2vh]">
-        <Brand size={56} />
+        <Brand size={64} />
         <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
         <div class="font-display text-[length:var(--fs-stage-title)] leading-tight font-bold">
           {room.session?.status === 'ended' ? t.endSession.thanks : t.waiting}

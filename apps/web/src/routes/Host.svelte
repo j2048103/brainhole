@@ -159,7 +159,7 @@
         type="button"
         class="border-0 bg-transparent p-0"
         aria-label={t.host.mySessions}
-        onclick={() => router.go('/host')}><Brand size={32} /></button
+        onclick={() => router.go('/host')}><Brand size={44} /></button
       >
       <div class="min-w-[min(100%,16rem)] flex-1">
         <div class="truncate font-bold">{room.session?.title ?? ''}</div>
