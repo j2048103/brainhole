@@ -1283,8 +1283,9 @@ async function main() {
     (e) => String(e),
   );
   const it0 = () => bots[0].items.get(target);
-  await waitFor(() => it0()?.votes === N - 1, 3000);
   const expectG = (bots.slice(1).reduce((n, _, i) => n + (i % 2 ? 4 : 5), 0) - 5 + 1) / (N - 1);
+  // 改分的回覆可能比最後一票晚到：等改分的人自己也看到新分數
+  await waitFor(() => it0()?.votes === N - 1 && bots[1].items.get(target)?.mystar === 1, 3000);
   const mineStar = bots[1].items.get(target)?.mystar;
   check(
     '作品牆：互評星星',
