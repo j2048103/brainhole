@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+/**
+ * 正式站上線檢查：用壓測帳號建立一個檢查用場次，截首頁、說明頁、學員手機、投影（等待、投票、文字雲），
+ * 並檢查新版檔案（sw.js 版本、圖示、插圖）都拿得到、頁面沒有錯誤。跑完刪掉場次。
+ * 用法（GitHub Actions → Live check）：LOADTEST_KEY=… node tools/shots/live-check.mjs --url https://irs.winnie.tw reports/live
+ */
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+const req = createRequire(execSync('npm root -g').toString().trim() + '/');
+const { chromium } = req('playwright');
+
+const args = process.argv.slice(2);
+const OUT = args.find((a) => !a.startsWith('--') && !a.startsWith('http')) ?? 'reports/live';
+const BASE = args[args.indexOf('--url') + 1]?.startsWith('http')
+  ? args[args.indexOf('--url') + 1]
+  : 'https://irs.winnie.tw';
+const WS = BASE.replace(/^http/, 'ws');
+const KEY = process.env.LOADTEST_KEY || '';
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let cookie = '';
+async function api(method, path, body, ck = cookie, extra = {}) {
+  const r = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(ck ? { cookie: ck } : {}), ...extra },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${await r.text()}`);
+  for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) cookie = c.split(';')[0];
+  return r.json();
+}
+
+function bot(token) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`${WS}/ws?token=${encodeURIComponent(token)}`);
+    const acks = new Map();
+    let n = 0;
+    const b = {
+      op: (msg) =>
+        new Promise((res, rej) => {
+          const op = 'o' + ++n + Math.random().toString(36).slice(2, 6);
+          acks.set(op, { res, rej });
+          ws.send(JSON.stringify({ ...msg, op }));
+        }),
+      close: () => ws.close(),
+    };
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: 2 }));
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'state' && !b.ready) {
+        b.ready = true;
+        resolve(b);
+      }
+      if (m.t === 'ack') (acks.get(m.op)?.res(m), acks.delete(m.op));
+      if (m.t === 'err' && m.op) (acks.get(m.op)?.rej(new Error(m.code)), acks.delete(m.op));
+    };
+  });
+}
+
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? '✅' : '❌'} ${name}${detail ? ' — ' + detail : ''}`);
+};
+
+// 1. 新版檔案
+const sw = await (await fetch(BASE + '/sw.js')).text();
+const swVer = sw.match(/brainhole-v\d+/)?.[0] ?? '?';
+const want = readFileSync(new URL('../../apps/web/public/sw.js', import.meta.url), 'utf8').match(
+  /brainhole-v\d+/,
+)?.[0];
+check('sw.js 版本', swVer === want, `正式站 ${swVer}，程式碼 ${want}`);
+const pre = [...sw.matchAll(/'(\/[^']+\.(?:png|ico))'/g)].map((m) => m[1]);
+for (const p of pre) {
+  const r = await fetch(BASE + p);
+  check('圖示 ' + p, r.ok && Number(r.headers.get('content-length') ?? 1) > 0, String(r.status));
+}
+
+// 2. 建立檢查場次
+await api('POST', '/api/auth/loadtest', undefined, '', { 'x-loadtest-key': KEY });
+const s = await api('POST', '/api/sessions', {
+  title: '上線檢查（自動刪除）',
+  mode: 'anonymous',
+  theme: 'coral',
+});
+const host = await bot((await api('POST', `/api/sessions/${s.id}/ticket`)).token);
+const stageTok = (await api('POST', `/api/sessions/${s.id}/stage`, {})).token;
+const hop = async (m) => (await sleep(400), host.op(m));
+const poll = await hop({
+  t: 'host.add',
+  type: 'poll',
+  title: '',
+  config: { question: '今天的步調如何？', options: ['剛好', '有點快', '有點慢'] },
+});
+const wc = await hop({
+  t: 'host.add',
+  type: 'wordcloud',
+  title: '',
+  config: { question: '用一個詞形容你的班級', perPerson: 3 },
+});
+await hop({ t: 'host.status', aid: poll.id, status: 'open' });
+await hop({ t: 'host.status', aid: wc.id, status: 'open' });
+const joins = await Promise.all(
+  Array.from({ length: 10 }, () => api('POST', '/api/join', { code: s.code }, '')),
+);
+const bots = await Promise.all(joins.map((j) => bot(j.token)));
+await Promise.all(
+  bots.map((b, i) => b.op({ t: 'submit', aid: poll.id, data: { choices: [[0, 0, 1, 0, 2][i % 5]] } })),
+);
+const WORDS = ['團結', '活潑', '有創意', '好奇', '溫暖', '團結', '活潑', '團結', '認真', '熱情'];
+await Promise.all(bots.map((b, i) => b.op({ t: 'submit', aid: wc.id, data: { word: WORDS[i] } })));
+
+// 3. 截圖
+const browser = await chromium.launch();
+const errors = [];
+const page = async (opts, url) => {
+  const c = await browser.newContext({ colorScheme: 'light', ...opts });
+  const p = await c.newPage();
+  p.on('pageerror', (e) => errors.push(`${url}: ${e.message}`));
+  p.on('console', (m) => m.type() === 'error' && errors.push(`${url}: ${m.text()}`));
+  await p.goto(BASE + url);
+  await sleep(1500);
+  return p;
+};
+const shot = async (p, name) => {
+  await sleep(1200);
+  await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
+  console.log('📸', name);
+};
+const imgsOk = (p) =>
+  p.evaluate(() => [...document.images].filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src));
+const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+const proj = { viewport: { width: 1600, height: 900 } };
+const desk = { viewport: { width: 1440, height: 900 } };
+
+const home = await page(phone, '/');
+await shot(home, 'phone-home');
+let bad = await imgsOk(home);
+check('首頁插圖都載入', !bad.length, bad.join(' '));
+const fav = await home.evaluate(() =>
+  [...document.querySelectorAll('link[rel~=icon],link[rel=apple-touch-icon]')].map((l) =>
+    l.getAttribute('href'),
+  ),
+);
+check(
+  '網頁圖示是新檔名',
+  fav.every((h) => /-v\d+\./.test(h) && pre.includes(h)),
+  fav.join(' '),
+);
+const footer = await home.evaluate(() => document.body.innerText);
+check('頁尾兩行', footer.includes('Winnie EdTech Lab') && footer.includes('專業讓你稱職 熱情使你傑出'));
+
+const help = await page(desk, '/help');
+await shot(help, 'desk-help');
+await help.evaluate(() => window.scrollTo(0, 900));
+await help.evaluate(() =>
+  Promise.all([...document.images].map((i) => ((i.loading = 'eager'), i.decode().catch(() => {})))),
+);
+await shot(help, 'desk-help-2');
+bad = await imgsOk(help);
+check('說明頁截圖都載入', !bad.length, bad.join(' '));
+
+const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
+await shot(st, 'stage-wait');
+bad = await imgsOk(st);
+check('投影等待頁插圖載入', !bad.length, bad.join(' '));
+
+const stu = await page(phone, `/j/${s.code}`);
+const enter = stu
+  .getByRole('button')
+  .filter({ hasText: /進入|加入|開始/ })
+  .first();
+if (await enter.count()) await enter.click();
+await sleep(1500);
+await shot(stu, 'phone-waiting');
+bad = await imgsOk(stu);
+check('學員等待畫面插圖載入', !bad.length, bad.join(' '));
+
+await hop({ t: 'host.current', aid: poll.id });
+await shot(st, 'stage-poll');
+await shot(stu, 'phone-poll');
+check('學員看到投票', (await stu.getByText('今天的步調如何？').count()) > 0);
+
+await hop({ t: 'host.current', aid: wc.id });
+await shot(st, 'stage-wordcloud');
+await shot(stu, 'phone-wordcloud');
+const cloudWords = await st.evaluate(() => document.body.innerText);
+check(
+  '投影文字雲有詞',
+  ['團結', '活潑', '溫暖'].every((w) => cloudWords.includes(w)),
+);
+
+check('頁面沒有錯誤', !errors.length, errors.slice(0, 5).join(' | '));
+
+await browser.close();
+bots.forEach((b) => b.close());
+host.close();
+await api('DELETE', `/api/sessions/${s.id}`).catch(() => {});
+writeFileSync(`${OUT}/result.json`, JSON.stringify(results, null, 2));
+const fails = results.filter((r) => !r.ok).length;
+console.log(fails ? `❌ ${fails} 項沒過` : '✅ 全部通過');
+process.exit(fails ? 1 : 0);
