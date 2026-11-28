@@ -1193,6 +1193,36 @@ async function main() {
     `下一步依序：${n2.id === fB.id && n3.id === fC.id ? '是' : '否'}；離開的投票被截止：${st2[fB.id]}，說明頁保持：${st2[fA.id]}；休息自動計時 ${Math.round(tl / 1000)} 秒；最後一步之後回到等待畫面：${host.state.session.current === null ? '是' : '否'}`,
   );
   await host.op({ t: 'host.timer', action: 'hide' });
+  await waitFor(() => bots.every((b) => tm(b) == null), 2000);
+  // 活動限時：講師按「停止倒數」→ 活動繼續開放，不會自動截止
+  const cd = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    common: { timeLimit: 4 },
+    config: { question: '限時投票', options: ['a', 'b'] },
+  });
+  await host.op({ t: 'host.status', aid: cd.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: cd.id });
+  const cdOf = (b) => b.state?.agenda?.find((a) => a.id === cd.id);
+  await waitFor(() => bots.every((b) => cdOf(b)?.closesAt), 1500);
+  const hadCd = bots.filter((b) => cdOf(b)?.closesAt).length;
+  const stuStop = await bots[0].op({ t: 'host.countdown', aid: cd.id, action: 'stop' }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  await host.op({ t: 'host.countdown', aid: cd.id, action: 'stop' });
+  await sleep(4200);
+  check(
+    '計時器結束、活動停止倒數',
+    bots.every((b) => tm(b) == null) &&
+      hadCd === N &&
+      bots.every((b) => cdOf(b)?.closesAt == null && cdOf(b)?.status === 'open') &&
+      /forbidden/.test(stuStop),
+    `結束計時後每台都收起：${bots.every((b) => tm(b) == null) ? '是' : '否'}；看到倒數 ${hadCd}/${N}；停止倒數後過了限時仍開放：${bots.filter((b) => cdOf(b)?.status === 'open').length}/${N}；學員停止倒數：${/forbidden/.test(stuStop) ? '被拒絕' : stuStop}`,
+  );
+  await host.op({ t: 'host.status', aid: cd.id, status: 'closed' });
+  await host.op({ t: 'host.current', aid: null });
 
   // 23. 作品牆：全班同時上傳照片（原圖＋縮圖）、每人限 1 件、互評星星、不能評自己、刪除連圖片一起刪
   await sleep(1100);

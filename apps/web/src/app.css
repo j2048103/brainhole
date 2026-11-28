@@ -339,6 +339,22 @@
 .font-display {
   font-family: var(--font-display);
 }
+/* 文字連結樣式的按鈕 */
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--c-on-primary-soft);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 
 /* PWA：長按不選字／不跳拷貝選單（輸入框除外） */
 button,

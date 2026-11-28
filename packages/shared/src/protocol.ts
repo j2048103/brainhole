@@ -155,6 +155,8 @@ export const HostUpdate = z.object({
 export const HostRemove = z.object({ t: z.literal('host.remove'), op, aid });
 export const HostMove = z.object({ t: z.literal('host.move'), op, aid, to: z.number().int().min(0) });
 export const HostStatus = z.object({ t: z.literal('host.status'), op, aid, status: ActivityStatus });
+/** 停止活動的限時倒數（活動維持開放，不會自動截止） */
+export const HostCountdown = z.object({ t: z.literal('host.countdown'), op, aid, action: z.literal('stop') });
 /** 切換目前活動（所有學員與舞台同步跳轉）；null = 回等待畫面 */
 export const HostCurrent = z.object({ t: z.literal('host.current'), op, aid: aid.nullable() });
 /** 審核：隱藏、置頂、標記已回答、鎖定、刪除任何內容 */
@@ -212,7 +214,7 @@ export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
 /* ---------- 研習工具：大計時器、流程 ---------- */
 /**
  * 整場共用的大計時器（和活動的限時分開）：start 從 secs 開始倒數；pause/resume；
- * add 加減 secs 秒；reset 回到原本的秒數並暫停；hide 收起；big 切換舞台全螢幕。
+ * add 加減 secs 秒；reset 回到原本的秒數並暫停；hide 結束並收起；big 切換舞台全螢幕。
  */
 export const HostTimer = z.object({
   t: z.literal('host.timer'),
@@ -260,6 +262,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HostGroups,
   HostTimer,
   HostNext,
+  HostCountdown,
   CertGet,
   ClientHello,
   ClientPing,

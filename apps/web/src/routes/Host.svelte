@@ -31,12 +31,14 @@
   import CertDialog from '../lib/live/CertDialog.svelte';
   import TimerDialog from '../lib/live/TimerDialog.svelte';
   import BigTimer from '../lib/live/BigTimer.svelte';
+  import EndDialog from '../lib/live/EndDialog.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
   let grouping = $state(false);
   let certing = $state(false);
   let timing = $state(false);
+  let ending = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -167,15 +169,39 @@
               >{wallTodo}</span
             >{/if}</Button
         >
-        <Button
-          variant="secondary"
-          aria-label={room.session?.timer ? t.timer.title : undefined}
-          onclick={() => (timing = true)}
-          >{#if room.session?.timer}<BigTimer timer={room.session.timer} size="chip" />{:else}<Icon
-              name="segment"
-            />
-            {t.timer.open}{/if}</Button
-        >
+        {#if room.session?.timer}
+          <div class="flex items-stretch gap-1" role="group" aria-label={t.timer.title}>
+            <Button variant="secondary" aria-label={t.timer.title} onclick={() => (timing = true)}
+              ><BigTimer timer={room.session.timer} size="chip" /></Button
+            >
+            {#if room.session.timer.running}
+              <Button
+                variant="secondary"
+                aria-label={t.timer.pause}
+                title={t.timer.pause}
+                onclick={() => room.send({ t: 'host.timer', action: 'pause' })}><Icon name="closed" /></Button
+              >
+            {:else if room.session.timer.left > 0}
+              <Button
+                variant="secondary"
+                aria-label={t.timer.resume}
+                title={t.timer.resume}
+                onclick={() => room.send({ t: 'host.timer', action: 'resume' })}><Icon name="play" /></Button
+              >
+            {/if}
+            <Button
+              variant="secondary"
+              aria-label={t.timer.hide}
+              title={t.timer.hide}
+              onclick={() => room.send({ t: 'host.timer', action: 'hide' })}
+              ><Icon name="stop" /> {t.timer.stop}</Button
+            >
+          </div>
+        {:else}
+          <Button variant="secondary" onclick={() => (timing = true)}
+            ><Icon name="segment" /> {t.timer.open}</Button
+          >
+        {/if}
         <Button variant="secondary" onclick={() => (grouping = true)}
           ><Icon name="users" />
           {t.groups.open}{#if room.session?.groups}<span
@@ -198,6 +224,9 @@
           ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
         >
         <Button onclick={() => openStage(false)}><Icon name="present" /> {t.host.openStage}</Button>
+        <Button variant="danger" onclick={() => (ending = true)}
+          ><Icon name="flag" /> {t.endSession.open}</Button
+        >
         {#if room.agenda.length && (nextAct || room.session?.current)}
           <Button
             onclick={next}
@@ -206,6 +235,16 @@
           >
         {/if}
       </div>
+      {#if room.session?.status === 'ended'}
+        <p
+          class="m-0 flex w-full flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-1.5 font-semibold text-warn"
+          role="status"
+        >
+          <Icon name="flag" />
+          {t.endSession.done}
+          <button type="button" class="link" onclick={() => (ending = true)}>{t.endSession.reopen}</button>
+        </p>
+      {/if}
       {#if nextErr}<p class="m-0 w-full font-semibold text-danger" role="alert">{nextErr}</p>{/if}
       <PulseMeter {room} />
       {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
@@ -239,6 +278,15 @@
               {/if}
               {#if act.type !== 'segment'}
                 <Countdown until={act.closesAt} />
+                {#if act.closesAt && act.status === 'open'}
+                  <button
+                    type="button"
+                    class="link text-[length:var(--fs-small)]"
+                    title={t.timer.stopCountdownHint}
+                    onclick={() => room.send({ t: 'host.countdown', aid: act.id, action: 'stop' })}
+                    >{t.timer.stopCountdown}</button
+                  >
+                {/if}
                 <span class="text-[length:var(--fs-small)] text-muted">{act.count} {t.stage.responses}</span>
               {/if}
             </div>
@@ -303,6 +351,15 @@
     <GroupDialog {room} bind:open={grouping} />
     <CertDialog {room} bind:open={certing} />
     <TimerDialog {room} bind:open={timing} />
+    <EndDialog
+      {room}
+      {sid}
+      bind:open={ending}
+      oncert={() => {
+        ending = false;
+        certing = true;
+      }}
+    />
     <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"

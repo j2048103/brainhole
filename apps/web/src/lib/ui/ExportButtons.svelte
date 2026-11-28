@@ -52,16 +52,3 @@
     >
   </div>
 </div>
-
-<style>
-  .link {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    min-height: 40px;
-    color: var(--c-on-primary-soft);
-    font-weight: 600;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-</style>
