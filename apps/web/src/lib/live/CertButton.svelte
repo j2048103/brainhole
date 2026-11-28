@@ -53,7 +53,7 @@
     try {
       const { downloadCerts } = await import('../certPdf');
       await downloadCerts(
-        { title: room.session!.title, cert: cert! },
+        { sid: room.session!.id, title: room.session!.title, cert: cert! },
         [a.cert],
         `${room.session!.title}-${t.cert.docTitle}-${a.cert.name}.pdf`,
       );

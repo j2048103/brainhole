@@ -16,6 +16,7 @@ import {
   CommonSettings,
   IdentityMode,
   ThemeId,
+  fileId,
 } from './activities';
 import { BoardObj, BoardOp, objId } from './board';
 
@@ -92,6 +93,33 @@ export const ClientBoardEditing = z.object({ t: z.literal('board.editing'), aid,
 
 /* --- 講師（只有講師憑證才會被接受） --- */
 /** 研習證明：講師填好主辦單位、時數等；on = 開放學員下載；need = 要先完成的活動（例如課後回饋） */
+/** 證明上每一塊文字的位置（中心點，0–1）與大小（倍率） */
+export const CertBox = z.object({
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+  s: z.number().min(0.4).max(2.5),
+});
+export type CertBox = z.infer<typeof CertBox>;
+export const CERT_PARTS = ['title', 'name', 'body', 'info', 'sign'] as const;
+export type CertPart = (typeof CERT_PARTS)[number];
+export const DEFAULT_CERT_LAYOUT: Record<CertPart, CertBox> = {
+  title: { x: 0.5, y: 0.2, s: 1 },
+  name: { x: 0.5, y: 0.41, s: 1 },
+  body: { x: 0.5, y: 0.56, s: 1 },
+  info: { x: 0.25, y: 0.76, s: 1 },
+  sign: { x: 0.77, y: 0.76, s: 1 },
+};
+export const CertLayout = z.object({
+  title: CertBox,
+  name: CertBox,
+  body: CertBox,
+  info: CertBox,
+  sign: CertBox,
+});
+/**
+ * 研習證明：講師填好主辦單位、時數等；on = 已公布（學員可以下載）；need = 要先完成的活動（例如課後回饋）。
+ * bg = 講師上傳的底圖（檔案 id）；frame = 畫預設的框線；ink = 字的顏色（深色底圖用 light）；layout = 各塊文字的位置大小。
+ */
 export const CertSettings = z.object({
   on: z.boolean().default(false),
   org: z.string().trim().max(60).default(''),
@@ -99,6 +127,10 @@ export const CertSettings = z.object({
   date: z.string().trim().max(30).default(''),
   signer: z.string().trim().max(40).default(''),
   need: aid.nullable().default(null),
+  bg: fileId.nullable().default(null),
+  frame: z.boolean().default(true),
+  ink: z.enum(['dark', 'light']).default('dark'),
+  layout: CertLayout.default(DEFAULT_CERT_LAYOUT),
 });
 export type CertSettings = z.infer<typeof CertSettings>;
 /** 學員取證明的結果：no = 證書字號；why = 還不能取的原因 */
