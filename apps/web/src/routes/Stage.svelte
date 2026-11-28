@@ -109,8 +109,16 @@
         <Brand size={56} />
         <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
         <div class="font-display text-[length:var(--fs-stage-title)] leading-tight font-bold">
-          {t.waiting}
+          {room.session?.status === 'ended' ? t.endSession.thanks : t.waiting}
         </div>
+        {#if room.session?.status === 'ended' && room.session?.cert?.on}
+          <div
+            class="flex items-center gap-2 text-[length:var(--fs-stage-body)] font-semibold text-primary-ink"
+          >
+            <Icon name="award" />
+            {t.endSession.certHint}
+          </div>
+        {/if}
         <div class="text-[length:var(--fs-stage-body)]">{joinUrl.replace(/^https?:\/\//, '')}</div>
         <div class="text-[length:var(--fs-stage-body)]">
           {t.joinCode} <b class="tracking-[0.2em] text-primary-ink">{code}</b>

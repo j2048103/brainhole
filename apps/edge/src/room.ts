@@ -1184,6 +1184,14 @@ export class RoomDO extends DurableObject<Env> {
         this.setActStatus(this.act(m.aid), m.status, att.pid);
         return;
       }
+      case 'host.countdown': {
+        const a = this.act(m.aid);
+        a.closesAt = null;
+        this.saveAct(a);
+        this.audit(att, 'countdown.stop', a.id);
+        this.viewDirty.add(a.id);
+        return this.markState();
+      }
       case 'host.current': {
         if (m.aid) this.act(m.aid);
         this.meta!.current = m.aid;
