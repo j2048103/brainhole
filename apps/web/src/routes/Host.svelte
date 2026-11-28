@@ -144,7 +144,8 @@
       <div class="flex flex-wrap gap-2">
         <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
         <Button variant="secondary" onclick={() => (walling = true)}
-          ><Icon name="qa" /> {t.wall.title}{#if room.session?.wall && wallTodo}<span
+          ><Icon name="qa" />
+          {t.wall.title}{#if room.session?.wall && wallTodo}<span
               class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
               >{wallTodo}</span
             >{/if}</Button

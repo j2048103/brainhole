@@ -22,6 +22,9 @@
  *   - 表情反應：舞台收到、學員收不到、每人限流
  *   - 抽籤：排除已抽過時 N 次抽到 N 個不同的人，第 N+1 次被拒絕；被抽到的人收到通知；學員不能抽
  *   - 100 人壓測：CI 另外用 --n 100 跑一次
+ * 研習工具：
+ *   - 提問牆：目前活動不是提問牆時，N 人同時提問、按「我也想問」，每台都收到全部；匿名時講師看不到名字；
+ *     投影單題到舞台；先審後上時別人看不到、核准後才看到；學員不能開關提問牆
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -124,7 +127,14 @@ class Bot {
           this.lastViewAt = now;
         } else if (m.t === 'agg') {
           if (m.aid === this.aid) this.agg = m.agg;
+        } else if (m.t === 'wall') {
+          this.wall = new Map((m.view.items ?? []).map((i) => [i.id, i]));
         } else if (m.t === 'items') {
+          if (m.aid === this.state?.session?.wall) {
+            this.wall ??= new Map();
+            for (const i of m.up) this.wall.set(i.id, i);
+            for (const id of m.rm) this.wall.delete(id);
+          }
           if (m.aid !== this.aid) return;
           for (const i of m.up) this.items.set(i.id, i);
           for (const id of m.rm) this.items.delete(id);
@@ -901,6 +911,82 @@ async function main() {
     '大 QR 同步到舞台',
     qrOn >= 0 && qrOff >= 0 && /forbidden/.test(stuQr),
     `打開：${qrOn >= 0 ? '舞台有收到' : '沒收到'}；關閉：${qrOff >= 0 ? '舞台有收到' : '沒收到'}；學員切換：${/forbidden/.test(stuQr) ? '被拒絕' : stuQr}`,
+  );
+
+  // 20. 提問牆（目前活動是別的，學員隨時可以提問）
+  await sleep(1100);
+  const wallQa = await host.op({
+    t: 'host.add',
+    type: 'qa',
+    title: '提問牆',
+    config: { prompt: '隨時提問', perPerson: 3, anonymous: true, moderate: false },
+  });
+  const stuWall = await bots[0].op({ t: 'host.session', patch: { wall: wallQa.id } }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  await host.op({ t: 'host.session', patch: { wall: wallQa.id } });
+  const gotWall = await waitFor(
+    () => bots.every((b) => b.state?.wall?.id === wallQa.id && b.wall) && host.wall,
+    5000,
+  );
+  check(
+    '提問牆：開啟後學員都收到',
+    gotWall >= 0 && host.state.session.current !== wallQa.id && /forbidden/.test(stuWall),
+    `${bots.filter((b) => b.state?.wall?.id === wallQa.id).length}/${N} 人收到提問牆（目前活動是別的）；學員開關提問牆：${/forbidden/.test(stuWall) ? '被拒絕' : stuWall}`,
+  );
+  const qIds = await Promise.all(
+    bots.map(async (b, i) => {
+      await sleep(Math.random() * 1000);
+      return (await b.op({ t: 'submit', aid: wallQa.id, data: { text: `第 ${i} 個問題` } })).id;
+    }),
+  );
+  await waitFor(() => host.wall.size === N && bots.every((b) => b.wall?.size === N), 5000);
+  check(
+    '提問牆：同時提問',
+    host.wall.size === N &&
+      bots.every((b) => b.wall?.size === N) &&
+      [...host.wall.values()].every((q) => !q.name),
+    `講師看到 ${host.wall.size} 題、每台學員都看到 ${N} 題：${bots.every((b) => b.wall?.size === N) ? '是' : '否'}；匿名（講師看不到名字）：${[...host.wall.values()].every((q) => !q.name) ? '是' : '否'}`,
+  );
+  const top = qIds[0];
+  await Promise.all(
+    bots.map(async (b) => {
+      await sleep(Math.random() * 800);
+      await b.op({ t: 'react', aid: wallQa.id, id: top, on: true });
+    }),
+  );
+  await waitFor(
+    () => host.wall.get(top)?.likes === N && bots.every((b) => b.wall.get(top)?.likes === N),
+    4000,
+  );
+  await host.op({ t: 'host.session', patch: { spot: { aid: wallQa.id, id: top } } });
+  await waitFor(() => stage.state?.session?.spot?.id === top, 2000);
+  check(
+    '提問牆：我也想問＋投影',
+    host.wall.get(top)?.likes === N &&
+      bots.every((b) => b.wall.get(top)?.likes === N) &&
+      stage.state?.session?.spot?.likes === N &&
+      stage.state?.session?.spot?.text === '第 0 個問題',
+    `票數 ${host.wall.get(top)?.likes}（應為 ${N}）；舞台放大：「${stage.state?.session?.spot?.text}」▲${stage.state?.session?.spot?.likes}`,
+  );
+  await host.op({ t: 'host.moderate', aid: wallQa.id, id: top, answered: true });
+  const spotGone = await waitFor(() => stage.state?.session?.spot === null, 2000);
+  await host.op({ t: 'host.update', aid: wallQa.id, config: { moderate: true } });
+  await sleep(300);
+  const pend = (await bots[1].op({ t: 'submit', aid: wallQa.id, data: { text: '要先審核的問題' } })).id;
+  await waitFor(() => host.wall.get(pend) && bots[1].wall.get(pend), 2000);
+  await sleep(400);
+  const seenBefore = bots.filter((b, i) => i !== 1 && b.wall.has(pend)).length;
+  await host.op({ t: 'host.moderate', aid: wallQa.id, id: pend, hidden: false });
+  await waitFor(() => bots.every((b) => b.wall.has(pend)), 3000);
+  check(
+    '提問牆：已回答收起、先審後上',
+    spotGone >= 0 &&
+      host.wall.get(pend)?.hidden === false &&
+      seenBefore === 0 &&
+      bots.every((b) => b.wall.has(pend)),
+    `標記已回答後舞台收起：${spotGone >= 0 ? '是' : '否'}；審核前其他人看到 ${seenBefore} 人（應為 0）；核准後全部看到：${bots.every((b) => b.wall.has(pend)) ? '是' : '否'}`,
   );
 
   bots.forEach((b) => b.close());

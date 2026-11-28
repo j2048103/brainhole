@@ -116,7 +116,9 @@
           {t.people}
         </div>
         {#if room.session?.wall}
-          <div class="flex items-center gap-2 text-[length:var(--fs-stage-body)] font-semibold text-primary-ink">
+          <div
+            class="flex items-center gap-2 text-[length:var(--fs-stage-body)] font-semibold text-primary-ink"
+          >
             <Icon name="qa" />
             {t.wall.stageHint}
           </div>

@@ -10,6 +10,7 @@
     helpIntro,
     helpSteps,
     helpTips,
+    helpTools,
     helpToc,
     type HelpPic,
   } from '../lib/strings.help';
@@ -100,25 +101,27 @@
     </ul>
   </section>
 
-  <section aria-labelledby="tips" class="flex flex-col gap-4">
-    <h2 id="tips" class="scroll-mt-4">{helpToc[2]!.title}</h2>
-    {#each helpTips as tip (tip.id)}
-      <Card>
-        <div class="grid items-center gap-4 md:grid-cols-2">
-          {@render pic(tip)}
-          <div>
-            <h3 id={tip.id} class="m-0 scroll-mt-4 font-bold">{tip.title}</h3>
-            <ul class="mt-2 mb-0 flex list-disc flex-col gap-1.5 pl-5">
-              {#each tip.points as p (p)}<li>{p}</li>{/each}
-            </ul>
+  {#each [['tools', helpTools], ['tips', helpTips]] as const as [sec, tips] (sec)}
+    <section aria-labelledby={sec} class="flex flex-col gap-4">
+      <h2 id={sec} class="scroll-mt-4">{helpToc.find((x) => x.id === sec)!.title}</h2>
+      {#each tips as tip (tip.id)}
+        <Card>
+          <div class="grid items-center gap-4 md:grid-cols-2">
+            {@render pic(tip)}
+            <div>
+              <h3 id={tip.id} class="m-0 scroll-mt-4 font-bold">{tip.title}</h3>
+              <ul class="mt-2 mb-0 flex list-disc flex-col gap-1.5 pl-5">
+                {#each tip.points as p (p)}<li>{p}</li>{/each}
+              </ul>
+            </div>
           </div>
-        </div>
-      </Card>
-    {/each}
-  </section>
+        </Card>
+      {/each}
+    </section>
+  {/each}
 
   <section aria-labelledby="faq" class="flex flex-col gap-3">
-    <h2 id="faq" class="scroll-mt-4">{helpToc[3]!.title}</h2>
+    <h2 id="faq" class="scroll-mt-4">{helpToc.find((x) => x.id === 'faq')!.title}</h2>
     {#each helpFaq as f (f.q)}
       <details class="rounded-xl border border-border bg-surface px-4">
         <summary class="min-h-12 cursor-pointer py-3 font-semibold">{f.q}</summary>

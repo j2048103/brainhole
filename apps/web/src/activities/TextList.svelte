@@ -101,7 +101,7 @@
           ? 'border-primary'
           : 'border-border'} {it.hidden ? 'opacity-50' : ''} {it.answered ? 'opacity-60' : ''} bg-surface"
       >
-        {#if it.pinned || it.answered || it.hidden}
+        {#if it.pinned || it.answered || it.hidden || spot?.id === it.id}
           <div class="mb-1 flex flex-wrap gap-2 text-[length:var(--fs-small)] font-semibold">
             {#if it.pinned}<span class="text-primary-ink">📌 {t.host.pin}</span>{/if}
             {#if it.answered}<span class="text-ok">✓ {t.host.answered}</span>{/if}
@@ -162,8 +162,7 @@
                   room.send({
                     t: 'host.session',
                     patch: { spot: spot?.id === it.id ? null : { aid: act.id, id: it.id } },
-                  })}
-                ><Icon name="present" /> {spot?.id === it.id ? t.qa.spotOff : t.qa.spot}</Button
+                  })}><Icon name="present" /> {spot?.id === it.id ? t.qa.spotOff : t.qa.spot}</Button
               >
             {/if}
             <Button variant="ghost" onclick={() => mod(it, { pinned: !it.pinned })}

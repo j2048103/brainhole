@@ -73,8 +73,16 @@
         >
       </div>
       <div class="flex flex-col">
-        <Toggle label={t.qa.anonymous} checked={cfg?.anonymous === true} onchange={(v) => setCfg({ anonymous: v })} />
-        <Toggle label={t.qa.moderate} checked={cfg?.moderate === true} onchange={(v) => setCfg({ moderate: v })} />
+        <Toggle
+          label={t.qa.anonymous}
+          checked={cfg?.anonymous === true}
+          onchange={(v) => setCfg({ anonymous: v })}
+        />
+        <Toggle
+          label={t.qa.moderate}
+          checked={cfg?.moderate === true}
+          onchange={(v) => setCfg({ moderate: v })}
+        />
       </div>
       <TextList act={wall} {room} role="host" source={list} />
     </div>

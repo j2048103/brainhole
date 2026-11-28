@@ -978,9 +978,8 @@ export class RoomDO extends DurableObject<Env> {
           if (p.spot) {
             const a = this.act(p.spot.aid);
             if (a.type !== 'qa' && a.type !== 'opentext') fail('invalid');
-            this.sql
-              .exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ?`, p.spot.id, a.id)
-              .toArray().length || fail('not_found');
+            this.sql.exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ?`, p.spot.id, a.id).toArray()
+              .length || fail('not_found');
           }
           meta.spot = p.spot ? { ...p.spot, at: Date.now() } : null;
         }
@@ -1549,7 +1548,7 @@ export class RoomDO extends DurableObject<Env> {
     const r =
       this.sql.exec<RespRow>(`SELECT * FROM responses WHERE id = ? AND aid = ?`, m.id, a.id).toArray()[0] ??
       fail('not_found');
-    if (m.remove || m.hidden) this.dropSpot(a.id, r!.id);
+    if (m.remove || m.hidden || m.answered) this.dropSpot(a.id, r!.id);
     if (m.remove) {
       this.sql.exec(`DELETE FROM responses WHERE id = ?`, r!.id);
       this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r!.id);
@@ -1957,7 +1956,13 @@ export class RoomDO extends DurableObject<Env> {
     const likes = this.sql
       .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM reactions WHERE aid = ? AND target = ?`, sp.aid, sp.id)
       .one().n;
-    return { aid: sp.aid, id: sp.id, text: (JSON.parse(r.payload) as { text: string }).text, likes, at: sp.at };
+    return {
+      aid: sp.aid,
+      id: sp.id,
+      text: (JSON.parse(r.payload) as { text: string }).text,
+      likes,
+      at: sp.at,
+    };
   }
 
   /** 目前的提問牆活動（學員看得到的狀態才算） */

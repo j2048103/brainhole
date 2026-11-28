@@ -33,7 +33,8 @@
       </p>
       {#if spot.likes}
         <div class="mt-[3vh] text-[length:var(--fs-stage-body)] font-bold text-primary-ink">
-          ▲ {spot.likes} {t.qa.upvote}
+          ▲ {spot.likes}
+          {t.qa.upvote}
         </div>
       {/if}
     </div>

@@ -25,6 +25,7 @@ export const helpIntro =
 export const helpToc = [
   { id: 'start', title: '五分鐘上手' },
   { id: 'activities', title: '九種活動' },
+  { id: 'tools', title: '研習工具' },
   { id: 'tips', title: '小技巧' },
   { id: 'faq', title: '常見問題' },
 ];
@@ -90,6 +91,34 @@ export const helpActivities: HelpStep[] = [
     text: '在兩個軸上點位置，例如重要 × 緊急。',
   },
   { img: 'act-quiz', alt: '小測驗答對率', title: '✅ 小測驗', text: '公布後顯示答對率，不做排行榜。' },
+];
+
+/** 研習工具：不屬於某個活動、整場都能用的工具 */
+export const helpTools: HelpTip[] = [
+  {
+    id: 'wall',
+    img: 'tool-wall-phone',
+    phone: true,
+    alt: '學員手機上的提問牆，大家的問題依票數排列',
+    title: '🙋 匿名提問牆',
+    points: [
+      '按上方「提問牆」→「開啟提問牆」。',
+      '學員左下角多了「提問」鈕，隨時都能問。',
+      '大家按「我也想問」，熱門的排最上面。',
+      '預設匿名，連你都看不到是誰問的。',
+    ],
+  },
+  {
+    id: 'wall-spot',
+    img: 'tool-wall-spot',
+    alt: '舞台上放大顯示一則學員提問',
+    title: '投影一題來回答',
+    points: [
+      '在提問牆按「投影這題」，舞台會放大這題。',
+      '回答完按「標記已回答」，舞台自動收起。',
+      '怕有人亂問？打開「先審後上」，你核准後才公開。',
+    ],
+  },
 ];
 
 export const helpTips: HelpTip[] = [

@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+/**
+ * 新工具的實機截圖（說明頁與自我驗收用）：對本機站（pnpm dev，DEV_LOGIN=1）建立示範場次，
+ * 截手機、講師、投影三種尺寸。用法：node tools/shots/features.mjs <wall|...> [輸出資料夾] [--url …] [--dsf 2]
+ */
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const req = createRequire(execSync('npm root -g').toString().trim() + '/');
+const { chromium } = req('playwright');
+
+const args = process.argv.slice(2);
+const WHAT = args[0] ?? 'wall';
+const OUT = args[1] && !args[1].startsWith('--') ? args[1] : 'reports/features';
+const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
+const BASE = opt('--url', 'http://127.0.0.1:8787');
+const DSF = Number(opt('--dsf', '1'));
+const WS = BASE.replace(/^http/, 'ws');
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let cookie = '';
+async function api(method, path, body, ck = cookie) {
+  const r = await fetch(BASE + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(ck ? { cookie: ck } : {}) },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${await r.text()}`);
+  for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) cookie = c.split(';')[0];
+  return r.json();
+}
+export function bot(token) {
+  return new Promise((resolve) => {
+    const ws = new WebSocket(`${WS}/ws?token=${encodeURIComponent(token)}`);
+    const acks = new Map();
+    let n = 0;
+    const b = {
+      state: null,
+      wall: new Map(),
+      op: (msg) =>
+        new Promise((res, rej) => {
+          const op = 'o' + ++n + Math.random().toString(36).slice(2, 8);
+          acks.set(op, { res, rej });
+          ws.send(JSON.stringify({ ...msg, op }));
+        }),
+      close: () => ws.close(),
+    };
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: 2 }));
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'state') {
+        b.state = m;
+        if (!b.ready) ((b.ready = true), resolve(b));
+      }
+      if (m.t === 'ack') (acks.get(m.op)?.res(m), acks.delete(m.op));
+      if (m.t === 'err' && m.op)
+        (acks.get(m.op)?.rej(new Error(m.code + ' ' + (m.msg ?? ''))), acks.delete(m.op));
+    };
+  });
+}
+
+await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
+const s = await api('POST', '/api/sessions', {
+  title: '115 學年度教師增能研習',
+  mode: 'named',
+  theme: process.env.THEME || 'coral',
+});
+const host = await bot((await api('POST', `/api/sessions/${s.id}/ticket`)).token);
+const stageTok = (await api('POST', `/api/sessions/${s.id}/stage`, {})).token;
+const NAMES = [
+  '王小明',
+  '林怡君',
+  '陳志豪',
+  '張雅婷',
+  '李建宏',
+  '黃淑芬',
+  '吳宗翰',
+  '劉佩珊',
+  '蔡明哲',
+  '楊雅雯',
+  '許家豪',
+  '鄭宜蓁',
+  '謝承恩',
+  '郭庭瑜',
+  '洪志明',
+  '曾馨儀',
+  '周俊傑',
+  '賴怡如',
+  '徐振宇',
+  '葉佳穎',
+];
+const joins = await Promise.all(NAMES.map((name) => api('POST', '/api/join', { code: s.code, name }, '')));
+const bots = await Promise.all(joins.map((j) => bot(j.token)));
+
+const browser = await chromium.launch();
+const phone = {
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: DSF === 1 ? 2 : DSF,
+  isMobile: true,
+  hasTouch: true,
+};
+const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: DSF };
+const proj = { viewport: { width: 1600, height: 900 }, deviceScaleFactor: DSF };
+async function page(ctxOpts, url, withCookie = false) {
+  const ctx = await browser.newContext({ colorScheme: 'light', ...ctxOpts });
+  if (withCookie) {
+    const [k, v] = cookie.split('=');
+    await ctx.addCookies([{ name: k, value: v, url: BASE }]);
+  }
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => console.error('pageerror', url, e.message));
+  await p.goto(BASE + url);
+  await sleep(1200);
+  return p;
+}
+async function student(name) {
+  const p = await page(phone, `/j/${s.code}`);
+  const f = p.getByRole('textbox').first();
+  if (await f.count()) await f.fill(name);
+  await p
+    .getByRole('button')
+    .filter({ hasText: /進入|加入|開始/ })
+    .first()
+    .click();
+  await sleep(1500);
+  return p;
+}
+const snap = async (p, name, full = false) => {
+  await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: full });
+  console.log('✓', name);
+};
+
+if (WHAT === 'wall') {
+  // 目前活動是投票，提問牆在旁邊隨時可問
+  const poll = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    config: { question: '今天最想學會哪一招？', options: ['分組討論', '即時回饋', '數位評量', '課堂經營'] },
+  });
+  await host.op({ t: 'host.status', aid: poll.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: poll.id });
+  const qa = await host.op({
+    t: 'host.add',
+    type: 'qa',
+    title: '提問牆',
+    config: { prompt: '有什麼想問的？隨時丟上來', anonymous: true, moderate: false },
+  });
+  await host.op({ t: 'host.session', patch: { wall: qa.id } });
+  const qs = [
+    '分組時有人一直不講話，怎麼辦？',
+    '即時回饋的結果要怎麼放進成績？',
+    '學生沒有手機的話可以怎麼參與？',
+    '可以示範一次怎麼帶討論嗎？',
+    '數位評量會不會讓學生只想猜答案？',
+  ];
+  const ids = [];
+  for (let i = 0; i < qs.length; i++)
+    ids.push((await bots[i].op({ t: 'submit', aid: qa.id, data: { text: qs[i] } })).id);
+  const likes = [9, 14, 5, 3, 7];
+  await Promise.all(
+    likes.flatMap((n, k) =>
+      bots.slice(0, n).map((b) => b.op({ t: 'react', aid: qa.id, id: ids[k], on: true })),
+    ),
+  );
+  await host.op({ t: 'host.moderate', aid: qa.id, id: ids[3], answered: true });
+
+  const sp = await student('廖老師');
+  await snap(sp, 'wall-phone-button');
+  await sp.getByRole('button', { name: /提問/ }).first().click();
+  await sleep(800);
+  await snap(sp, 'wall-phone-open');
+
+  const hp = await page(desk, `/host/${s.id}`, true);
+  await hp
+    .getByRole('button', { name: /提問牆/ })
+    .first()
+    .click();
+  await sleep(800);
+  await snap(hp, 'wall-host');
+
+  const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
+  await sleep(800);
+  await snap(st, 'wall-stage-hint');
+  await host.op({ t: 'host.session', patch: { spot: { aid: qa.id, id: ids[1] } } });
+  await sleep(1200);
+  await snap(st, 'wall-stage-spot');
+
+  // 手機寬度的講師（遙控）
+  const hm = await page(phone, `/host/${s.id}`, true);
+  await hm
+    .getByRole('button', { name: /提問牆/ })
+    .first()
+    .click();
+  await sleep(800);
+  await snap(hm, 'wall-host-phone');
+}
+
+await browser.close();
+for (const b of bots) b.close();
+host.close();
+process.exit(0);
