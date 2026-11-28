@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@import './fonts/wenkai-700.css';
 
 /*
  * 腦洞設計系統「暖紙手帳」：米色紙張、墨水色文字、手寫感標題（霞鶩文楷）。
@@ -77,8 +76,12 @@
   --radius-lg: 20px;
   /* 紙張感陰影：底下一條實線像紙的厚度，再加一點柔影 */
   --shadow: 0 2px 0 var(--c-border), 0 8px 24px rgb(80 60 30 / 0.06);
-  --font: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
-  --font-display: 'LXGW WenKai TC', 'Kaiti TC', 'BiauKai', 'DFKai-SB', var(--font);
+  /* 正黑體系（Winnie 實測回饋：不要楷體，要正黑、粗體）。用各平台內建字，不用下載：
+     Windows 微軟正黑體、Mac／iPhone 蘋方、Android 思源黑體 */
+  --font:
+    'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei', '微軟正黑體',
+    'Noto Sans TC', 'Noto Sans CJK TC', 'Source Han Sans TC', sans-serif;
+  --font-display: var(--font);
   color-scheme: light;
 }
 
@@ -271,6 +274,7 @@
     color: var(--c-text);
     font-family: var(--font);
     font-size: var(--fs-body);
+    font-weight: 500;
     line-height: 1.5;
   }
   body {
@@ -338,6 +342,16 @@
 }
 .font-display {
   font-family: var(--font-display);
+}
+/* 講師控制台的側欄：字小一點、行距緊一點、按鈕矮一點（Winnie 實測：右側設定拉太長） */
+.dense {
+  --tap: 40px;
+  --fs-body: calc(16px * var(--fs-scale));
+  --fs-button: calc(16px * var(--fs-scale));
+  --fs-small: calc(13.5px * var(--fs-scale));
+  --fs-h2: calc(19px * var(--fs-scale));
+  font-size: var(--fs-body);
+  line-height: 1.4;
 }
 /* 文字連結樣式的按鈕 */
 .link {

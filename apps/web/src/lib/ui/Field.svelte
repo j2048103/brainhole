@@ -7,6 +7,7 @@
     error = '',
     value = $bindable(''),
     big = false,
+    srLabel = false,
     id = 'f-' + Math.random().toString(36).slice(2, 8),
     ...rest
   }: HTMLInputAttributes & {
@@ -15,11 +16,12 @@
     error?: string;
     value?: string;
     big?: boolean;
+    srLabel?: boolean;
   } = $props();
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
-  <label for={id} class="font-semibold">{label}</label>
+  <label for={id} class="font-semibold {srLabel ? 'sr-only' : ''}">{label}</label>
   <input
     {id}
     bind:value

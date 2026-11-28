@@ -42,9 +42,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/lxgw-wenkai-tc':
-        specifier: ^5.3.1
-        version: 5.3.1
       '@irs/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -313,9 +310,6 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
-
-  '@fontsource/lxgw-wenkai-tc@5.3.1':
-    resolution: {integrity: sha512-oulAMD2B40s+em16ZgcawwoVcBLBackzByuNzOg6D99J4G5Jjf6QyDvQFHWt3lIy3GgzQGGiU9mjIUvx5k7r4A==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1560,8 +1554,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@fontsource/lxgw-wenkai-tc@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 
