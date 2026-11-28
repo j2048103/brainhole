@@ -58,15 +58,22 @@ for name, b in boxes.items():
     piece = trim(deco.crop(b), 2)
     fit_w(piece, min(piece.width, 220)).save(SRC / f'deco-{name}.webp', quality=86, method=6)
 
-# 桌面圖示：192、512、apple-touch 180 直接用 app-icon 原圖
-for size, name in [(192, f'icon-192-{V}.png'), (512, f'icon-512-{V}.png'), (180, f'apple-touch-icon-{V}.png')]:
-    app.convert('RGB').resize((size, size), Image.LANCZOS).save(PUB / name, optimize=True)
+# 桌面圖示（滿版）：去背吉祥物放大，頭髮幾乎碰到左右邊，燈泡貼近上緣，衣服超出下緣被切掉。
+# iOS／Android 會自己切圓角，四角只會切到底色。
+def full_bleed(size, height_ratio, top_ratio):
+    S = 1024
+    out = Image.new('RGBA', (S, S), PAPER)
+    h = round(S * height_ratio)
+    im = fit_w(mascot, round(mascot.width * h / mascot.height))
+    out.alpha_composite(im, ((S - im.width) // 2, round(S * top_ratio)))
+    return out.resize((size, size), Image.LANCZOS).convert('RGB')
 
-# Android 可裁切圖示：人物縮到中間 64%，四周留安全區
-m = Image.new('RGBA', (512, 512), PAPER)
-inner = square(mascot).resize((328, 328), Image.LANCZOS)
-m.alpha_composite(inner, ((512 - 328) // 2, (512 - 328) // 2 + 6))
-m.convert('RGB').save(PUB / f'icon-maskable-512-{V}.png', optimize=True)
+
+for size, name in [(192, f'icon-192-{V}.png'), (512, f'icon-512-{V}.png'), (180, f'apple-touch-icon-{V}.png')]:
+    full_bleed(size, 1.1, 0.015).save(PUB / name, optimize=True)
+
+# Android 可裁切圖示：重點（臉）要在中間 80% 的安全圓內，頭髮外緣與燈泡可以被圓形遮罩切一點
+full_bleed(512, 1.02, 0.06).save(PUB / f'icon-maskable-512-{V}.png', optimize=True)
 
 # 瀏覽器分頁小圖示：小尺寸只看得到頭，用去背吉祥物放大填滿
 fav = square(mascot)
