@@ -128,6 +128,11 @@ const page = async (opts, url) => {
 const shot = async (p, name) => {
   await sleep(1200);
   await p.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
+  // 在記錄裡印一份小 JPEG（base64），不用下載 Artifacts 也能看截圖
+  if (process.env.PRINT_SHOTS) {
+    const jpg = await p.screenshot({ type: 'jpeg', quality: 55, scale: 'css' });
+    console.log(`SHOT ${name} ${jpg.toString('base64')}`);
+  }
   console.log('📸', name);
 };
 const imgsOk = (p) =>
@@ -200,6 +205,14 @@ bots.forEach((b) => b.close());
 host.close();
 await api('DELETE', `/api/sessions/${s.id}`).catch(() => {});
 writeFileSync(`${OUT}/result.json`, JSON.stringify(results, null, 2));
+if (process.env.GITHUB_STEP_SUMMARY)
+  writeFileSync(
+    process.env.GITHUB_STEP_SUMMARY,
+    `## 正式站檢查 ${BASE}\n\n` +
+      results.map((r) => `- ${r.ok ? '✅' : '❌'} ${r.name}${r.detail ? '：' + r.detail : ''}`).join('\n') +
+      '\n',
+    { flag: 'a' },
+  );
 const fails = results.filter((r) => !r.ok).length;
 console.log(fails ? `❌ ${fails} 項沒過` : '✅ 全部通過');
 process.exit(fails ? 1 : 0);
