@@ -720,6 +720,11 @@ export const t = {
     title: '使用說明',
     link: '使用說明',
     toc: '目錄',
+    zoom: '放大看',
+    prev: '上一張',
+    next: '下一張',
+    close: '關閉',
+    top: '回到最上方',
   },
   lang: {
     label: 'Language',

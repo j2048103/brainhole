@@ -36,13 +36,20 @@ export function match(path: string): Route {
 
 class Router {
   route = $state<Route>(match(location.pathname));
+  private path = location.pathname;
   constructor() {
-    addEventListener('popstate', () => (this.route = match(location.pathname)));
+    // 只換 #目錄 不算換頁（不然說明頁點目錄會整頁重畫、跳回最上面）
+    addEventListener('popstate', () => {
+      if (location.pathname === this.path) return;
+      this.path = location.pathname;
+      this.route = match(this.path);
+    });
   }
   go(path: string, replace = false) {
     if (replace) history.replaceState(null, '', path);
     else history.pushState(null, '', path);
-    this.route = match(location.pathname);
+    this.path = location.pathname;
+    this.route = match(this.path);
     scrollTo(0, 0);
   }
 }
