@@ -116,6 +116,15 @@ export const en: DeepPartial<typeof t> = {
     pendingHint: 'Sent! Everyone will see it once the host approves.',
     spotOn: 'On screen',
   },
+  groups: {
+    yours: (name: string) => `You are in ${name.replace(/^第 (\d+) 組$/, 'Group $1')}`,
+    mates: 'Teammates',
+    alone: 'Only you so far',
+    youTitle: 'Your group',
+    boardHint: 'You can write on your group’s page only',
+    notYet: 'Groups are not set yet',
+    stageTitle: 'Groups',
+  },
   wall: {
     open: 'Ask',
     title: 'Questions',

@@ -22,6 +22,7 @@
   import PulseButton from '../lib/live/PulseButton.svelte';
   import PickedNotice from '../lib/live/PickedNotice.svelte';
   import WallButton from '../lib/live/WallButton.svelte';
+  import GroupNotice from '../lib/live/GroupNotice.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -86,6 +87,7 @@
       {room.session?.title ?? ''} · {t.room.youAre}
       <b class="text-text">{room.you?.name ?? stored?.name}</b>
     </p>
+    <GroupNotice {room} />
 
     {#if room.status === 'unauthorized' || room.status === 'deleted' || room.status === 'blocked'}
       <Card class="py-10 text-center">

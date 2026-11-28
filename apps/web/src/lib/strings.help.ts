@@ -119,6 +119,29 @@ export const helpTools: HelpTip[] = [
       '怕有人亂問？打開「先審後上」，你核准後才公開。',
     ],
   },
+  {
+    id: 'groups',
+    img: 'tool-groups-stage',
+    alt: '舞台上的分組名單，每組一張便利貼',
+    title: '👥 分組',
+    points: [
+      '按上方「分組」，選幾組、按「開始分組」。',
+      '「異質」會把答案不同的人分在一起；「同答案同一組」反過來。',
+      '按「投影分組名單」，大家一看就知道去哪一組。',
+    ],
+  },
+  {
+    id: 'groups-phone',
+    img: 'tool-groups-phone',
+    phone: true,
+    alt: '學員手機跳出「你在第 5 組」與組員名單',
+    title: '學員手機與分組白板',
+    points: [
+      '學員手機跳出自己是第幾組、組員是誰。',
+      '晚到的人？按「把新加入的人補進去」。',
+      '按「建立分組白板」，每組一頁，只能寫自己組那頁。',
+    ],
+  },
 ];
 
 export const helpTips: HelpTip[] = [

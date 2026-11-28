@@ -198,6 +198,99 @@ if (WHAT === 'wall') {
   await snap(hm, 'wall-host-phone');
 }
 
+if (WHAT === 'groups') {
+  const poll = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    config: { question: '你教哪個學習階段？', options: ['國小', '國中', '高中'] },
+  });
+  await host.op({ t: 'host.status', aid: poll.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: poll.id });
+  await Promise.all(bots.map((b, i) => b.op({ t: 'submit', aid: poll.id, data: { choices: [i % 3] } })));
+  const sp = await student('廖老師');
+  await sp.getByText('國中').first().click();
+  await sp.getByRole('button', { name: /送出/ }).first().click();
+  await sleep(500);
+  await host.op({ t: 'host.groups', action: 'make', by: 'mix', n: 5, aid: poll.id });
+  await sleep(1500);
+  await snap(sp, 'groups-phone-notice');
+  await sp.getByRole('button', { name: /好/ }).first().click();
+  await sleep(400);
+  await snap(sp, 'groups-phone-chip');
+
+  const hp = await page(desk, `/host/${s.id}`, true);
+  await hp.getByRole('button', { name: /^分組/ }).first().click();
+  await sleep(600);
+  await hp.getByRole('radio', { name: /異質/ }).first().click();
+  await sleep(400);
+  await snap(hp, 'groups-host');
+
+  const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
+  await host.op({ t: 'host.session', patch: { showGroups: true } });
+  await sleep(1200);
+  await snap(st, 'groups-stage');
+  await host.op({ t: 'host.session', patch: { showGroups: false } });
+
+  // 分組白板
+  const g = host.state.session.groups;
+  const board = await host.op({
+    t: 'host.add',
+    type: 'board',
+    title: '分組白板',
+    config: {
+      frames: g.names.map((name, i) => ({ id: 'g' + (i + 1), bg: 'grid', label: name })),
+      groups: true,
+      follow: false,
+      mode: 'own',
+    },
+  });
+  await host.op({ t: 'host.status', aid: board.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: board.id });
+  const ideas = [
+    '先分工再討論',
+    '用計時器控時間',
+    '每人說一句',
+    '畫心智圖',
+    '輪流當記錄',
+    '最後上台分享',
+    '用便利貼投票',
+    '先寫再說',
+  ];
+  const COLS = ['#fff176', '#ffab91', '#a5d6a7', '#90caf9', '#f48fb1'];
+  await Promise.all(
+    bots.map((b, i) => {
+      const gi = b.state.you.group.i;
+      return b
+        .op({
+          t: 'board.op',
+          aid: board.id,
+          ops: [
+            {
+              k: 'add',
+              obj: {
+                id: 'n' + i + Math.random().toString(36).slice(2, 7),
+                frame: 'g' + (gi + 1),
+                kind: 'note',
+                x: 120 + (i % 4) * 300,
+                y: 140 + Math.floor(i / 4) * 120,
+                w: 170,
+                h: 150,
+                color: COLS[i % 5],
+                text: ideas[i % ideas.length],
+              },
+            },
+          ],
+        })
+        .catch((e) => console.error('note', e.message));
+    }),
+  );
+  await host.op({ t: 'host.update', aid: board.id, config: { page: 1 } });
+  await sleep(1500);
+  await snap(st, 'groups-stage-board');
+  await snap(sp, 'groups-phone-board');
+}
+
 await browser.close();
 for (const b of bots) b.close();
 host.close();

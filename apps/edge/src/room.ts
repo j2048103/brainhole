@@ -82,6 +82,8 @@ import {
   rankAgg,
   roundPt,
   scaleAgg,
+  makeGroups,
+  fillGroups,
   sniffImage,
   wordAgg,
 } from './logic';
@@ -129,6 +131,8 @@ export interface Meta {
   wall?: string | null;
   /** 舞台放大中的提問 */
   spot?: { aid: string; id: string; at: number } | null;
+  /** 分組：組名、每個人的組別（0 起算）、舞台是否顯示名單 */
+  groups?: { names: string[]; of: Record<string, number>; show: boolean; at: number } | null;
 }
 
 interface ActRow {
@@ -964,6 +968,10 @@ export class RoomDO extends DurableObject<Env> {
         if (p.locked != null) meta.locked = p.locked;
         if (p.ignoreWords != null) meta.ignoreWords = p.ignoreWords;
         if (p.bigQr != null) meta.bigQr = p.bigQr;
+        if (p.showGroups != null) {
+          if (!meta.groups && p.showGroups) fail('invalid', '還沒有分組');
+          if (meta.groups) meta.groups.show = p.showGroups;
+        }
         if (p.wall !== undefined) {
           if (p.wall) {
             const w = this.act(p.wall);
@@ -1171,6 +1179,8 @@ export class RoomDO extends DurableObject<Env> {
         return this.markState();
       case 'host.pick':
         return this.onPick(att, m.op, m.fresh);
+      case 'host.groups':
+        return this.onGroups(att, m);
       case 'host.pickReset':
         this.sql.exec(`DELETE FROM picks`);
         return this.markState();
@@ -1682,11 +1692,22 @@ export class RoomDO extends DurableObject<Env> {
     const cfg = a.config as BoardConfig;
     const host = att.role === 'host';
     const now = Date.now();
+    // 分組白板：學員只能在自己組的那一頁寫
+    let myFrame: string | null = null;
+    if (cfg.groups && !host) {
+      const g = this.meta!.groups?.of[att.pid];
+      myFrame = (g != null && cfg.frames[g]?.id) || '';
+    }
+    const ownFrame = (f: string) => {
+      if (myFrame !== null && f !== myFrame)
+        fail('forbidden', myFrame ? '只能在自己組的那一頁寫' : '你還沒有分組，請等講師分組');
+    };
     for (const op of ops) {
       if (op.k === 'add') {
         const o = op.obj;
         if (!host && !canAdd(cfg.mode)) fail('forbidden', '白板目前不能新增');
         if (!cfg.frames.some((f) => f.id === o.frame)) fail('not_found', '找不到這一頁');
+        ownFrame(o.frame);
         if (this.objMeta(o.id)) continue; // 重送：已經有了
         this.checkNew(a, op, host);
         if (o.kind === 'note') {
@@ -1742,6 +1763,7 @@ export class RoomDO extends DurableObject<Env> {
         if (op.k === 'del') continue; // 已經刪掉了
         fail('not_found', '這個物件已被刪除');
       }
+      ownFrame(meta!.frame);
       if (!host && !canTouch(cfg.mode, meta!, att.pid))
         fail('forbidden', meta!.locked ? '這個物件被講師鎖定了' : '只能移動自己的物件');
       if (op.k === 'del') {
@@ -1900,6 +1922,76 @@ export class RoomDO extends DurableObject<Env> {
     return { t: 'ack', op, id: pid };
   }
 
+  private onGroups(att: Attachment, m: Extract<ClientMessage, { t: 'host.groups' }>) {
+    const meta = this.meta!;
+    const online = [...this.onlineParticipants()];
+    if (m.action === 'clear') meta.groups = null;
+    else if (m.action === 'rename') {
+      const g = meta.groups ?? fail('invalid', '還沒有分組');
+      g!.names = g!.names.map((n, i) => m.names?.[i] || n);
+    } else if (m.action === 'fill') {
+      const g = meta.groups ?? fail('invalid', '還沒有分組');
+      const of = new Map(Object.entries(g!.of));
+      fillGroups(of, g!.names.length, online);
+      g!.of = Object.fromEntries(of);
+    } else {
+      if (!online.length) fail('not_found', '目前沒有在線學員');
+      const answers = new Map<string, number>();
+      let options: string[] = [];
+      if (m.by !== 'random') {
+        const a = this.act(m.aid ?? fail('invalid', '請選一個投票或小測驗'));
+        if (a.type === 'poll' && !(a.config as PollConfig).multi) options = (a.config as PollConfig).options;
+        else if (a.type === 'quiz') options = (a.config as QuizConfig).options;
+        else fail('invalid', '依答案分組要用單選投票或小測驗');
+        for (const r of this.sql.exec<{ pid: string; payload: string }>(
+          `SELECT pid, payload FROM responses WHERE aid = ? AND single = 1`,
+          a.id,
+        )) {
+          const p = JSON.parse(r.payload) as { choices?: number[]; choice?: number };
+          const v = p.choice ?? p.choices?.[0];
+          if (v != null) answers.set(r.pid, v);
+        }
+      }
+      const r = makeGroups(online, m.n, m.by, answers);
+      const names =
+        m.by === 'answer' && r.keys.length
+          ? r.keys.map((k) => (options[k] ?? '').slice(0, 20) || `第 ${k + 1} 組`)
+          : Array.from({ length: r.n }, (_, i) => `第 ${i + 1} 組`);
+      meta.groups = { names, of: Object.fromEntries(r.of), show: meta.groups?.show ?? false, at: Date.now() };
+    }
+    if (meta.groups) meta.groups.at = Date.now();
+    this.saveMeta();
+    this.audit(att, 'groups.' + m.action, m.by);
+    return this.markState();
+  }
+
+  /** 分組資訊（給所有人；講師與舞台多拿每組名單） */
+  private groupsInfo(att: Attachment): SessionState['groups'] {
+    const g = this.meta?.groups;
+    if (!g) return null;
+    const members: string[][] = g.names.map(() => []);
+    for (const [pid, i] of Object.entries(g.of)) members[i]?.push(this.names.get(pid)?.name ?? '');
+    for (const m of members) m.sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    return {
+      names: g.names,
+      sizes: members.map((m) => m.length),
+      members: att.role === 'participant' ? undefined : members,
+      show: g.show,
+      at: g.at,
+    };
+  }
+
+  private myGroup(pid: string) {
+    const g = this.meta?.groups;
+    const i = g?.of[pid];
+    if (!g || i == null) return null;
+    const mates = Object.entries(g.of)
+      .filter(([p, k]) => k === i && p !== pid)
+      .map(([p]) => this.names.get(p)?.name ?? '')
+      .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    return { i, name: g.names[i] ?? '', mates };
+  }
+
   private picksList() {
     return this.sql
       .exec<{ pid: string; at: number }>(`SELECT pid, at FROM picks ORDER BY at DESC LIMIT 100`)
@@ -1941,6 +2033,7 @@ export class RoomDO extends DurableObject<Env> {
       bigQr: m.bigQr === true,
       wall: m.wall && this.acts.has(m.wall) ? m.wall : null,
       spot: this.spotInfo(),
+      groups: this.groupsInfo(att),
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };
@@ -2019,6 +2112,7 @@ export class RoomDO extends DurableObject<Env> {
         role: att.role,
         name: att.role === 'participant' ? (this.names.get(att.pid)?.name ?? att.name) : att.name,
         pulse: att.role === 'participant' ? this.myPulse(att.pid) : undefined,
+        group: att.role === 'participant' ? this.myGroup(att.pid) : undefined,
       },
     };
   }

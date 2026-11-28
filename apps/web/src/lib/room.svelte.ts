@@ -42,7 +42,12 @@ export class RoomClient {
   people = $state<Person[]>([]);
   session = $state<SessionState | null>(null);
   agenda = $state<ActivityInfo[]>([]);
-  you = $state<{ pid: string; role: Role; name: string } | null>(null);
+  you = $state<{
+    pid: string;
+    role: Role;
+    name: string;
+    group?: { i: number; name: string; mates: string[] } | null;
+  } | null>(null);
   /** 學員：自己目前的脈動回饋與按下的時間（本機時鐘） */
   myPulse = $state<{ v: Pulse; at: number } | null>(null);
   /** 講師：在線學員的脈動回饋（v, 本機時間） */

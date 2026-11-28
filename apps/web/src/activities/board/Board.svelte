@@ -67,11 +67,16 @@
   /* ---------- 頁 ---------- */
   let localPage = $state(0);
   let hostPage = $state<number | null>(null);
-  const following = $derived(stage || (role === 'participant' && cfg.follow));
+  /** 分組白板：學員固定在自己組的那一頁 */
+  const groupPage = $derived(cfg.groups && role === 'participant' ? (room.you?.group?.i ?? null) : null);
+  const following = $derived(stage || (role === 'participant' && cfg.follow && groupPage == null));
   const pageIdx = $derived(
     Math.max(
       0,
-      Math.min(cfg.frames.length - 1, host ? (hostPage ?? cfg.page) : following ? cfg.page : localPage),
+      Math.min(
+        cfg.frames.length - 1,
+        host ? (hostPage ?? cfg.page) : groupPage != null ? groupPage : following ? cfg.page : localPage,
+      ),
     ),
   );
   const frame = $derived(cfg.frames[pageIdx]!);
@@ -1368,7 +1373,19 @@
   </div>
 
   <!-- 頁 -->
-  {#if !stage}
+  {#if stage && frame.label}
+    <div class="flex">
+      <span class="chip tape text-[length:var(--fs-stage-body)] font-bold">{frame.label}</span>
+    </div>
+  {:else if groupPage != null}
+    <div class="toolbar flex flex-wrap items-center gap-2">
+      <span class="chip tape font-bold">{frame.label || t.groups.yours(room.you?.group?.name ?? '')}</span>
+      <span class="text-[length:var(--fs-small)] text-muted">{t.groups.boardHint}</span>
+    </div>
+  {:else if cfg.groups && role === 'participant'}
+    <p class="m-0 font-semibold text-warn">{t.groups.notYet}</p>
+  {/if}
+  {#if !stage && groupPage == null}
     <div class="toolbar flex flex-wrap items-center gap-2">
       <Button
         variant="secondary"
@@ -1376,7 +1393,10 @@
         disabled={pageIdx === 0 || (following && !host)}
         onclick={() => goPage(pageIdx - 1)}>‹</Button
       >
-      <span class="font-semibold tabular-nums">{t.board.page(pageIdx + 1, cfg.frames.length)}</span>
+      <span class="font-semibold tabular-nums"
+        >{t.board.page(pageIdx + 1, cfg.frames.length)}{#if frame.label}
+          · {frame.label}{/if}</span
+      >
       <Button
         variant="secondary"
         aria-label={t.board.next}

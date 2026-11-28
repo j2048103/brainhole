@@ -25,6 +25,8 @@
  * 研習工具：
  *   - 提問牆：目前活動不是提問牆時，N 人同時提問、按「我也想問」，每台都收到全部；匿名時講師看不到名字；
  *     投影單題到舞台；先審後上時別人看不到、核准後才看到；學員不能開關提問牆
+ *   - 分組：隨機平均、異質（同答案打散）、同答案同組；每人收到自己的組別與組員；新加入的人補進去；
+ *     分組白板只能寫自己組那一頁；學員不能分組
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -988,6 +990,121 @@ async function main() {
       bots.every((b) => b.wall.has(pend)),
     `標記已回答後舞台收起：${spotGone >= 0 ? '是' : '否'}；審核前其他人看到 ${seenBefore} 人（應為 0）；核准後全部看到：${bots.every((b) => b.wall.has(pend)) ? '是' : '否'}`,
   );
+
+  // 21. 分組
+  await sleep(1100);
+  const gPoll = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    config: { question: '學習階段', options: ['國小', '國中', '高中'] },
+  });
+  await host.op({ t: 'host.status', aid: gPoll.id, status: 'open' });
+  await Promise.all(
+    bots.map(async (b, i) => {
+      await sleep(Math.random() * 500);
+      await b.op({ t: 'submit', aid: gPoll.id, data: { choices: [i % 3] } });
+    }),
+  );
+  const stuGroup = await bots[0].op({ t: 'host.groups', action: 'make', by: 'random', n: 4 }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  const myG = (b) => b.state?.you?.group;
+  const sizesOf = () => host.state?.session?.groups?.sizes ?? [];
+  await host.op({ t: 'host.groups', action: 'make', by: 'random', n: 5 });
+  await waitFor(() => bots.every((b) => myG(b)) && sizesOf().length === 5, 4000);
+  const sz = sizesOf();
+  const matesOk = bots.every((b) => myG(b) && myG(b).mates.length === sz[myG(b).i] - 1);
+  check(
+    '分組：隨機平均',
+    sz.reduce((a, b) => a + b, 0) === N &&
+      Math.max(...sz) - Math.min(...sz) <= 1 &&
+      matesOk &&
+      /forbidden/.test(stuGroup),
+    `5 組人數 ${sz.join('/')}（共 ${N}）；每人都收到自己的組別與組員：${matesOk ? '是' : '否'}；學員分組：${/forbidden/.test(stuGroup) ? '被拒絕' : stuGroup}`,
+  );
+  await host.op({ t: 'host.groups', action: 'make', by: 'mix', n: 3, aid: gPoll.id });
+  await waitFor(() => host.state.session.groups.names.length === 3, 2000);
+  await sleep(300);
+  const ansOf = new Map(bots.map((b, i) => [b, i % 3]));
+  const mixOk = [0, 1, 2].every((g) => {
+    const kinds = new Set(bots.filter((b) => myG(b)?.i === g).map((b) => ansOf.get(b)));
+    return kinds.size === 3;
+  });
+  await host.op({ t: 'host.groups', action: 'make', by: 'answer', n: 2, aid: gPoll.id });
+  await waitFor(() => host.state.session.groups.names[0] === '國小', 2000);
+  await sleep(300);
+  const sameOk = bots.every(
+    (b) => myG(b)?.i === ansOf.get(b) && myG(b)?.name === ['國小', '國中', '高中'][ansOf.get(b)],
+  );
+  check(
+    '分組：異質與同質',
+    mixOk && sameOk,
+    `異質：每組都有三種答案：${mixOk ? '是' : '否'}；同答案同組且組名是選項：${sameOk ? '是' : '否'}`,
+  );
+  // 新加入的人補進人最少的組
+  const late = await api('POST', '/api/join', { code: s.code });
+  const lateBot = new Bot('late', async () => late.token);
+  await lateBot.connect();
+  await waitFor(() => host.state.session.groups && true, 500);
+  await sleep(300);
+  const before = myG(lateBot);
+  await host.op({ t: 'host.groups', action: 'fill' });
+  await waitFor(() => myG(lateBot), 2000);
+  // 分組白板：只能寫自己組那一頁
+  const gNames = host.state.session.groups.names;
+  const gBoard = await host.op({
+    t: 'host.add',
+    type: 'board',
+    title: '分組白板',
+    config: {
+      frames: gNames.map((name, i) => ({ id: 'g' + i, bg: 'grid', label: name })),
+      groups: true,
+      mode: 'own',
+    },
+  });
+  await host.op({ t: 'host.status', aid: gBoard.id, status: 'open' });
+  const res = await Promise.all(
+    bots.slice(0, 30).map(async (b, i) => {
+      const g = myG(b).i;
+      const mk = (f) => ({
+        t: 'board.op',
+        aid: gBoard.id,
+        ops: [
+          {
+            k: 'add',
+            obj: {
+              id: `gb${i}${f}${rid(5)}`,
+              frame: 'g' + f,
+              kind: 'note',
+              x: 100,
+              y: 100,
+              w: 150,
+              h: 150,
+              color: '#fff176',
+              text: 'x',
+            },
+          },
+        ],
+      });
+      const own = await b.op(mk(g)).then(
+        () => 'ok',
+        (e) => e.message,
+      );
+      const other = await b.op(mk((g + 1) % gNames.length)).then(
+        () => 'ok',
+        (e) => e.message,
+      );
+      return own === 'ok' && /forbidden/.test(other);
+    }),
+  );
+  check(
+    '分組：補人與分組白板',
+    before == null && myG(lateBot) != null && res.every(Boolean),
+    `新加入的人一開始沒有組：${before == null ? '是' : '否'}，補進去後在「${myG(lateBot)?.name}」；30 人寫自己組那頁成功、寫別組被拒絕：${res.filter(Boolean).length}/30`,
+  );
+  lateBot.close();
 
   bots.forEach((b) => b.close());
   host.close();
