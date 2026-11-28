@@ -51,6 +51,7 @@
   --c-type-ranking: #7558a8;
   --c-type-quadrant: #a8701a;
   --c-type-quiz: #2f845a;
+  --c-type-segment: #6b6f76;
   /* 便利貼白板的強調卡片 */
   --c-note-soft: #fff4cf;
   --c-note-edge: #efcd6e;
@@ -118,6 +119,8 @@
     --c-type-ranking: #a98fd8;
     --c-type-quadrant: #e0a94a;
     --c-type-quiz: #6cc49a;
+    --c-type-segment: #a9adb4;
+    --c-type-segment: #a9adb4;
     --c-note-soft: #3a321c;
     --c-note-edge: #6b5a26;
     --c-overlay: rgb(0 0 0 / 0.6);
@@ -153,6 +156,7 @@
   --c-type-ranking: #a98fd8;
   --c-type-quadrant: #e0a94a;
   --c-type-quiz: #6cc49a;
+  --c-type-segment: #a9adb4;
   --c-note-soft: #3a321c;
   --c-note-edge: #6b5a26;
   --c-overlay: rgb(0 0 0 / 0.6);

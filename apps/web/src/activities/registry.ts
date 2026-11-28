@@ -19,6 +19,8 @@ import QuadrantEditor from './QuadrantEditor.svelte';
 import QuadrantParticipant from './QuadrantParticipant.svelte';
 import QuizEditor from './QuizEditor.svelte';
 import QuizParticipant from './QuizParticipant.svelte';
+import SegmentEditor from './SegmentEditor.svelte';
+import SegmentView from './SegmentView.svelte';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyComponent = Component<any>;
@@ -33,6 +35,7 @@ export const editors: Record<ActivityType, AnyComponent> = {
   ranking: RankingEditor,
   quadrant: QuadrantEditor,
   quiz: QuizEditor,
+  segment: SegmentEditor,
 };
 
 /** 白板的學員畫面就是白板本身（另外處理） */
@@ -45,4 +48,5 @@ export const participants: Partial<Record<ActivityType, AnyComponent>> = {
   ranking: RankingParticipant,
   quadrant: QuadrantParticipant,
   quiz: QuizParticipant,
+  segment: SegmentView,
 };

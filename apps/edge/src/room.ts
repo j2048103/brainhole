@@ -131,6 +131,15 @@ export interface Meta {
   wall?: string | null;
   /** 舞台放大中的提問 */
   spot?: { aid: string; id: string; at: number } | null;
+  /** 大計時器（毫秒）：endsAt = 進行中的結束時間；暫停時看 left */
+  timer?: {
+    total: number;
+    endsAt: number | null;
+    left: number;
+    label: string;
+    big: boolean;
+    at: number;
+  } | null;
   /** 分組：組名、每個人的組別（0 起算）、舞台是否顯示名單 */
   groups?: { names: string[]; of: Record<string, number>; show: boolean; at: number } | null;
 }
@@ -431,6 +440,7 @@ export class RoomDO extends DurableObject<Env> {
   /** 一個活動的明細表（CSV 與 Excel 共用） */
   private activityRows(a: ActRow): XRow[] {
     const rows: XRow[] = [];
+    if (a.type === 'segment') return rows;
     const row = (...cells: XCell[]) => rows.push({ cells });
     const head = (...cells: XCell[]) => rows.push({ cells, style: 'head' });
     const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
@@ -1181,6 +1191,10 @@ export class RoomDO extends DurableObject<Env> {
         return this.onPick(att, m.op, m.fresh);
       case 'host.groups':
         return this.onGroups(att, m);
+      case 'host.timer':
+        return this.onTimer(m);
+      case 'host.next':
+        return this.onNext(att, m.op);
       case 'host.pickReset':
         this.sql.exec(`DELETE FROM picks`);
         return this.markState();
@@ -1922,6 +1936,90 @@ export class RoomDO extends DurableObject<Env> {
     return { t: 'ack', op, id: pid };
   }
 
+  private startTimer(secs: number, label: string) {
+    const now = Date.now();
+    this.meta!.timer = {
+      total: secs * 1000,
+      endsAt: now + secs * 1000,
+      left: secs * 1000,
+      label,
+      big: this.meta!.timer?.big ?? false,
+      at: now,
+    };
+  }
+
+  private onTimer(m: Extract<ClientMessage, { t: 'host.timer' }>) {
+    const meta = this.meta!;
+    const now = Date.now();
+    const tm = meta.timer;
+    if (m.action === 'start') {
+      if (!m.secs || m.secs <= 0) fail('invalid', '請設定時間');
+      this.startTimer(m.secs!, m.label ?? '');
+    } else if (m.action === 'hide') meta.timer = null;
+    else {
+      if (!tm) fail('invalid', '計時器還沒開始');
+      const t = tm!;
+      if (m.action === 'pause' && t.endsAt != null) {
+        t.left = Math.max(0, t.endsAt - now);
+        t.endsAt = null;
+      } else if (m.action === 'resume' && t.endsAt == null && t.left > 0) t.endsAt = now + t.left;
+      else if (m.action === 'add') {
+        const d = (m.secs ?? 60) * 1000;
+        if (t.endsAt != null) t.endsAt = Math.max(now, t.endsAt + d);
+        else t.left = Math.max(0, t.left + d);
+        const left = t.endsAt != null ? t.endsAt - now : t.left;
+        t.total = Math.max(t.total, left);
+      } else if (m.action === 'reset') {
+        t.endsAt = null;
+        t.left = t.total;
+      } else if (m.action === 'big') t.big = m.big ?? !t.big;
+      if (m.label != null) t.label = m.label;
+      t.at = now;
+    }
+    this.saveMeta();
+    return this.markState();
+  }
+
+  private timerInfo(): SessionState['timer'] {
+    const t = this.meta?.timer;
+    if (!t) return null;
+    const left = t.endsAt != null ? Math.max(0, t.endsAt - Date.now()) : t.left;
+    return {
+      total: t.total,
+      left,
+      running: t.endsAt != null && left > 0,
+      label: t.label,
+      big: t.big,
+      at: t.at,
+    };
+  }
+
+  /** 下一步：截止目前活動，開放並投影下一個；有預計時間就開始大計時器 */
+  private onNext(att: Attachment, op: string): ServerMessage {
+    const meta = this.meta!;
+    const list = this.sortedActs();
+    const i = meta.current ? list.findIndex((a) => a.id === meta.current) : -1;
+    const cur = i >= 0 ? list[i]! : null;
+    if (cur?.status === 'open' && cur.type !== 'segment' && cur.id !== meta.wall)
+      this.setActStatus(cur, 'closed', att.pid);
+    // 提問牆整場都開著，不算在流程裡
+    const next = list.slice(i + 1).find((a) => a.id !== meta.wall) ?? null;
+    if (!next) {
+      meta.current = null;
+      this.saveMeta();
+      this.markState();
+      return { t: 'ack', op };
+    }
+    if (next.status === 'draft') this.setActStatus(next, 'open', att.pid);
+    meta.current = next.id;
+    if (next.common.plan > 0)
+      this.startTimer(next.common.plan * 60, activityHeadline(next) || typeLabel(next.type));
+    this.saveMeta();
+    this.audit(att, 'next', next.id);
+    this.markState();
+    return { t: 'ack', op, id: next.id };
+  }
+
   private onGroups(att: Attachment, m: Extract<ClientMessage, { t: 'host.groups' }>) {
     const meta = this.meta!;
     const online = [...this.onlineParticipants()];
@@ -2034,6 +2132,7 @@ export class RoomDO extends DurableObject<Env> {
       wall: m.wall && this.acts.has(m.wall) ? m.wall : null,
       spot: this.spotInfo(),
       groups: this.groupsInfo(att),
+      timer: this.timerInfo(),
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };
@@ -2554,6 +2653,7 @@ function typeLabel(t: ActivityType): string {
     ranking: '排序',
     quadrant: '象限矩陣',
     quiz: '小測驗',
+    segment: '流程說明',
   }[t];
 }
 function idx(a: ActRow, list: ActRow[]): number {

@@ -14,6 +14,7 @@ export const ACTIVITY_TYPES = [
   'ranking',
   'quadrant',
   'quiz',
+  'segment',
 ] as const;
 export const ActivityType = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityType>;
@@ -42,6 +43,8 @@ export const CommonSettings = z.object({
   hideResults: z.boolean().default(false),
   /** 限時秒數，0 = 不限時；開放時開始倒數，時間到自動截止 */
   timeLimit: z.number().int().min(0).max(3600).default(0),
+  /** 流程：這一步預計幾分鐘；按「下一步」切到這裡時自動開始大計時器（0 = 不計時） */
+  plan: z.number().int().min(0).max(240).default(0),
 });
 export type CommonSettings = z.infer<typeof CommonSettings>;
 export const defaultCommon = (): CommonSettings => CommonSettings.parse({});
@@ -221,6 +224,15 @@ export const QuizConfig = z.object({
 export type QuizConfig = z.infer<typeof QuizConfig>;
 export const QuizSubmit = z.object({ choice: z.number().int().min(0).max(5) });
 
+/* ---------- 流程說明頁（講解、休息、小組討論等不需要作答的步驟） ---------- */
+export const SEGMENT_KINDS = ['talk', 'discuss', 'break', 'other'] as const;
+export const SegmentConfig = z.object({
+  kind: z.enum(SEGMENT_KINDS).default('talk'),
+  /** 投影上的說明（選填） */
+  note: text(300).default(''),
+});
+export type SegmentConfig = z.infer<typeof SegmentConfig>;
+
 export const CONFIG_SCHEMAS = {
   poll: PollConfig,
   wordcloud: WordcloudConfig,
@@ -231,6 +243,7 @@ export const CONFIG_SCHEMAS = {
   ranking: RankingConfig,
   quadrant: QuadrantConfig,
   quiz: QuizConfig,
+  segment: SegmentConfig,
 } as const;
 
 export type ConfigOf<T extends ActivityType> = z.infer<(typeof CONFIG_SCHEMAS)[T]>;
@@ -256,6 +269,8 @@ export function defaultConfig(type: ActivityType): AnyConfig {
       return QuadrantConfig.parse({ question: '' });
     case 'quiz':
       return QuizConfig.parse({ question: '', options: ['', '', '', ''] });
+    case 'segment':
+      return SegmentConfig.parse({});
   }
 }
 
@@ -291,11 +306,12 @@ export const ACTIVITY_KIND: Record<ActivityType, 'agg' | 'items'> = {
   ranking: 'agg',
   quadrant: 'agg',
   quiz: 'agg',
+  segment: 'items',
 };
 
 /** 活動標題（沒填時用題目） */
 export function activityHeadline(a: { title: string; type: ActivityType; config: unknown }): string {
   if (a.title) return a.title;
   const c = a.config as Record<string, unknown>;
-  return String(c.question || c.prompt || '');
+  return String(c.question || c.prompt || c.note || '');
 }

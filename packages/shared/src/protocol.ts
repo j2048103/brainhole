@@ -180,6 +180,27 @@ export const HostPick = z.object({ t: z.literal('host.pick'), op, fresh: z.boole
 /** 清空抽籤紀錄 */
 export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
 
+/* ---------- 研習工具：大計時器、流程 ---------- */
+/**
+ * 整場共用的大計時器（和活動的限時分開）：start 從 secs 開始倒數；pause/resume；
+ * add 加減 secs 秒；reset 回到原本的秒數並暫停；hide 收起；big 切換舞台全螢幕。
+ */
+export const HostTimer = z.object({
+  t: z.literal('host.timer'),
+  op,
+  action: z.enum(['start', 'pause', 'resume', 'add', 'reset', 'hide', 'big']),
+  secs: z
+    .number()
+    .int()
+    .min(-3600)
+    .max(4 * 3600)
+    .optional(),
+  label: z.string().trim().max(40).optional(),
+  big: z.boolean().optional(),
+});
+/** 下一步：截止目前活動、開放並投影議程的下一個；有預計時間就開始計時 */
+export const HostNext = z.object({ t: z.literal('host.next'), op });
+
 /* ---------- 研習工具：分組 ---------- */
 export const GROUP_BY = ['random', 'mix', 'answer'] as const;
 export const GroupBy = z.enum(GROUP_BY);
@@ -206,6 +227,8 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HostPick,
   HostPickReset,
   HostGroups,
+  HostTimer,
+  HostNext,
   ClientHello,
   ClientPing,
   ClientPresence,
@@ -260,6 +283,18 @@ export const SessionState = z.object({
   /** 舞台正在放大的提問 */
   spot: z
     .object({ aid: z.string(), id: z.string(), text: z.string(), likes: z.number().int(), at: z.number() })
+    .nullable()
+    .default(null),
+  /** 大計時器：left = 送出時還剩幾毫秒（各裝置用自己的時鐘接著倒數，不怕時鐘不準） */
+  timer: z
+    .object({
+      total: z.number().int(),
+      left: z.number().int(),
+      running: z.boolean(),
+      label: z.string(),
+      big: z.boolean(),
+      at: z.number(),
+    })
     .nullable()
     .default(null),
   /** 分組：組名、每組人數；講師與舞台另外拿到每組名單 */

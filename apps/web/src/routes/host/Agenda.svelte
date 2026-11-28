@@ -17,6 +17,7 @@
     if (a.ok && a.id) onselect(a.id);
   }
   const move = (aid: string, to: number) => room.send({ t: 'host.move', aid, to });
+  const planned = $derived(room.agenda.reduce((s, a) => s + (a.common.plan ?? 0), 0));
 </script>
 
 <div class="flex flex-col gap-2">
@@ -29,6 +30,7 @@
     {/if}
   </div>
   {#if !room.agenda.length}<p class="m-0 text-muted">{t.host.noActivities}</p>{/if}
+  {#if planned}<p class="m-0 text-[length:var(--fs-small)] text-muted">⏱ {t.flow.total(planned)}</p>{/if}
   <ol class="m-0 flex list-none flex-col gap-1.5 p-0">
     {#each room.agenda as a, i (a.id)}
       {@const cur = room.session?.current === a.id}
@@ -50,13 +52,16 @@
               >
             </span>
             <span class="flex flex-wrap gap-1.5 text-[length:var(--fs-small)]">
-              <span class="chip rounded-full px-2 font-semibold {statusTone[a.status]}"
-                ><Icon name={a.status} /> {t.status[a.status]}</span
-              >
+              {#if a.type !== 'segment'}
+                <span class="chip rounded-full px-2 font-semibold {statusTone[a.status]}"
+                  ><Icon name={a.status} /> {t.status[a.status]}</span
+                >
+              {/if}
               {#if cur}<span class="chip rounded-full bg-primary px-2 font-semibold text-on-primary"
                   ><Icon name="present" /> {t.host.presenting}</span
                 >{/if}
-              <span class="text-muted">{a.count}</span>
+              {#if a.type !== 'segment'}<span class="text-muted">{a.count}</span>{/if}
+              {#if a.common.plan}<span class="text-muted">⏱ {t.flow.min(a.common.plan)}</span>{/if}
             </span>
           </button>
           <div class="flex flex-col justify-center">

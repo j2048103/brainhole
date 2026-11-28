@@ -27,6 +27,8 @@
  *     投影單題到舞台；先審後上時別人看不到、核准後才看到；學員不能開關提問牆
  *   - 分組：隨機平均、異質（同答案打散）、同答案同組；每人收到自己的組別與組員；新加入的人補進去；
  *     分組白板只能寫自己組那一頁；學員不能分組
+ *   - 大計時器與流程：下一步依序開放並投影、截止上一個、有預計時間就自動計時；暫停／繼續／加時同步到每台；
+ *     學員不能操作
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -1105,6 +1107,92 @@ async function main() {
     `新加入的人一開始沒有組：${before == null ? '是' : '否'}，補進去後在「${myG(lateBot)?.name}」；30 人寫自己組那頁成功、寫別組被拒絕：${res.filter(Boolean).length}/30`,
   );
   lateBot.close();
+
+  // 22. 大計時器與流程（下一步）
+  await sleep(1100);
+  await host.op({ t: 'host.current', aid: null });
+  const fA = await host.op({
+    t: 'host.add',
+    type: 'segment',
+    title: '開場',
+    common: { plan: 1 },
+    config: { kind: 'talk' },
+  });
+  const fB = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    config: { question: '流程投票', options: ['a', 'b'] },
+  });
+  const fC = await host.op({
+    t: 'host.add',
+    type: 'segment',
+    title: '休息',
+    common: { plan: 2 },
+    config: { kind: 'break' },
+  });
+  // 從 fA 前一個開始：先投影 fA 前面的活動，再按下一步
+  await waitFor(() => host.state.agenda.some((a) => a.id === fC.id), 2000);
+  const ag = host.state.agenda.map((a) => a.id);
+  await host.op({ t: 'host.current', aid: ag[ag.indexOf(fA.id) - 1] });
+  await sleep(1100);
+  const stuTimer = await bots[0].op({ t: 'host.timer', action: 'start', secs: 60 }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  const stuNext = await bots[0].op({ t: 'host.next' }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  const n1 = await host.op({ t: 'host.next' });
+  const tm = (b) => b.state?.session?.timer;
+  await waitFor(() => bots.every((b) => b.aid === fA.id && tm(b)?.running), 3000);
+  const lefts = bots.map((b) => tm(b)?.left ?? 0);
+  check(
+    '流程：下一步自動計時',
+    n1.id === fA.id &&
+      bots.every((b) => b.aid === fA.id) &&
+      Math.min(...lefts) > 50_000 &&
+      Math.max(...lefts) <= 60_000 &&
+      /forbidden/.test(stuTimer) &&
+      /forbidden/.test(stuNext),
+    `跳到「開場」：${n1.id === fA.id ? '是' : '否'}，${bots.filter((b) => b.aid === fA.id).length}/${N} 人跟上；每台剩 ${Math.round(Math.min(...lefts) / 1000)}–${Math.round(Math.max(...lefts) / 1000)} 秒（應接近 60）；學員操作計時器／下一步：${/forbidden/.test(stuTimer) && /forbidden/.test(stuNext) ? '被拒絕' : stuTimer + stuNext}`,
+  );
+  await host.op({ t: 'host.timer', action: 'pause' });
+  await waitFor(() => bots.every((b) => tm(b) && !tm(b).running), 2000);
+  const p1 = tm(bots[5]).left;
+  await sleep(1200);
+  const p2 = tm(bots[5]).left;
+  await host.op({ t: 'host.timer', action: 'add', secs: 60 });
+  await waitFor(() => bots.every((b) => tm(b)?.left > 100_000), 2000);
+  await host.op({ t: 'host.timer', action: 'resume' });
+  await waitFor(() => bots.every((b) => tm(b)?.running), 2000);
+  check(
+    '計時器：暫停、加時、繼續',
+    p1 === p2 && bots.every((b) => tm(b)?.running && tm(b).left > 100_000),
+    `暫停後時間不動：${p1 === p2 ? '是' : '否'}；加 1 分後每台都超過 100 秒並繼續倒數：${bots.every((b) => tm(b)?.running && tm(b).left > 100_000) ? '是' : '否'}`,
+  );
+  const n2 = await host.op({ t: 'host.next' });
+  await sleep(150);
+  const n3 = await host.op({ t: 'host.next' });
+  await waitFor(() => bots.every((b) => b.aid === fC.id), 3000);
+  const st2 = Object.fromEntries(host.state.agenda.map((a) => [a.id, a.status]));
+  const tl = tm(host)?.left ?? 0;
+  await sleep(150);
+  const end = await host.op({ t: 'host.next' });
+  await waitFor(() => host.state.session.current === null, 2000);
+  check(
+    '流程：依序前進到結束',
+    n2.id === fB.id &&
+      n3.id === fC.id &&
+      st2[fB.id] === 'closed' &&
+      st2[fA.id] === 'open' &&
+      tl > 100_000 &&
+      !end.id &&
+      host.state.session.current === null,
+    `下一步依序：${n2.id === fB.id && n3.id === fC.id ? '是' : '否'}；離開的投票被截止：${st2[fB.id]}，說明頁保持：${st2[fA.id]}；休息自動計時 ${Math.round(tl / 1000)} 秒；最後一步之後回到等待畫面：${host.state.session.current === null ? '是' : '否'}`,
+  );
+  await host.op({ t: 'host.timer', action: 'hide' });
 
   bots.forEach((b) => b.close());
   host.close();

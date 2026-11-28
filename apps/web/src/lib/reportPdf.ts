@@ -639,6 +639,8 @@ async function render(rep: Report, sid: string): Promise<Uint8Array> {
   await cover(d, rep);
   for (const [i, a] of rep.activities.entries()) {
     const act = a.info as unknown as ActivityInfo;
+    // 流程說明頁沒有作答，報告不另外開一頁
+    if (act.type === 'segment') continue;
     const agg = (a.view.agg ?? null) as unknown;
     d.page();
     activityHeader(d, act, i);

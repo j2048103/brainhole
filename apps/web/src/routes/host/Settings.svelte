@@ -86,11 +86,14 @@
   <fieldset class="m-0 flex flex-col border-0 border-t border-border p-0 pt-3">
     <legend class="sr-only">{t.host.settings}</legend>
     {#if named}<Toggle label={t.host.showNames} bind:checked={common.showNames} />{/if}
-    {#if act.type !== 'board'}
+    {#if act.type !== 'board' && act.type !== 'segment'}
       <Toggle label={t.host.allowEdit} bind:checked={common.allowEdit} />
       <Toggle label={t.host.hideResults} bind:checked={common.hideResults} />
     {/if}
-    <NumberField label={t.host.timeLimit} min={0} max={3600} step={10} bind:value={common.timeLimit} />
+    {#if act.type !== 'segment'}
+      <NumberField label={t.host.timeLimit} min={0} max={3600} step={10} bind:value={common.timeLimit} />
+    {/if}
+    <NumberField label={t.flow.plan} min={0} max={240} bind:value={common.plan} />
   </fieldset>
   {#if dirty}<Button block onclick={save}>{t.save}</Button>{/if}
   <div class="flex flex-wrap gap-2 border-t border-border pt-3">

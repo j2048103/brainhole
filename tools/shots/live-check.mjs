@@ -210,6 +210,15 @@ const gr = await hop({ t: 'host.groups', action: 'make', by: 'random', n: 2 }).t
 await sleep(1500);
 check('學員看到自己的組別', gr === 'ok' && (await stu.getByText(/你在第/).count()) > 0, gr);
 await shot(stu, 'phone-tools');
+await hop({ t: 'host.add', type: 'segment', title: '休息', common: { plan: 5 }, config: { kind: 'break' } });
+await hop({ t: 'host.current', aid: wc.id });
+const nx = await hop({ t: 'host.next' }).then(
+  (a) => (a.id ? 'ok' : 'no-id'),
+  (e) => String(e),
+);
+await sleep(1500);
+check('下一步自動計時，學員看到倒數', nx === 'ok' && (await stu.getByText(/4:5\d|5:00/).count()) > 0, nx);
+await shot(st, 'stage-flow');
 
 check('頁面沒有錯誤', !errors.length, errors.slice(0, 5).join(' | '));
 

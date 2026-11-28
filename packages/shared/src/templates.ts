@@ -94,6 +94,57 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
     ],
   },
   {
+    id: 'b:flow',
+    name: '三小時研習流程（含時間）',
+    agenda: [
+      {
+        type: 'segment',
+        title: '開場與報到',
+        common: { plan: 10 },
+        config: { kind: 'talk', note: '掃 QR code 加入，手機上就能互動' },
+      },
+      {
+        type: 'wordcloud',
+        title: '',
+        common: { plan: 5 },
+        config: { question: '用一個詞形容你對今天的期待', perPerson: 3 },
+      },
+      { type: 'segment', title: '主題講解', common: { plan: 40 }, config: { kind: 'talk', note: '' } },
+      {
+        type: 'segment',
+        title: '休息',
+        common: { plan: 10 },
+        config: { kind: 'break', note: '喝口水，十分鐘後回來' },
+      },
+      {
+        type: 'segment',
+        title: '小組討論',
+        common: { plan: 30 },
+        config: { kind: 'discuss', note: '把想法寫在分組白板上' },
+      },
+      {
+        type: 'board',
+        title: '小組分享',
+        common: { plan: 20 },
+        config: { prompt: '每組貼上三個重點', frames: [{ id: 'f1', bg: 'cols3' }] },
+      },
+      { type: 'segment', title: '休息', common: { plan: 10 }, config: { kind: 'break', note: '' } },
+      { type: 'segment', title: '實作練習', common: { plan: 40 }, config: { kind: 'discuss', note: '' } },
+      {
+        type: 'scale',
+        title: '課後回饋',
+        common: { plan: 10 },
+        config: { question: '今天的研習', items: ['內容實用', '講師清楚', '願意推薦給同事'] },
+      },
+      {
+        type: 'opentext',
+        title: '',
+        common: { plan: 5 },
+        config: { prompt: '今天最大的收穫是什麼？', bank: [] },
+      },
+    ],
+  },
+  {
     id: 'b:closing',
     name: '課後回饋',
     agenda: [

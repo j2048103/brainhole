@@ -18,6 +18,7 @@
   import PickOverlay from '../lib/live/PickOverlay.svelte';
   import SpotOverlay from '../lib/live/SpotOverlay.svelte';
   import GroupsOverlay from '../lib/live/GroupsOverlay.svelte';
+  import TimerOverlay from '../lib/live/TimerOverlay.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -90,6 +91,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <EmoteLayer {room} big />
+  <TimerOverlay {room} />
   <GroupsOverlay {room} />
   <SpotOverlay {room} />
   <PickOverlay {room} />
@@ -138,7 +140,7 @@
             <span class="chip tape" style="--tc: var(--c-type-{act.type})"
               ><Icon name={act.type} /> {t.type[act.type]}</span
             >
-            {t.status[act.status]}
+            {act.type === 'segment' ? '' : t.status[act.status]}
             {#if room.session?.wall && room.session.wall !== act.id}
               <span class="flex items-center gap-1 font-semibold text-primary-ink"
                 ><Icon name="qa" /> {t.wall.stageHint}</span
