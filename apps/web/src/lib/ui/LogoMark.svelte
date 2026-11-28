@@ -3,9 +3,9 @@
    * 標誌：Winnie 的 AI 動態頭像（靜音循環短片，原片處理見 tools/icons/make-logo-video.sh）。
    * 偏好減少動態時只顯示第一格靜態圖。只是裝飾，螢幕閱讀器略過。
    */
-  import webm from '../../assets/art/logo-v1.webm';
-  import mp4 from '../../assets/art/logo-v1.mp4';
-  import poster from '../../assets/art/logo-v1.webp';
+  import webm from '../../assets/art/logo-v2.webm';
+  import mp4 from '../../assets/art/logo-v2.mp4';
+  import poster from '../../assets/art/logo-v2.webp';
   let { size = 40 }: { size?: number } = $props();
 
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -43,6 +43,5 @@
     pointer-events: none;
     -webkit-user-drag: none;
     -webkit-touch-callout: none;
-    box-shadow: 0 0 0 2px var(--c-surface);
   }
 </style>
