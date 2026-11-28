@@ -574,6 +574,95 @@ async function cover(d: Doc, rep: Report) {
   if (!rep.activities.length) empty(d);
 }
 
+/** 成果摘要（給主辦單位）：人數、時數、證明、回饋量表平均、文字回饋精選 */
+function summary(d: Doc, rep: Report) {
+  const acts = rep.activities.map((a) => ({ act: a.info as unknown as ActivityInfo, view: a.view }));
+  const real = acts.filter((a) => a.act.type !== 'segment');
+  const scales = real.filter((a) => a.act.type === 'scale' && a.view.agg);
+  const texts = real
+    .filter((a) => a.act.type === 'opentext')
+    .flatMap((a) => ((a.view.items ?? []) as TextItem[]).filter((x) => !x.hidden))
+    .sort((a, b) => b.likes - a.likes || b.text.length - a.text.length);
+  if (!rep.participants && !real.length) return;
+  d.page();
+  const c = d.ctx;
+  d.text(t.pdf.summary, { size: 44, weight: 700, display: true });
+  d.y += 16;
+  const ok = rep.certs?.filter((x) => x.ok).length ?? 0;
+  const tiles: [string, string][] = [
+    [t.pdf.sumPeople, String(rep.participants)],
+    [t.pdf.sumActs, String(real.length)],
+    [t.pdf.sumResp, String(real.reduce((n, a) => n + a.act.count, 0))],
+  ];
+  if (rep.cert) {
+    tiles.push([t.pdf.sumHours, String(rep.cert.hours)]);
+    tiles.push([t.pdf.sumCerts, String(ok)]);
+  }
+  const tw = (CW - (tiles.length - 1) * 20) / tiles.length;
+  tiles.forEach(([label, val], i) => {
+    const x = M + i * (tw + 20);
+    d.round(x, d.y, tw, 150, 18, d.v('--c-surface-2'));
+    d.font(64, 700, true);
+    c.fillStyle = d.v('--c-text');
+    c.fillText(val, x + 24, d.y + 82);
+    d.font(24);
+    c.fillStyle = d.v('--c-text-muted');
+    c.fillText(label, x + 24, d.y + 124, tw - 40);
+  });
+  d.y += 190;
+  if (rep.cert?.org || rep.cert?.date) {
+    d.text([rep.cert.org, rep.cert.date].filter(Boolean).join(' · '), {
+      size: 26,
+      color: d.v('--c-text-muted'),
+    });
+    d.y += 20;
+  }
+  if (scales.length) {
+    d.text(t.pdf.sumScale, { size: 32, weight: 700, display: true });
+    d.y += 6;
+    for (const a of scales) {
+      const cfg = a.act.config as ScaleConfig;
+      const agg = a.view.agg as ScaleAgg;
+      d.text(cfg.question || activityHeadline(a.act), { size: 26, weight: 700 });
+      cfg.items.forEach((item, i) => {
+        const it = agg.items[i];
+        d.ensure(52);
+        const y = d.y;
+        d.font(24);
+        c.fillStyle = d.v('--c-text');
+        c.fillText(item, M + 20, y + 30, 420);
+        const bx = M + 460;
+        const bw = CW - 460 - 220;
+        d.round(bx, y + 10, bw, 24, 12, d.v('--c-surface-2'));
+        if (it?.avg != null) d.round(bx, y + 10, (bw * it.avg) / cfg.max, 24, 12, d.v('--c-primary'));
+        d.font(24, 700);
+        c.fillStyle = d.v('--c-text');
+        c.textAlign = 'right';
+        c.fillText(
+          it?.avg != null ? `${it.avg.toFixed(1)} / ${cfg.max}（${t.pdf.nPeople(it.n)}）` : '—',
+          W - M,
+          y + 30,
+        );
+        c.textAlign = 'left';
+        d.y += 52;
+      });
+      d.y += 16;
+    }
+  }
+  if (texts.length) {
+    d.text(t.pdf.sumQuotes, { size: 32, weight: 700, display: true });
+    d.y += 6;
+    for (const x of texts.slice(0, 8)) {
+      d.ensure(44);
+      d.font(24, 700);
+      c.fillStyle = d.v('--c-primary');
+      c.fillText('“', M, d.y + 28);
+      d.text(x.text.replace(/\s+/g, ' ').slice(0, 160), { size: 24, x: M + 30, lh: 36 });
+      d.y += 10;
+    }
+  }
+}
+
 function activityHeader(d: Doc, act: ActivityInfo, i: number) {
   const c = d.ctx;
   c.beginPath();
@@ -637,6 +726,7 @@ async function render(rep: Report, sid: string): Promise<Uint8Array> {
   const d = new Doc(rep.title);
   await loadFonts(d, rep);
   await cover(d, rep);
+  summary(d, rep);
   for (const [i, a] of rep.activities.entries()) {
     const act = a.info as unknown as ActivityInfo;
     // 流程說明頁沒有作答，報告不另外開一頁

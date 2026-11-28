@@ -83,6 +83,25 @@ export const ClientBoardDrag = z.object({
 export const ClientBoardEditing = z.object({ t: z.literal('board.editing'), aid, id: objId.nullable() });
 
 /* --- 講師（只有講師憑證才會被接受） --- */
+/** 研習證明：講師填好主辦單位、時數等；on = 開放學員下載；need = 要先完成的活動（例如課後回饋） */
+export const CertSettings = z.object({
+  on: z.boolean().default(false),
+  org: z.string().trim().max(60).default(''),
+  hours: z.number().min(0).max(100).multipleOf(0.5).default(3),
+  date: z.string().trim().max(30).default(''),
+  signer: z.string().trim().max(40).default(''),
+  need: aid.nullable().default(null),
+});
+export type CertSettings = z.infer<typeof CertSettings>;
+/** 學員取證明的結果：no = 證書字號；why = 還不能取的原因 */
+export const CertResult = z.object({
+  ok: z.boolean(),
+  name: z.string(),
+  no: z.string(),
+  why: z.string().optional(),
+});
+export type CertResult = z.infer<typeof CertResult>;
+
 export const SessionPatch = z.object({
   title: z.string().trim().min(1).max(80).optional(),
   theme: ThemeId.optional(),
@@ -100,6 +119,8 @@ export const SessionPatch = z.object({
   showGroups: z.boolean().optional(),
   /** 把一則提問放大投影到舞台；null = 收起 */
   spot: z.object({ aid, id: itemId }).nullable().optional(),
+  /** 研習證明設定 */
+  cert: CertSettings.optional(),
 });
 export type SessionPatch = z.infer<typeof SessionPatch>;
 
@@ -200,6 +221,8 @@ export const HostTimer = z.object({
 });
 /** 下一步：截止目前活動、開放並投影議程的下一個；有預計時間就開始計時 */
 export const HostNext = z.object({ t: z.literal('host.next'), op });
+/** 學員取研習證明：name = 證明上的姓名（匿名場次要自己填） */
+export const CertGet = z.object({ t: z.literal('cert.get'), op, name: z.string().trim().max(30).optional() });
 
 /* ---------- 研習工具：分組 ---------- */
 export const GROUP_BY = ['random', 'mix', 'answer'] as const;
@@ -229,6 +252,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HostGroups,
   HostTimer,
   HostNext,
+  CertGet,
   ClientHello,
   ClientPing,
   ClientPresence,
@@ -308,6 +332,8 @@ export const SessionState = z.object({
     })
     .nullable()
     .default(null),
+  /** 研習證明設定；null = 沒設定 */
+  cert: CertSettings.nullable().default(null),
   /** 抽籤紀錄（只給講師），新的在前 */
   picks: z.array(z.object({ pid: z.string(), name: z.string(), at: z.number() })).optional(),
   createdAt: z.number(),
@@ -488,6 +514,8 @@ export const ServerAck = z.object({
   mine: Mine.optional(),
   /** 新建立項目的 id */
   id: z.string().optional(),
+  /** cert.get 的結果 */
+  cert: CertResult.optional(),
 });
 export const ErrCode = z.enum([
   'bad_message',
@@ -649,5 +677,8 @@ export const Report = z.object({
   createdAt: z.number(),
   participants: z.number().int(),
   activities: z.array(ReportActivity),
+  /** 研習證明設定與每位學員的證明（講師批次下載用） */
+  cert: CertSettings.nullable().optional(),
+  certs: z.array(CertResult).optional(),
 });
 export type Report = z.infer<typeof Report>;

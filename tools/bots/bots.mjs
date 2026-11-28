@@ -1194,6 +1194,58 @@ async function main() {
   );
   await host.op({ t: 'host.timer', action: 'hide' });
 
+  // 23. 研習證明：要先完成課後回饋，伺服器判斷誰能取；字號不重複；講師批次拿到名單
+  await sleep(1100);
+  const fb = await host.op({
+    t: 'host.add',
+    type: 'scale',
+    title: '課後回饋',
+    config: { question: '今天的研習', items: ['內容實用'] },
+  });
+  await host.op({ t: 'host.status', aid: fb.id, status: 'open' });
+  const certCfg = {
+    on: false,
+    org: '壓測主辦單位',
+    hours: 3,
+    date: '2026 年 11 月 28 日',
+    signer: '講師',
+    need: fb.id,
+  };
+  await host.op({ t: 'host.session', patch: { cert: certCfg } });
+  const early = await bots[0].op({ t: 'cert.get', name: '王小明' });
+  await host.op({ t: 'host.session', patch: { cert: { ...certCfg, on: true } } });
+  await waitFor(() => bots.every((b) => b.state?.session?.cert?.on), 3000);
+  const half = bots.slice(0, Math.floor(N / 2));
+  await Promise.all(half.map((b) => b.op({ t: 'submit', aid: fb.id, data: { ratings: [5] } })));
+  const got = await Promise.all(bots.map((b, i) => b.op({ t: 'cert.get', name: `學員${i + 1}` })));
+  const okN = got.filter((a) => a.cert?.ok).length;
+  const nos = new Set(got.map((a) => a.cert?.no));
+  const hostCert = await host.op({ t: 'cert.get' }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  await api('PATCH', `/api/sessions/${s.id}`, { status: 'ended' });
+  await sleep(500);
+  const afterEnd = await bots[0].op({ t: 'cert.get' }).then(
+    (a) => (a.cert?.ok ? 'ok' : a.cert?.why),
+    (e) => String(e),
+  );
+  const rep2 = await api('GET', `/api/sessions/${s.id}/report.json`);
+  const repOk = rep2.certs?.filter((c) => c.ok && /^學員\d+$/.test(c.name)).length ?? 0;
+  check(
+    '研習證明：完成回饋才能取',
+    early.cert?.ok === false &&
+      okN === half.length &&
+      got.slice(half.length).every((a) => /請先完成/.test(a.cert?.why ?? '')) &&
+      nos.size === N &&
+      got.every((a) => new RegExp(`^${s.code}-\\d{3}$`).test(a.cert?.no ?? '')) &&
+      /forbidden/.test(hostCert) &&
+      repOk === half.length &&
+      rep2.cert?.org === '壓測主辦單位' &&
+      afterEnd === 'ok',
+    `未開放時：${early.cert?.why}；完成回饋 ${half.length} 人 → 可取 ${okN} 人；字號不重複 ${nos.size}/${N}；講師報告名單可取 ${repOk} 人；講師自己取：${/forbidden/.test(hostCert) ? '被拒絕' : hostCert}；場次結束後學員仍可取：${afterEnd}`,
+  );
+
   bots.forEach((b) => b.close());
   host.close();
   stage.close();

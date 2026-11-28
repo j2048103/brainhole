@@ -50,6 +50,8 @@ import {
   type AnyConfig,
   type BoardObj,
   type BoardOp,
+  type CertResult,
+  type CertSettings,
   type ClientMessage,
   type ClientOpMessage,
   type Emote,
@@ -142,6 +144,8 @@ export interface Meta {
   } | null;
   /** 分組：組名、每個人的組別（0 起算）、舞台是否顯示名單 */
   groups?: { names: string[]; of: Record<string, number>; show: boolean; at: number } | null;
+  /** 研習證明設定 */
+  cert?: CertSettings | null;
 }
 
 interface ActRow {
@@ -241,6 +245,12 @@ export class RoomDO extends DurableObject<Env> {
     s.exec(`CREATE TABLE IF NOT EXISTS participants (
       pid TEXT PRIMARY KEY, name TEXT NOT NULL, blocked INTEGER NOT NULL DEFAULT 0,
       first_at INTEGER NOT NULL, last_at INTEGER NOT NULL)`);
+    // 研習證明上的姓名（匿名場次由學員自己填）；舊場次補欄位
+    try {
+      s.exec(`ALTER TABLE participants ADD COLUMN cert_name TEXT`);
+    } catch {
+      /* 已經有了 */
+    }
     s.exec(`CREATE TABLE IF NOT EXISTS activities (
       id TEXT PRIMARY KEY, ord REAL NOT NULL, type TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL,
       common TEXT NOT NULL, config TEXT NOT NULL, closes_at INTEGER, created_at INTEGER NOT NULL,
@@ -811,7 +821,56 @@ export class RoomDO extends DurableObject<Env> {
         info: { ...this.infoOf(a, counts), config: a.config },
         view: this.buildView(a.id, att),
       })),
+      cert: this.certSettings(),
+      certs: this.meta.cert ? [...this.names.keys()].map((pid) => this.certFor(pid)) : undefined,
     };
+  }
+
+  /* ---------- 研習證明 ---------- */
+
+  /** 目前的證明設定（要先完成的活動被刪掉就當作不需要） */
+  private certSettings(): CertSettings | null {
+    const c = this.meta?.cert;
+    if (!c) return null;
+    return { ...c, need: c.need && this.acts.has(c.need) ? c.need : null };
+  }
+
+  /** 某位學員能不能取證明；給了 name 就記下來（證明上的姓名） */
+  private certFor(pid: string, name?: string): CertResult {
+    const c = this.certSettings();
+    const p =
+      this.sql
+        .exec<{ name: string; cert_name: string | null; first_at: number }>(
+          `SELECT name, cert_name, first_at FROM participants WHERE pid = ?`,
+          pid,
+        )
+        .toArray()[0] ?? fail('not_found');
+    if (name) {
+      this.sql.exec(`UPDATE participants SET cert_name = ? WHERE pid = ?`, name, pid);
+      p.cert_name = name;
+    }
+    const n = this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM participants WHERE first_at < ? OR (first_at = ? AND pid <= ?)`,
+        p.first_at,
+        p.first_at,
+        pid,
+      )
+      .one().n;
+    const no = `${this.meta!.code}-${String(n).padStart(3, '0')}`;
+    const shown = p.cert_name || (this.meta!.mode === 'named' ? p.name : '');
+    const out: CertResult = { ok: false, name: shown, no };
+    if (!c?.on) return { ...out, why: '講師還沒開放研習證明' };
+    if (c.need) {
+      const a = this.acts.get(c.need)!;
+      const done =
+        this.sql.exec(`SELECT 1 FROM responses WHERE aid = ? AND pid = ? LIMIT 1`, a.id, pid).toArray()
+          .length > 0 ||
+        this.sql.exec(`SELECT 1 FROM board_objects WHERE aid = ? AND pid = ? LIMIT 1`, a.id, pid).toArray()
+          .length > 0;
+      if (!done) return { ...out, why: `請先完成「${activityHeadline(a) || a.title || '課後回饋'}」` };
+    }
+    return { ...out, ok: true };
   }
 
   /* ================= WebSocket ================= */
@@ -938,7 +997,8 @@ export class RoomDO extends DurableObject<Env> {
     if (m.t.startsWith('host.') && att.role !== 'host') fail('forbidden', '只有講師可以這樣做');
     if (att.role === 'participant') {
       if (this.names.get(att.pid)?.blocked) fail('forbidden');
-      if (this.meta!.status !== 'live') fail('closed', '場次已結束');
+      // 場次結束後仍可下載研習證明
+      if (this.meta!.status !== 'live' && m.t !== 'cert.get') fail('closed', '場次已結束');
     }
     if (!this.writeLimiter.allow(att.pid)) fail('rate_limited', '太快了，請稍等一下');
 
@@ -1000,6 +1060,11 @@ export class RoomDO extends DurableObject<Env> {
               .length || fail('not_found');
           }
           meta.spot = p.spot ? { ...p.spot, at: Date.now() } : null;
+        }
+        if (p.cert) {
+          if (p.cert.need) this.act(p.cert.need);
+          meta.cert = p.cert;
+          this.audit(att, 'cert', p.cert.on ? 'on' : 'off');
         }
         if (p.pulse != null) {
           meta.pulse = p.pulse;
@@ -1195,6 +1260,9 @@ export class RoomDO extends DurableObject<Env> {
         return this.onTimer(m);
       case 'host.next':
         return this.onNext(att, m.op);
+      case 'cert.get':
+        if (att.role !== 'participant') fail('forbidden');
+        return { t: 'ack', op: m.op, cert: this.certFor(att.pid, m.name) };
       case 'host.pickReset':
         this.sql.exec(`DELETE FROM picks`);
         return this.markState();
@@ -2133,6 +2201,7 @@ export class RoomDO extends DurableObject<Env> {
       spot: this.spotInfo(),
       groups: this.groupsInfo(att),
       timer: this.timerInfo(),
+      cert: this.certSettings(),
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };
