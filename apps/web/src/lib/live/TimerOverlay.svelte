@@ -3,7 +3,7 @@
   import type { RoomClient } from '../room.svelte';
   import BigTimer from './BigTimer.svelte';
 
-  let { room }: { room: RoomClient } = $props();
+  let { room, chime = true }: { room: RoomClient; chime?: boolean } = $props();
   const timer = $derived(room.session?.timer ?? null);
   const act = $derived(room.activity);
   // 流程說明頁自己會顯示計時器
@@ -13,13 +13,13 @@
 {#if timer && !hide}
   {#if timer.big}
     <div class="no-select fixed inset-0 z-30 grid place-items-center bg-bg p-[4vw]">
-      <BigTimer {timer} size="stage" chime />
+      <BigTimer {timer} size="stage" {chime} />
     </div>
   {:else}
     <div
       class="no-select card fixed right-[2vw] bottom-[7vh] z-30 w-[clamp(260px,24vw,520px)] rounded-[var(--radius-lg)] border-2 border-border bg-surface p-[1.2vw] shadow-xl"
     >
-      <div class="mini"><BigTimer {timer} size="card" chime /></div>
+      <div class="mini"><BigTimer {timer} size="card" {chime} /></div>
     </div>
   {/if}
 {/if}
