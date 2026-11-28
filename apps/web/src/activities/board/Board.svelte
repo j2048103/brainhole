@@ -25,7 +25,7 @@
     type BoardOp,
     type NewObj,
   } from '@irs/shared';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { ackMessage, type RoomClient } from '../../lib/room.svelte';
   import { t } from '../../lib/strings';
   import { uid } from '../../lib/util';
@@ -144,6 +144,19 @@
     if (nz === 1) panX = panY = 0;
     clampPan();
   }
+  /**
+   * 手機直立時白板（16:9）會變成一條細長條，便利貼只有指甲大，手指拖不動。
+   * 學員一進來先放大到白板填滿高度（便利貼約 90px）；單指拖空白處＝平移、拖自己的便利貼＝移動。
+   */
+  const fillZoom = $derived(
+    role === 'participant' && vpW && vpH > vpW ? Math.min(5, vpH / BOARD_H / (vpW / BOARD_W)) : 1,
+  );
+  let autoZoomed = false;
+  $effect(() => {
+    if (autoZoomed || fillZoom <= 1.05) return;
+    autoZoomed = true;
+    untrack(() => setZoom(fillZoom));
+  });
   function toBoard(e: { clientX: number; clientY: number }) {
     const r = vp!.getBoundingClientRect();
     return { x: (e.clientX - r.left - tx) / s, y: (e.clientY - r.top - ty) / s };
@@ -919,7 +932,7 @@
   {#if !stage}
     <!-- 工具列 -->
     <div class="toolbar flex flex-wrap items-center gap-1" role="toolbar" aria-label="白板工具">
-      <div class="flex max-w-full gap-1 overflow-x-auto pb-1">
+      <div class="flex max-w-full min-w-0 flex-[1_1_9rem] gap-1 overflow-x-auto pb-1">
         {#each tools as tl (tl.k)}
           <button
             type="button"
@@ -990,7 +1003,7 @@
       >
       <button
         type="button"
-        class="tool"
+        class="tool {role === 'participant' ? 'phone-hide' : ''}"
         title={t.board.zoomOut}
         aria-label={t.board.zoomOut}
         disabled={zoom <= 1}
@@ -1001,11 +1014,11 @@
         class="tool"
         title={t.board.fit}
         aria-label={t.board.fit}
-        onclick={() => setZoom(1)}><Icon name="fit" /></button
+        onclick={() => setZoom(zoom === 1 ? fillZoom : 1)}><Icon name="fit" /></button
       >
       <button
         type="button"
-        class="tool"
+        class="tool {role === 'participant' ? 'phone-hide' : ''}"
         title={t.board.zoomIn}
         aria-label={t.board.zoomIn}
         disabled={zoom >= 5}
@@ -1113,7 +1126,7 @@
     class="viewport no-select relative overflow-hidden rounded-[var(--radius)] {stage
       ? 'h-full flex-1'
       : role === 'participant'
-        ? 'h-[62dvh] min-h-72'
+        ? 'h-[72dvh] min-h-80'
         : 'aspect-video'} tool-{tool}"
     role="application"
     aria-label="白板 {t.board.page(pageIdx + 1, cfg.frames.length)}"
@@ -1762,5 +1775,10 @@
   .fab {
     min-height: 56px;
     font-size: var(--fs-button);
+  }
+  @media (max-width: 639px) {
+    .tool.phone-hide {
+      display: none;
+    }
   }
 </style>

@@ -6,9 +6,16 @@
     hint = '',
     error = '',
     value = $bindable(''),
+    big = false,
     id = 'f-' + Math.random().toString(36).slice(2, 8),
     ...rest
-  }: HTMLInputAttributes & { label: string; hint?: string; error?: string; value?: string } = $props();
+  }: HTMLInputAttributes & {
+    label: string;
+    hint?: string;
+    error?: string;
+    value?: string;
+    big?: boolean;
+  } = $props();
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5">
@@ -18,7 +25,9 @@
     bind:value
     aria-invalid={error ? 'true' : undefined}
     aria-describedby={hint || error ? id + '-d' : undefined}
-    class="min-h-[var(--tap)] w-full min-w-0 rounded-[var(--radius)] border-2 border-border bg-surface px-4 text-[length:var(--fs-button)] text-text outline-none focus:border-primary"
+    class="min-h-[var(--tap)] w-full min-w-0 rounded-[var(--radius)] border-2 border-border bg-surface px-4 text-[length:var(--fs-button)] text-text outline-none focus:border-primary {big
+      ? 'min-h-16 text-[length:var(--fs-h2)]'
+      : ''}"
     {...rest}
   />
   {#if error}

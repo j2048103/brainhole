@@ -57,6 +57,7 @@
           maxlength={WORD_MAX}
           autocomplete="off"
           enterkeyhint="send"
+          big
         />
         <Button type="submit" size="lg" block disabled={!word.trim() || st === 'sending'}>{t.submit}</Button>
       </form>

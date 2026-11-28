@@ -65,10 +65,10 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <main
-    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-4 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
+    class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-3 px-4 py-3 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
     <header class="flex items-center gap-2">
-      <Brand size={30} />
+      <Brand size={26} />
       <span class="flex-1"></span>
       <span class="chip flex items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
         ><Icon name="users" />
@@ -122,8 +122,8 @@
       </Card>
     {:else}
       {#key act.id}
-        <section class="flex flex-col gap-4" aria-labelledby="act-title">
-          <div class="flex flex-col gap-2">
+        <section class="flex flex-col gap-3" aria-labelledby="act-title">
+          <div class="flex flex-col gap-1.5">
             <div class="flex flex-wrap items-center gap-2 text-[length:var(--fs-small)]">
               <span class="chip tape" style="--tc: var(--c-type-{act.type})"
                 ><Icon name={act.type} /> {t.type[act.type]}</span
@@ -135,9 +135,9 @@
               {/if}
               <Countdown until={act.closesAt} />
             </div>
-            <h1 id="act-title" class="title-mark break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            <h1 id="act-title" class="act-title break-words">{activityHeadline(act) || t.type[act.type]}</h1>
             {#if act.title && activityHeadline({ ...act, title: '' })}
-              <p class="m-0 text-[length:var(--fs-h2)] break-words">
+              <p class="m-0 break-words">
                 {activityHeadline({ ...act, title: '' })}
               </p>
             {/if}
@@ -145,7 +145,7 @@
           {#if act.type === 'board'}
             <Board {act} {room} role="participant" />
           {:else}
-            <Card>
+            <Card class="max-sm:p-4">
               {#if Comp}<Comp {act} {room} />{/if}
               {#if act.status === 'closed'}<p class="m-0 mt-2 text-muted">{t.room.closed}</p>{/if}
             </Card>
@@ -170,6 +170,11 @@
 {/if}
 
 <style>
+  /* 學員畫面：題目小一點，把空間留給作答區（Winnie 實測回饋） */
+  .act-title {
+    font-size: calc(var(--fs-body) * 1.3);
+    line-height: 1.35;
+  }
   .aa small {
     font-size: 0.75em;
   }
