@@ -1212,7 +1212,8 @@
               <span class="note-text">{o.text}</span>
               {#if o.name}<span class="note-name">{o.name}</span>{/if}
             </div>
-            {#if dotsOn || o.dots}
+            <!-- 舞台只顯示有點的便利貼，滿版的「● 0」太雜 -->
+            {#if (dotsOn && !stage) || o.dots}
               <span
                 class="dot {o.dotted ? 'on' : ''}"
                 data-dot={!stage && dotsOn ? o.id : undefined}
@@ -1635,18 +1636,19 @@
     place-items: center;
     line-height: 1;
   }
-  /* 手機上白板縮得很小，點點按鈕維持至少約 32 px 方便點 */
+  /* 點點按鈕：一般大小至少約 32 px 方便點 */
   .dot {
     position: absolute;
     right: -10px;
     bottom: -12px;
-    min-width: max(44px, calc(40px / var(--s)));
-    height: max(36px, calc(32px / var(--s)));
+    /* 上限約半張便利貼，手機縮很小時才不會把整張便利貼蓋住（要投票可以放大白板） */
+    min-width: clamp(44px, calc(40px / var(--s)), 76px);
+    height: clamp(36px, calc(32px / var(--s)), 56px);
     padding: 0 10px;
     border-radius: 999px;
     display: grid;
     place-items: center;
-    font-size: max(18px, calc(15px / var(--s)));
+    font-size: clamp(18px, calc(15px / var(--s)), 28px);
     font-weight: 700;
     background: var(--c-surface);
     color: var(--c-primary);

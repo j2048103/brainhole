@@ -123,13 +123,14 @@
       <button
         bind:this={btn}
         type="button"
-        class="flex min-h-14 items-center gap-2 rounded-full border-0 bg-primary px-5 text-[length:var(--fs-button)] font-bold text-on-primary shadow-lg"
+        class="flex min-h-14 min-w-14 items-center justify-center gap-2 rounded-full border-0 bg-primary px-4 text-[length:var(--fs-button)] font-bold text-on-primary shadow-lg sm:px-5"
         aria-expanded={open}
         aria-controls="pulse-panel"
         onclick={() => (open = !open)}
         ><span aria-hidden="true"
           >{#if mine}{t.pulse.icon[mine]}{:else}<Icon name="heart" />{/if}</span
-        >{t.pulse.open}</button
+        ><!-- 手機上只留圖示，免得蓋住送出按鈕與內容 --><span class="max-sm:sr-only">{t.pulse.open}</span
+        ></button
       >
     </div>
   </aside>

@@ -462,7 +462,7 @@ export const t = {
     reset: '歸零',
     resetDone: '節奏回饋已歸零',
     enable: '開放節奏回饋與表情',
-    enableHint: '學員畫面右下角會有「回饋」按鈕；講師上方顯示即時人數，表情會飄過舞台。',
+    enableHint: '學員畫面右下角會有「回饋」按鈕（手機上是愛心圓鈕）；講師上方顯示即時人數，表情會飄過舞台。',
     of: (n: number, all: number) => `${n} / ${all} 人`,
   },
   pick: {
