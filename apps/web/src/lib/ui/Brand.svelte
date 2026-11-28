@@ -34,12 +34,17 @@
   .mark {
     display: block;
     flex: none;
-    width: var(--b);
-    height: var(--b);
+    /* 頭像比字大一號（Winnie：圖片要更大） */
+    width: calc(var(--b) * 1.45);
+    height: calc(var(--b) * 1.45);
+    border-radius: 50%;
+    overflow: hidden;
   }
   .mark :global(video) {
     width: 100%;
     height: 100%;
+    /* 原片人物四周留白多，放大裁掉一點邊 */
+    transform: scale(1.18);
   }
   .zh {
     font-size: calc(var(--b) * 0.66);
