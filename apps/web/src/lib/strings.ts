@@ -726,6 +726,17 @@ export const t = {
     close: '關閉',
     top: '回到最上方',
   },
+  quick: {
+    title: '講師快速上手',
+    link: '快速上手',
+    lead: '六步帶完一場研習。學員只要手機掃 QR code，不用下載、不用註冊。',
+    print: '列印／存成 PDF',
+    pdf: '下載 PDF',
+    pdfName: '腦洞-講師快速上手.pdf',
+    full: '完整使用說明',
+    more: '想看九種活動、分組、計時器、研習證明？',
+    banner: '第一次用？先看一頁的快速上手',
+  },
   lang: {
     label: 'Language',
     zh: '中文',

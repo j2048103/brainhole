@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""「講師快速上手」：把 quickstart.mjs 的截圖裁切、拼成 4:3 的步驟圖 → apps/web/public/help/qs-*.webp
+用法：python3 tools/shots/quickstart-crop.py <截圖資料夾>"""
+import json
+import sys
+from PIL import Image, ImageDraw, ImageFilter
+
+SRC = sys.argv[1]
+W, H = 1200, 900
+DESK = 2  # 桌機截圖 deviceScaleFactor
+STAGE = 1.5
+OUT = 'apps/web/public/help'
+# 框起來的按鈕位置（quickstart.mjs 寫的），裁切跟著按鈕走，頁首高度改了也不會偏
+BOX = json.load(open(f'{SRC}/meta.json'))
+
+
+def load(name):
+    return Image.open(f'{SRC}/{name}.png').convert('RGB')
+
+
+def crop(name, x, y, w, h, k=DESK):
+    return load(name).crop((round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)))
+
+
+def fit(im, w=None, h=None):
+    if w and not h:
+        h = round(im.height * w / im.width)
+    if h and not w:
+        w = round(im.width * h / im.height)
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def bg_of(name):
+    return load(name).getpixel((4, 4))
+
+
+def paste_card(canvas, im, x, y, radius=22, border=(220, 208, 186), shadow=True):
+    """貼上一張有圓角、細框、陰影的小圖（像疊在上面的卡片）"""
+    w, h = im.size
+    if shadow:
+        sh = Image.new('L', (w + 60, h + 60), 0)
+        ImageDraw.Draw(sh).rounded_rectangle((30, 36, 30 + w, 36 + h), radius, fill=110)
+        sh = sh.filter(ImageFilter.GaussianBlur(14))
+        canvas.paste((60, 45, 30), (x - 30, y - 30), sh)
+    mask = Image.new('L', (w, h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, w - 1, h - 1), radius, fill=255)
+    canvas.paste(im, (x, y), mask)
+    ImageDraw.Draw(canvas).rounded_rectangle((x, y, x + w - 1, y + h - 1), radius, outline=border, width=3)
+
+
+def phone(name, h):
+    """手機截圖加一圈深色外框"""
+    im = fit(load(name), h=h - 24)
+    w = im.width + 24
+    frame = Image.new('RGB', (w, h), (40, 36, 34))
+    mask = Image.new('L', im.size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, im.width - 1, im.height - 1), 30, fill=255)
+    frame.paste(im, (12, 12), mask)
+    return frame
+
+
+def save(im, n):
+    path = f'{OUT}/qs-{n}.webp'
+    im.save(path, 'WEBP', quality=84, method=6)
+    print(path, im.size)
+
+
+def canvas(color):
+    return Image.new('RGB', (W, H), color)
+
+
+bg = bg_of('1-login')
+
+# 1 登入
+save(fit(crop('1-login', 458, BOX['1-login']['y'] - 150, 524, 393), W, H), 1)
+
+# 2 建立場次
+save(fit(crop('2-create', 236, BOX['2-create']['y'] + 60 + 14 - 745, 993, 745), W, H), 2)
+
+# 3 新增活動：選單為主，左上角疊「按新增活動」
+c = canvas(bg)
+c.paste(fit(crop('3-picker', 260, 60, 920, 690), W, H), (0, 0))
+ins = fit(crop('3-agenda', 0, 440, 316, 120), w=440)
+paste_card(c, ins, 28, H - ins.height - 28)
+save(c, 3)
+
+# 4 投影＋學員掃 QR：舞台畫面為主，左下疊「投影」按鈕，右下疊學員手機
+c = canvas(bg)
+stage = load('4-stage')
+c.paste(fit(stage, w=W), (0, 0))
+ins = fit(crop('4-present', 999, 0, 132, 125), w=250)
+paste_card(c, ins, 28, H - ins.height - 28)
+ph = phone('4-join', 500)
+paste_card(c, ph, W - ph.width - 24, H - ph.height - 24, radius=34, border=(40, 36, 34))
+save(c, 4)
+
+# 5 開放活動：控制台為主，右邊疊學員手機
+c = canvas(bg)
+c.paste(fit(crop('5-go', 300, 340, 640, 480), W, H), (0, 0))
+paste_card(c, phone('5-phone', 600), W - 330, H - 640, radius=34, border=(40, 36, 34))
+save(c, 5)
+
+# 6 結束研習：三步視窗
+c = canvas(bg)
+c.paste(fit(crop('6-dialog', 270, 105, 900, 675), W, H), (0, 0))
+save(c, 6)

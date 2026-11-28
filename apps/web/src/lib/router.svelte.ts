@@ -12,6 +12,7 @@ export type Route =
   | { name: 'guide' }
   | { name: 'design' }
   | { name: 'help' }
+  | { name: 'quickstart' }
   | { name: 'notfound' };
 
 export function match(path: string): Route {
@@ -20,6 +21,7 @@ export function match(path: string): Route {
   if (p === '/' || p === '/j' || p === '/room') return { name: 'home' };
   if (p === '/design') return { name: 'design' };
   if (p === '/help') return { name: 'help' };
+  if (p === '/help/start') return { name: 'quickstart' };
   if (p === '/host') return { name: 'dashboard' };
   if (p === '/admin') return { name: 'admin' };
   if (p === '/admin/guide') return { name: 'guide' };

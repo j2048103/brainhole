@@ -22,6 +22,7 @@
     report: () => import('./routes/Report.svelte'),
     invite: () => import('./routes/Invite.svelte'),
     help: () => import('./routes/Help.svelte'),
+    quickstart: () => import('./routes/QuickStart.svelte'),
   };
 </script>
 
