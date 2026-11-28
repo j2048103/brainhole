@@ -5,6 +5,7 @@
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
+  import Confirm from '../lib/ui/Confirm.svelte';
   import * as api from '../lib/api';
   import { router } from '../lib/router.svelte';
   import { t } from '../lib/strings';
@@ -17,6 +18,11 @@
     (l) => (list = l),
     () => (denied = true),
   );
+
+  /** 要移除／刪除的講師 */
+  let target = $state('');
+  let removeOpen = $state(false);
+  let purgeOpen = $state(false);
 
   async function add(e: SubmitEvent) {
     e.preventDefault();
@@ -55,16 +61,30 @@
     <Card>
       <ul class="m-0 flex list-none flex-col gap-1 p-0">
         {#each list as a (a.email)}
-          <li class="flex min-h-[var(--tap)] items-center gap-3 border-b border-border last:border-0">
-            <span class="flex-1 break-all">{a.email}</span>
+          <li
+            class="flex min-h-[var(--tap)] flex-wrap items-center gap-x-3 border-b border-border py-1 last:border-0"
+          >
+            <span class="min-w-[14rem] flex-1 break-all">{a.email}</span>
             {#if a.owner}
               <span
                 class="chip rounded-full bg-primary-soft px-3 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
                 >{t.admin.owner}</span
               >
             {:else}
-              <Button variant="ghost" onclick={async () => (list = await api.removeAllow(a.email))}
-                >{t.admin.remove}</Button
+              <Button
+                variant="ghost"
+                onclick={() => {
+                  target = a.email;
+                  removeOpen = true;
+                }}>{t.admin.remove}</Button
+              >
+              <Button
+                variant="ghost"
+                class="!text-danger"
+                onclick={() => {
+                  target = a.email;
+                  purgeOpen = true;
+                }}>{t.admin.purge}</Button
               >
             {/if}
           </li>
@@ -73,3 +93,22 @@
     </Card>
   {/if}
 </main>
+
+<Confirm
+  bind:open={removeOpen}
+  title={t.admin.removeTitle}
+  message={t.admin.removeConfirm(target)}
+  confirmLabel={t.admin.remove}
+  onconfirm={async () => {
+    list = await api.removeAllow(target);
+  }}
+/>
+<Confirm
+  bind:open={purgeOpen}
+  title={t.admin.purgeTitle}
+  message={t.admin.purgeConfirm(target)}
+  requireText={target}
+  onconfirm={async () => {
+    list = await api.removeAllow(target, true);
+  }}
+/>

@@ -523,6 +523,9 @@ export const JoinRes = z.object({ token: z.string(), pid: z.string(), name: z.st
 export const TicketRes = z.object({ token: z.string() });
 export const StageRes = z.object({ token: z.string() });
 export const AllowEntry = z.object({ email: z.string(), addedAt: z.number(), owner: z.boolean() });
+/** DELETE /api/admin/allow：purge 時連同該講師所有場次、範本與學員資料永久刪除（擁有者不能被刪） */
+export const RemoveAllowReq = z.object({ email: z.string().max(120), purge: z.boolean().optional() });
+export type RemoveAllowReq = z.infer<typeof RemoveAllowReq>;
 export type AllowEntry = z.infer<typeof AllowEntry>;
 
 /* --- 議程範本 --- */

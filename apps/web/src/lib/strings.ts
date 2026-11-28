@@ -96,8 +96,6 @@ export const t = {
     deleteMismatch: '名稱不符',
     status: { live: '進行中', ended: '已結束', archived: '已封存' } as Record<string, string>,
     admin: '白名單管理',
-    deleteAccount: '刪除我的帳號與所有資料',
-    deleteAccountConfirm: '會永久刪除你所有的場次與資料。請輸入「刪除」確認：',
     participants: '位學員',
 
     agenda: '議程',
@@ -159,6 +157,12 @@ export const t = {
     email: 'Email',
     owner: '擁有者',
     remove: '移除',
+    removeTitle: '移除講師',
+    removeConfirm: (email: string) => `${email} 之後不能再登入。場次與資料會保留，之後加回名單就能繼續用。`,
+    purge: '刪除資料',
+    purgeTitle: '刪除講師與所有資料',
+    purgeConfirm: (email: string) =>
+      `會移除 ${email} 的登入權限，並永久刪除對方所有的場次、範本與學員作答，無法復原。請輸入對方的 Email 確認：`,
     badEmail: 'Email 格式不正確',
     guide: '📘 開發與操作說明',
   },

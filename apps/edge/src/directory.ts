@@ -148,6 +148,20 @@ export class DirectoryDO extends DurableObject<Env> {
     );
   }
 
+  /** 依 Email 刪除講師（可能有多個 Google id）與所有資料，並移出白名單；回傳要清除的場次 id */
+  async purgeTeacherByEmail(email: string): Promise<string[]> {
+    const e = email.toLowerCase();
+    const tids = this.sql
+      .exec<{ id: string }>(`SELECT id FROM teachers WHERE email = ?`, e)
+      .toArray()
+      .map((r) => r.id);
+    const sids: string[] = [];
+    for (const tid of tids) sids.push(...(await this.deleteTeacher(tid)));
+    this.sql.exec(`DELETE FROM cohosts WHERE email = ?`, e);
+    await this.removeAllow(e);
+    return sids;
+  }
+
   async deleteTeacher(id: string): Promise<string[]> {
     const ids = this.sql
       .exec<{ id: string }>(`SELECT id FROM sessions WHERE teacher_id = ?`, id)
