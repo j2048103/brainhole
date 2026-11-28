@@ -27,9 +27,11 @@
   import PickDialog from '../lib/live/PickDialog.svelte';
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import WallDialog from '../lib/live/WallDialog.svelte';
+  import GroupDialog from '../lib/live/GroupDialog.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
+  let grouping = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -150,6 +152,13 @@
               >{wallTodo}</span
             >{/if}</Button
         >
+        <Button variant="secondary" onclick={() => (grouping = true)}
+          ><Icon name="users" />
+          {t.groups.open}{#if room.session?.groups}<span
+              class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
+              >{room.session.groups.names.length}</span
+            >{/if}</Button
+        >
         <Button variant="secondary" onclick={() => (picking = true)}
           ><Icon name="dice" /> {t.pick.open}</Button
         >
@@ -250,6 +259,7 @@
 
     <PickDialog {room} bind:open={picking} />
     <WallDialog {room} bind:open={walling} />
+    <GroupDialog {room} bind:open={grouping} />
     <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"

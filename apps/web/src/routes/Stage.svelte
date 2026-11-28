@@ -17,6 +17,7 @@
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import PickOverlay from '../lib/live/PickOverlay.svelte';
   import SpotOverlay from '../lib/live/SpotOverlay.svelte';
+  import GroupsOverlay from '../lib/live/GroupsOverlay.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -89,6 +90,7 @@
 {#if room}
   <ConnectionBanner status={room.status} />
   <EmoteLayer {room} big />
+  <GroupsOverlay {room} />
   <SpotOverlay {room} />
   <PickOverlay {room} />
   {#if !act}

@@ -96,6 +96,8 @@ export const SessionPatch = z.object({
   bigQr: z.boolean().optional(),
   /** 提問牆：指定一個 QA 活動，學員隨時都能提問（不必是目前活動）；null = 關閉 */
   wall: aid.nullable().optional(),
+  /** 舞台全螢幕顯示分組名單 */
+  showGroups: z.boolean().optional(),
   /** 把一則提問放大投影到舞台；null = 收起 */
   spot: z.object({ aid, id: itemId }).nullable().optional(),
 });
@@ -178,12 +180,32 @@ export const HostPick = z.object({ t: z.literal('host.pick'), op, fresh: z.boole
 /** 清空抽籤紀錄 */
 export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
 
+/* ---------- 研習工具：分組 ---------- */
+export const GROUP_BY = ['random', 'mix', 'answer'] as const;
+export const GroupBy = z.enum(GROUP_BY);
+export type GroupBy = z.infer<typeof GroupBy>;
+export const MAX_GROUPS = 20;
+/**
+ * 分組（在線學員）：make = 重新分組；fill = 把還沒分到組的人補進人最少的組；
+ * clear = 解散；rename = 改組名。依答案分組時 aid 是投票或小測驗。
+ */
+export const HostGroups = z.object({
+  t: z.literal('host.groups'),
+  op,
+  action: z.enum(['make', 'fill', 'clear', 'rename']),
+  by: GroupBy.default('random'),
+  n: z.number().int().min(2).max(MAX_GROUPS).default(4),
+  aid: aid.optional(),
+  names: z.array(z.string().trim().min(1).max(20)).max(MAX_GROUPS).optional(),
+});
+
 export const ClientMessage = z.discriminatedUnion('t', [
   ClientPulse,
   ClientEmote,
   HostPulseReset,
   HostPick,
   HostPickReset,
+  HostGroups,
   ClientHello,
   ClientPing,
   ClientPresence,
@@ -238,6 +260,17 @@ export const SessionState = z.object({
   /** 舞台正在放大的提問 */
   spot: z
     .object({ aid: z.string(), id: z.string(), text: z.string(), likes: z.number().int(), at: z.number() })
+    .nullable()
+    .default(null),
+  /** 分組：組名、每組人數；講師與舞台另外拿到每組名單 */
+  groups: z
+    .object({
+      names: z.array(z.string()),
+      sizes: z.array(z.number().int()),
+      members: z.array(z.array(z.string())).optional(),
+      show: z.boolean(),
+      at: z.number(),
+    })
     .nullable()
     .default(null),
   /** 抽籤紀錄（只給講師），新的在前 */
@@ -342,6 +375,11 @@ export const ServerState = z.object({
     pid: z.string(),
     role: Role,
     name: z.string(),
+    /** 學員：自己在第幾組（0 起算）、組名與組員 */
+    group: z
+      .object({ i: z.number().int(), name: z.string(), mates: z.array(z.string()) })
+      .nullable()
+      .optional(),
     /** 自己目前的脈動回饋與幾毫秒前按的 */
     pulse: z.object({ v: Pulse, age: z.number() }).nullable().optional(),
   }),

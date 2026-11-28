@@ -153,6 +153,8 @@ export const BoardFrame = z.object({
   bg: BgTemplate.default('blank'),
   /** 講師上傳的背景圖（檔案 id） */
   img: fileId.optional(),
+  /** 頁名（分組白板：第 1 組…） */
+  label: z.string().trim().max(30).optional(),
 });
 export type BoardFrame = z.infer<typeof BoardFrame>;
 export const BoardConfig = z.object({
@@ -176,6 +178,8 @@ export const BoardConfig = z.object({
   dots: z.number().int().min(0).max(10).default(0),
   /** 學員可以上傳圖片（預設關閉） */
   studentImages: z.boolean().default(false),
+  /** 分組白板：第 k 頁給第 k 組，學員只能在自己組那一頁寫 */
+  groups: z.boolean().default(false),
 });
 export type BoardConfig = z.infer<typeof BoardConfig>;
 

@@ -278,3 +278,84 @@ export function sniffImage(b: Uint8Array): 'image/jpeg' | 'image/png' | 'image/g
   if (riff === 'RIFF' && webp === 'WEBP') return 'image/webp';
   return null;
 }
+
+/* ---------- 分組 ---------- */
+
+export type GroupBy = 'random' | 'mix' | 'answer';
+
+/** 洗牌（可以傳入亂數，方便測試） */
+export function shuffle<T>(arr: T[], rand: () => number = Math.random): T[] {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
+/**
+ * 分組：回傳每個人的組別（0 起算）與組數。
+ * - random：隨機、平均分成 n 組
+ * - mix（異質分組）：依答案排好再輪流發牌，同答案的人會被打散到各組
+ * - answer（同質分組）：同答案同一組（n = 有人選的答案數）；沒作答的補進人最少的組
+ */
+export function makeGroups(
+  pids: string[],
+  n: number,
+  by: GroupBy,
+  answers: Map<string, number> = new Map(),
+  rand: () => number = Math.random,
+): { of: Map<string, number>; n: number; keys: number[] } {
+  const of = new Map<string, number>();
+  if (!pids.length) return { of, n: 0, keys: [] };
+  if (by === 'answer') {
+    const keys = [...new Set(pids.map((p) => answers.get(p)).filter((v): v is number => v != null))].sort(
+      (a, b) => a - b,
+    );
+    if (!keys.length) return makeGroups(pids, n, 'random', answers, rand);
+    const size = keys.map(() => 0);
+    const rest: string[] = [];
+    for (const p of shuffle(pids, rand)) {
+      const v = answers.get(p);
+      if (v == null) rest.push(p);
+      else {
+        const g = keys.indexOf(v);
+        of.set(p, g);
+        size[g]!++;
+      }
+    }
+    for (const p of rest) {
+      const g = size.indexOf(Math.min(...size));
+      of.set(p, g);
+      size[g]!++;
+    }
+    return { of, n: keys.length, keys };
+  }
+  const k = Math.max(1, Math.min(n, pids.length));
+  let order = shuffle(pids, rand);
+  if (by === 'mix') {
+    // 依答案排序（沒作答的放最後），同答案內已經洗過牌
+    const key = (p: string) => answers.get(p) ?? Number.MAX_SAFE_INTEGER;
+    order = order
+      .map((p, i) => ({ p, i }))
+      .sort((a, b) => key(a.p) - key(b.p) || a.i - b.i)
+      .map((x) => x.p);
+  }
+  order.forEach((p, i) => of.set(p, i % k));
+  return { of, n: k, keys: [] };
+}
+
+/** 把還沒分組的人補進人最少的組 */
+export function fillGroups(of: Map<string, number>, n: number, pids: string[]): string[] {
+  const size = Array.from({ length: n }, () => 0);
+  for (const g of of.values()) if (g < n) size[g]!++;
+  const added: string[] = [];
+  for (const p of pids) {
+    if (of.has(p)) continue;
+    const g = size.indexOf(Math.min(...size));
+    of.set(p, g);
+    size[g]!++;
+    added.push(p);
+  }
+  return added;
+}
