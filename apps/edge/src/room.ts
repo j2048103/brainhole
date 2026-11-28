@@ -53,7 +53,7 @@ import {
   type BoardObj,
   type BoardOp,
   type CertResult,
-  type CertSettings,
+  CertSettings,
   type ClientMessage,
   type ClientOpMessage,
   type Emote,
@@ -782,23 +782,27 @@ export class RoomDO extends DurableObject<Env> {
     bytes: ArrayBuffer,
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     if (!this.meta) return { ok: false, error: 'not_found' };
-    const a = this.acts.get(aid);
-    if (!a || (a.type !== 'board' && a.type !== 'gallery')) return { ok: false, error: 'not_found' };
+    // 研習證明底圖：只有講師能傳
+    const certBg = aid === 'cert';
+    if (certBg && role !== 'host') return { ok: false, error: 'forbidden' };
+    const a = certBg ? null : this.acts.get(aid);
+    if (!certBg && (!a || (a.type !== 'board' && a.type !== 'gallery')))
+      return { ok: false, error: 'not_found' };
     if (bytes.byteLength > MAX_IMAGE_BYTES) return { ok: false, error: 'too_large' };
     const mime = sniffImage(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)));
     if (!mime) return { ok: false, error: 'bad_type' };
     if (role === 'stage') return { ok: false, error: 'forbidden' };
     if (role === 'participant') {
       if (this.names.get(pid)?.blocked) return { ok: false, error: 'forbidden' };
-      if (this.meta.status !== 'live' || a.status !== 'open') return { ok: false, error: 'closed' };
+      if (this.meta.status !== 'live' || a!.status !== 'open') return { ok: false, error: 'closed' };
       const n = this.sql
         .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM files WHERE aid = ? AND pid = ?`, aid, pid)
         .one().n;
-      if (a.type === 'gallery') {
+      if (a!.type === 'gallery') {
         // 每件作品兩個檔（原圖＋縮圖），多留一點給重新上傳
-        if (n >= (a.config as GalleryConfig).perPerson * 2 + 4) return { ok: false, error: 'limit' };
+        if (n >= (a!.config as GalleryConfig).perPerson * 2 + 4) return { ok: false, error: 'limit' };
       } else {
-        const cfg = a.config as BoardConfig;
+        const cfg = a!.config as BoardConfig;
         if (!cfg.studentImages || cfg.mode === 'readonly') return { ok: false, error: 'forbidden' };
         if (n >= MAX_STUDENT_IMAGES) return { ok: false, error: 'limit' };
       }
@@ -858,7 +862,9 @@ export class RoomDO extends DurableObject<Env> {
   private certSettings(): CertSettings | null {
     const c = this.meta?.cert;
     if (!c) return null;
-    return { ...c, need: c.need && this.acts.has(c.need) ? c.need : null };
+    // 舊場次存的設定沒有底圖、版面等欄位：補上預設值
+    const full = CertSettings.parse(c);
+    return { ...full, need: full.need && this.acts.has(full.need) ? full.need : null };
   }
 
   /** 某位學員能不能取證明；給了 name 就記下來（證明上的姓名） */
@@ -1091,6 +1097,10 @@ export class RoomDO extends DurableObject<Env> {
         }
         if (p.cert) {
           if (p.cert.need) this.act(p.cert.need);
+          if (p.cert.bg && !this.fileIn('cert', p.cert.bg)) fail('not_found', '找不到證明底圖');
+          // 換底圖或拿掉底圖：舊的圖檔刪掉
+          const old = meta.cert?.bg;
+          if (old && old !== p.cert.bg) this.sql.exec(`DELETE FROM files WHERE aid = 'cert' AND id = ?`, old);
           meta.cert = p.cert;
           this.audit(att, 'cert', p.cert.on ? 'on' : 'off');
         }

@@ -1343,6 +1343,50 @@ async function main() {
     (a) => (a.cert?.ok ? 'ok' : a.cert?.why),
     (e) => String(e),
   );
+  // 證明底圖：講師上傳後所有學員收到設定；學員不能傳；換掉後舊圖刪除
+  const certTicket = (await api('POST', `/api/sessions/${s.id}/ticket`)).token;
+  const upCert = (body, token) =>
+    fetch(`${BASE}/api/upload?aid=cert`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png' },
+      body,
+    });
+  const bg1 = await upCert(png, certTicket).then((r) => r.json());
+  const stuBg = (await upCert(png, joins[0].token)).status;
+  const layout = {
+    title: { x: 0.5, y: 0.2, s: 1 },
+    name: { x: 0.6, y: 0.45, s: 1.4 },
+    body: { x: 0.5, y: 0.56, s: 1 },
+    info: { x: 0.25, y: 0.76, s: 1 },
+    sign: { x: 0.77, y: 0.76, s: 1 },
+  };
+  await host.op({
+    t: 'host.session',
+    patch: { cert: { ...certCfg, on: true, bg: bg1.id, ink: 'light', frame: false, layout } },
+  });
+  const sawBg = (await waitFor(() => bots.every((b) => b.state?.session?.cert?.bg === bg1.id), 3000)) >= 0;
+  // （圖片有邊緣快取：舊圖先不要讀，才看得出房間裡真的刪掉了）
+  const bg2 = await upCert(png, certTicket).then((r) => r.json());
+  await host.op({ t: 'host.session', patch: { cert: { ...certCfg, on: true, bg: bg2.id, layout } } });
+  const bgServed = (await fetch(`${BASE}/f/${s.id}/${bg2.id}`)).status;
+  const oldGone = (await fetch(`${BASE}/f/${s.id}/${bg1.id}`)).status;
+  const fakeBg = await host
+    .op({ t: 'host.session', patch: { cert: { ...certCfg, on: true, bg: 'notarealfileid12345' } } })
+    .then(
+      () => 'ok',
+      (e) => String(e),
+    );
+  check(
+    '研習證明：底圖與版面',
+    !!bg1.id &&
+      sawBg &&
+      bgServed === 200 &&
+      stuBg === 403 &&
+      oldGone === 404 &&
+      /not_found/.test(fakeBg) &&
+      bots[0].state.session.cert.layout.name.s === 1.4,
+    `講師上傳底圖：${bg1.id ? '成功' : '失敗'}；${N} 人都收到底圖與版面：${sawBg ? '是' : '否'}；圖片 ${bgServed}；學員上傳底圖 ${stuBg}；換底圖後舊圖 ${oldGone}；不存在的底圖：${/not_found/.test(fakeBg) ? '被拒絕' : fakeBg}`,
+  );
   const rep2 = await api('GET', `/api/sessions/${s.id}/report.json`);
   const repOk = rep2.certs?.filter((c) => c.ok && /^學員\d+$/.test(c.name)).length ?? 0;
   check(
