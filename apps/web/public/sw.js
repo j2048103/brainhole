@@ -1,5 +1,5 @@
 // 腦洞 Service Worker。每次部署請把 CACHE_NAME 版本號 +1（換圖示時也要換新檔名並更新下方清單）。
-const CACHE_NAME = 'brainhole-v12';
+const CACHE_NAME = 'brainhole-v13';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
@@ -31,6 +31,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/ws')) return;
+  // 影片用分段請求（Range），交給瀏覽器自己的快取，不經 SW
+  if (req.headers.has('range') || /\.(webm|mp4)$/.test(url.pathname)) return;
   e.respondWith(
     fetch(req)
       .then((res) => {
