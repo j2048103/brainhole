@@ -68,8 +68,9 @@ export function layoutCloud(
   const free = (r: Rect) => !rects.some((o) => hit(r, o));
   const sized = order.map((word) => {
     const fs = fontSize(word.n, maxN);
-    const pad = fs * 0.14 + 3;
-    return { word, fs, width: measure(word.w, fs) + pad * 2, height: fs * 1.18 + pad };
+    // 間距很小，排得密一點（中文字框幾乎就是字高）
+    const pad = fs * 0.05 + 1;
+    return { word, fs, width: measure(word.w, fs) + pad * 2, height: fs * 1.02 + pad };
   });
   const rectAt = (s: { width: number; height: number }, x: number, y: number): Rect => ({
     l: x - s.width / 2,
@@ -101,8 +102,15 @@ export function layoutCloud(
     for (const o of rects) {
       const cx = (o.l + o.r) / 2;
       const cy = (o.t + o.b) / 2;
-      const ys = [o.t + hh, cy, o.b - hh];
-      const xs = [o.l + hw, cx, o.r - hw];
+      // 沿著四邊多試幾個位置，小詞才填得進縫隙
+      const ys: number[] = [];
+      const xs: number[] = [];
+      for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+        ys.push(o.t - hh + f * (o.b - o.t + 2 * hh));
+        xs.push(o.l - hw + f * (o.r - o.l + 2 * hw));
+      }
+      ys.push(cy);
+      xs.push(cx);
       const cands: [number, number][] = [
         ...ys.map((y): [number, number] => [o.r + hw, y]),
         ...ys.map((y): [number, number] => [o.l - hw, y]),
@@ -135,8 +143,8 @@ export function layoutCloud(
     b = Math.max(b, o.b);
   }
   // 詞很少時別放到巨大：最小畫布
-  let w = Math.max(r - l, 420) + 24;
-  let h = Math.max(b - t, 160) + 24;
+  let w = Math.max(r - l, 420) + 12;
+  let h = Math.max(b - t, 160) + 12;
   if (w / h < aspect) w = h * aspect;
   else h = w / aspect;
   const cx = (l + r) / 2;

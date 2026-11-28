@@ -59,7 +59,8 @@
     void fontTick;
     if (!svg) return;
     family = getComputedStyle(svg).fontFamily;
-    const aspect = big && boxW && boxH ? Math.min(3, Math.max(1.3, boxW / boxH)) : 1.35;
+    const aspect =
+      big && boxW && boxH ? Math.min(3, Math.max(1.3, boxW / boxH)) : boxW && boxW < 500 ? 1.05 : 1.5;
     const next = layoutCloud(words, measure, aspect, prev);
     prev = new Map(next.items.map((i) => [i.w, { x: i.x, y: i.y }]));
     layout = next;
