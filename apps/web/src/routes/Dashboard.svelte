@@ -297,6 +297,9 @@
                   onclick={() => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
                   >{t.host.duplicate}</Button
                 >{/if}
+              <Button variant="ghost" onclick={() => router.go(`/host/${s.id}/report`)}
+                ><Icon name="poll" /> {t.report.view}</Button
+              >
               <Button
                 variant="ghost"
                 onclick={() => {

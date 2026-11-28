@@ -511,6 +511,7 @@ export const t = {
     ended: '場次已結束。要把結果存下來嗎？',
     hint: 'PDF 是每個活動一頁的圖表報告；Excel 每個活動一個工作表，含每個人的作答明細。',
     export: '匯出結果',
+    view: '看結果',
   },
   pdf: {
     contents: '活動列表',
