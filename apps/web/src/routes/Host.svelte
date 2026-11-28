@@ -39,6 +39,8 @@
   let certing = $state(false);
   let timing = $state(false);
   let ending = $state(false);
+  /** 場次設定預設收起（手機切到「場次」分頁時打開） */
+  let sessionOpen = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -79,6 +81,9 @@
     if (sel && (room.agenda.some((a) => a.id === sel) || !seen.has(sel))) return;
     const next = room.session?.current ?? room.agenda[0]?.id ?? null;
     if (next !== sel) select(next);
+  });
+  $effect(() => {
+    if (tab === 'session') sessionOpen = true;
   });
   function select(aid: string | null) {
     sel = aid;
@@ -253,8 +258,8 @@
     </header>
 
     <!-- 手機：底部分頁；桌面：三欄 -->
-    <main class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[300px_minmax(0,1fr)_360px] lg:pb-4">
-      <aside class="{tab === 'agenda' ? '' : 'hidden'} lg:block">
+    <main class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[280px_minmax(0,1fr)_340px] lg:pb-4">
+      <aside class="dense {tab === 'agenda' ? '' : 'hidden'} lg:block">
         <Agenda {room} {sel} onselect={select} />
         <div class="mt-6 hidden lg:block"><People {room} /></div>
       </aside>
@@ -329,18 +334,32 @@
       </section>
 
       <aside
-        class="{tab === 'settings' || tab === 'session' ? '' : 'hidden'} flex flex-col gap-6 lg:flex"
+        class="dense {tab === 'settings' || tab === 'session' ? '' : 'hidden'} flex flex-col gap-4 lg:flex"
         aria-label={t.host.settings}
       >
         <div class="{tab === 'settings' ? '' : 'hidden'} lg:block">
           {#if act}
-            <Card>
+            <Card class="p-4!">
               {#key act.id}<Settings {act} {room} {sid} named={room.session?.mode === 'named'} />{/key}
             </Card>
           {/if}
         </div>
         <div class="{tab === 'session' ? '' : 'hidden'} lg:block">
-          {#if room.session}<Card><SessionPanel {room} {sid} {owner} onstage={openStage} /></Card>{/if}
+          {#if room.session}
+            <details
+              class="more rounded-[var(--radius-lg)] border border-border bg-surface shadow-[var(--shadow)]"
+              bind:open={sessionOpen}
+            >
+              <summary class="flex cursor-pointer items-center gap-2 px-4 py-3">
+                <span class="flex flex-col">
+                  <b class="text-[length:var(--fs-h2)]">{t.host.sessionMore}</b>
+                  <span class="text-[length:var(--fs-small)] text-muted">{t.host.sessionMoreHint}</span>
+                </span>
+                <span class="chev ml-auto" aria-hidden="true">▾</span>
+              </summary>
+              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} onstage={openStage} /></div>
+            </details>
+          {/if}
         </div>
       </aside>
       <section class="{tab === 'people' ? '' : 'hidden'} lg:hidden"><Card><People {room} /></Card></section>
@@ -378,3 +397,15 @@
     </nav>
   </div>
 {/if}
+
+<style>
+  .more > summary {
+    list-style: none;
+  }
+  .more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .more[open] .chev {
+    transform: rotate(180deg);
+  }
+</style>

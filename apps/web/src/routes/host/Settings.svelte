@@ -63,7 +63,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-4">
+<div class="flex flex-col gap-3">
   <div class="flex items-center justify-between gap-2">
     <h2><Icon name={act.type} /> {t.type[act.type]}</h2>
     <Button disabled={!dirty} onclick={save}>{t.save}</Button>
@@ -90,10 +90,13 @@
       <Toggle label={t.host.allowEdit} bind:checked={common.allowEdit} />
       <Toggle label={t.host.hideResults} bind:checked={common.hideResults} />
     {/if}
-    {#if act.type !== 'segment'}
-      <NumberField label={t.host.timeLimit} min={0} max={3600} step={10} bind:value={common.timeLimit} />
-    {/if}
-    <NumberField label={t.flow.plan} min={0} max={240} bind:value={common.plan} />
+    <div class="mt-1 grid grid-cols-2 gap-3">
+      {#if act.type !== 'segment'}
+        <NumberField label={t.host.timeLimit} min={0} max={3600} step={10} bind:value={common.timeLimit} />
+      {/if}
+      <NumberField label={t.flow.plan} min={0} max={240} bind:value={common.plan} />
+    </div>
+    <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.flow.planHint}</p>
   </fieldset>
   {#if dirty}<Button block onclick={save}>{t.save}</Button>{/if}
   <div class="flex flex-wrap gap-2 border-t border-border pt-3">

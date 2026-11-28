@@ -70,8 +70,7 @@
   }
 </script>
 
-<div class="flex flex-col gap-4">
-  <h2>{t.host.session}</h2>
+<div class="flex flex-col gap-3">
   <form
     class="flex items-end gap-2"
     onsubmit={(e) => {

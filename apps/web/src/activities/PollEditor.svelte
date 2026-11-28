@@ -15,9 +15,10 @@
   <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
     <legend class="mb-1 font-semibold">{t.poll.options}</legend>
     {#each config.options as _, i (i)}
-      <div class="flex items-end gap-2">
+      <div class="flex items-center gap-2">
+        <span class="w-5 shrink-0 text-center font-bold text-muted" aria-hidden="true">{i + 1}</span>
         <div class="min-w-0 flex-1">
-          <Field label="選項 {i + 1}" bind:value={config.options[i]} maxlength={80} />
+          <Field label="選項 {i + 1}" srLabel bind:value={config.options[i]} maxlength={80} />
         </div>
         <Button
           variant="ghost"
