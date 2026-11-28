@@ -198,6 +198,19 @@ check(
   ['團結', '活潑', '溫暖'].every((w) => cloudWords.includes(w)),
 );
 
+// 研習工具：提問牆、分組（新功能上線時加在這裡）
+const wq = await hop({ t: 'host.add', type: 'qa', title: '提問牆', config: { prompt: '隨時提問' } });
+await hop({ t: 'host.session', patch: { wall: wq.id } });
+await sleep(1500);
+check('學員看到「提問」按鈕', (await stu.getByRole('button', { name: /提問/ }).count()) > 0);
+const gr = await hop({ t: 'host.groups', action: 'make', by: 'random', n: 2 }).then(
+  () => 'ok',
+  (e) => String(e),
+);
+await sleep(1500);
+check('學員看到自己的組別', gr === 'ok' && (await stu.getByText(/你在第/).count()) > 0, gr);
+await shot(stu, 'phone-tools');
+
 check('頁面沒有錯誤', !errors.length, errors.slice(0, 5).join(' | '));
 
 await browser.close();
