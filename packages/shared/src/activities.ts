@@ -132,6 +132,10 @@ export const ScaleSubmit = z.object({
 export const QaConfig = z.object({
   prompt: text(200),
   perPerson: z.number().int().min(1).max(20).default(5),
+  /** 匿名提問：連講師（與匯出）都看不到是誰問的。舊活動沒有這個欄位 = 不匿名 */
+  anonymous: z.boolean().default(true),
+  /** 先審後上：新問題先藏起來，講師核准後大家才看得到 */
+  moderate: z.boolean().default(false),
 });
 export type QaConfig = z.infer<typeof QaConfig>;
 

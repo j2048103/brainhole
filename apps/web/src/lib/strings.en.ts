@@ -111,6 +111,17 @@ export const en: DeepPartial<typeof t> = {
     upvote: 'Me too',
     sortTop: 'Top',
     sortNew: 'Newest',
+    anonNotice: 'Anonymous: not even the host knows who asked.',
+    pending: 'Awaiting approval',
+    pendingHint: 'Sent! Everyone will see it once the host approves.',
+    spotOn: 'On screen',
+  },
+  wall: {
+    open: 'Ask',
+    title: 'Questions',
+    stageHint: 'Questions? Tap “Ask” on your phone',
+    stageLabel: 'Audience question',
+    closedHint: 'Questions are paused for now.',
   },
   board: {
     tools: {

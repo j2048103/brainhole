@@ -3,6 +3,7 @@
   import Field from '../lib/ui/Field.svelte';
   import NumberField from '../lib/ui/NumberField.svelte';
   import TextArea from '../lib/ui/TextArea.svelte';
+  import Toggle from '../lib/ui/Toggle.svelte';
   import { t } from '../lib/strings';
 
   let { config = $bindable(), type }: { config: OpenTextConfig | QaConfig; type: 'opentext' | 'qa' } =
@@ -30,4 +31,8 @@
     max={type === 'qa' ? 20 : 5}
     bind:value={config.perPerson}
   />
+  {#if type === 'qa'}
+    <Toggle label={t.qa.anonymous} bind:checked={(config as QaConfig).anonymous} />
+    <Toggle label={t.qa.moderate} bind:checked={(config as QaConfig).moderate} />
+  {/if}
 </div>

@@ -94,6 +94,10 @@ export const SessionPatch = z.object({
   pulse: z.boolean().optional(),
   /** 舞台全螢幕顯示大 QR code（講師可以從手機遙控） */
   bigQr: z.boolean().optional(),
+  /** 提問牆：指定一個 QA 活動，學員隨時都能提問（不必是目前活動）；null = 關閉 */
+  wall: aid.nullable().optional(),
+  /** 把一則提問放大投影到舞台；null = 收起 */
+  spot: z.object({ aid, id: itemId }).nullable().optional(),
 });
 export type SessionPatch = z.infer<typeof SessionPatch>;
 
@@ -229,6 +233,13 @@ export const SessionState = z.object({
   pulse: z.boolean().default(true),
   /** 舞台正在全螢幕顯示大 QR code */
   bigQr: z.boolean().default(false),
+  /** 提問牆（QA 活動 id）；null = 沒有 */
+  wall: z.string().nullable().default(null),
+  /** 舞台正在放大的提問 */
+  spot: z
+    .object({ aid: z.string(), id: z.string(), text: z.string(), likes: z.number().int(), at: z.number() })
+    .nullable()
+    .default(null),
   /** 抽籤紀錄（只給講師），新的在前 */
   picks: z.array(z.object({ pid: z.string(), name: z.string(), at: z.number() })).optional(),
   createdAt: z.number(),
@@ -325,6 +336,8 @@ export const ServerState = z.object({
   session: SessionState,
   /** 講師拿到整份議程；學員與舞台只拿到目前活動 */
   agenda: z.array(ActivityInfo),
+  /** 學員：提問牆的活動資訊（講師從議程裡找） */
+  wall: ActivityInfo.nullable().optional(),
   you: z.object({
     pid: z.string(),
     role: Role,
@@ -334,6 +347,8 @@ export const ServerState = z.object({
   }),
 });
 export const ServerView = z.object({ t: z.literal('view'), seq: z.number().int(), view: ActivityView });
+/** 提問牆的完整現狀（和目前活動分開送；之後的變化用 items 送，aid 是提問牆） */
+export const ServerWall = z.object({ t: z.literal('wall'), seq: z.number().int(), view: ActivityView });
 export const ServerAgg = z.object({
   t: z.literal('agg'),
   seq: z.number().int(),
@@ -428,6 +443,7 @@ export const ServerBye = z.object({
 export const ServerMessage = z.discriminatedUnion('t', [
   ServerState,
   ServerView,
+  ServerWall,
   ServerAgg,
   ServerItems,
   ServerDrag,

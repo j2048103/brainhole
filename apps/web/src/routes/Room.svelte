@@ -21,6 +21,7 @@
   import Board from '../activities/board/Board.svelte';
   import PulseButton from '../lib/live/PulseButton.svelte';
   import PickedNotice from '../lib/live/PickedNotice.svelte';
+  import WallButton from '../lib/live/WallButton.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -147,6 +148,7 @@
   {#if room.status === 'open'}
     <PulseButton {room} />
     <PickedNotice {room} />
+    <WallButton {room} />
   {/if}
 {/if}
 

@@ -103,6 +103,8 @@ interface Attachment {
   watch: string | null;
   /** 上次送出完整 view 的活動 */
   viewAid?: string | null;
+  /** 上次送出完整現狀的提問牆 */
+  wallAid?: string | null;
   /** 舞台憑證的金鑰版本 */
   k?: string;
 }
@@ -123,6 +125,10 @@ export interface Meta {
   /** 脈動回饋與表情反應；舊場次沒有這個欄位 = 開放 */
   pulse?: boolean;
   bigQr?: boolean;
+  /** 提問牆（QA 活動 id） */
+  wall?: string | null;
+  /** 舞台放大中的提問 */
+  spot?: { aid: string; id: string; at: number } | null;
 }
 
 interface ActRow {
@@ -580,7 +586,8 @@ export class RoomDO extends DurableObject<Env> {
         else if (a.type === 'qa')
           row(
             fmt(r.created_at),
-            this.displayName(r.pid),
+            // 匿名提問：匯出也不留名字
+            (a.config as QaConfig).anonymous === true ? '' : this.displayName(r.pid),
             p.text ?? '',
             likes.get(r.id) ?? 0,
             r.answered ? '是' : '',
@@ -695,6 +702,11 @@ export class RoomDO extends DurableObject<Env> {
     if (!this.meta) return null;
     const all = (q: string) => this.sql.exec(q).toArray();
     const { stageKey: _k, ...meta } = this.meta;
+    const anon = new Set(
+      this.sortedActs()
+        .filter((a) => a.type === 'qa' && (a.config as QaConfig).anonymous === true)
+        .map((a) => a.id),
+    );
     return {
       format: 'brainhole-session',
       version: 1,
@@ -702,8 +714,9 @@ export class RoomDO extends DurableObject<Env> {
       meta,
       activities: this.sortedActs(),
       participants: all(`SELECT * FROM participants`),
-      responses: all(`SELECT * FROM responses`),
-      reactions: all(`SELECT * FROM reactions`),
+      // 匿名提問：備份也不留是誰問、誰按的
+      responses: all(`SELECT * FROM responses`).map((r) => (anon.has(String(r.aid)) ? { ...r, pid: '' } : r)),
+      reactions: all(`SELECT * FROM reactions`).map((r) => (anon.has(String(r.aid)) ? { ...r, pid: '' } : r)),
       hiddenWords: all(`SELECT * FROM hidden_words`),
       boardObjects: all(`SELECT * FROM board_objects`),
       files: all(`SELECT id, aid, pid, mime, size, created_at FROM files`),
@@ -885,7 +898,8 @@ export class RoomDO extends DurableObject<Env> {
         att.viewAid = undefined;
         ws.serializeAttachment(att);
         this.sendState(ws, att);
-        return this.sendView(ws, att);
+        this.sendView(ws, att);
+        return this.sendWall(ws, att);
       case 'presence':
         return;
       case 'watch': {
@@ -950,6 +964,25 @@ export class RoomDO extends DurableObject<Env> {
         if (p.locked != null) meta.locked = p.locked;
         if (p.ignoreWords != null) meta.ignoreWords = p.ignoreWords;
         if (p.bigQr != null) meta.bigQr = p.bigQr;
+        if (p.wall !== undefined) {
+          if (p.wall) {
+            const w = this.act(p.wall);
+            if (w.type !== 'qa') fail('invalid', '提問牆要用 QA 提問活動');
+            // 提問牆要能隨時提問：草稿或已截止就直接開放
+            if (w.status === 'draft' || w.status === 'closed') this.setActStatus(w, 'open', att.pid);
+          }
+          meta.wall = p.wall;
+          this.audit(att, 'wall', p.wall ?? '');
+        }
+        if (p.spot !== undefined) {
+          if (p.spot) {
+            const a = this.act(p.spot.aid);
+            if (a.type !== 'qa' && a.type !== 'opentext') fail('invalid');
+            this.sql.exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ?`, p.spot.id, a.id).toArray()
+              .length || fail('not_found');
+          }
+          meta.spot = p.spot ? { ...p.spot, at: Date.now() } : null;
+        }
         if (p.pulse != null) {
           meta.pulse = p.pulse;
           this.pulseDirty = true;
@@ -1015,10 +1048,10 @@ export class RoomDO extends DurableObject<Env> {
         this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
-        if (this.meta!.current === a.id) {
-          this.meta!.current = null;
-          this.saveMeta();
-        }
+        if (this.meta!.current === a.id) this.meta!.current = null;
+        if (this.meta!.wall === a.id) this.meta!.wall = null;
+        if (this.meta!.spot?.aid === a.id) this.meta!.spot = null;
+        this.saveMeta();
         this.audit(att, 'remove', a.id);
         return this.markState();
       }
@@ -1081,6 +1114,7 @@ export class RoomDO extends DurableObject<Env> {
           this.sql.exec(`DELETE FROM responses WHERE aid = ?`, a.id);
           this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
           this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
+          this.dropSpot(a.id);
         }
         this.audit(att, 'clear', m.frame ? `${a.id}:${m.frame}` : a.id);
         this.viewDirty.add(a.id);
@@ -1324,13 +1358,15 @@ export class RoomDO extends DurableObject<Env> {
           fail('limit', `每人最多 ${cfg.perPerson} 則`);
         const payload: { text: string; prompt?: string } = { text: d.data!.text };
         if (a.type === 'opentext') payload.prompt = (cfg as OpenTextConfig).prompt;
+        // 先審後上：學員的新問題先藏起來
+        const pending = a.type === 'qa' && (cfg as QaConfig).moderate === true && att.role !== 'host';
         this.sql.exec(
           `INSERT OR IGNORE INTO responses (id, aid, pid, payload, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           op,
           a.id,
           att.pid,
           JSON.stringify(payload),
-          matchesIgnore(payload.text, ignore) ? 1 : 0,
+          pending || matchesIgnore(payload.text, ignore) ? 1 : 0,
           now,
           now,
         );
@@ -1440,6 +1476,7 @@ export class RoomDO extends DurableObject<Env> {
 
   private onRemove(att: Attachment, a: ActRow, id: string): ServerMessage | void {
     const r = this.ownResponse(a, att, id);
+    this.dropSpot(a.id, r.id);
     this.sql.exec(`DELETE FROM responses WHERE id = ?`, r.id);
     this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r.id);
     if (a.type === 'wordcloud') {
@@ -1463,6 +1500,17 @@ export class RoomDO extends DurableObject<Env> {
       this.sql.exec(`INSERT OR IGNORE INTO reactions (aid, target, pid) VALUES (?, ?, ?)`, a.id, id, att.pid);
     else this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ? AND pid = ?`, a.id, id, att.pid);
     this.dirtyItem(a.id, id);
+    // 舞台放大中的那題：票數也要更新
+    if (this.meta!.spot?.id === id) this.markState();
+  }
+
+  /** 放大中的提問被刪除或隱藏：舞台收起來 */
+  private dropSpot(aid: string, id?: string) {
+    const sp = this.meta!.spot;
+    if (!sp || sp.aid !== aid || (id && sp.id !== id)) return;
+    this.meta!.spot = null;
+    this.saveMeta();
+    this.markState();
   }
 
   private onModerate(att: Attachment, a: ActRow, m: Extract<ClientMessage, { t: 'host.moderate' }>) {
@@ -1500,6 +1548,7 @@ export class RoomDO extends DurableObject<Env> {
     const r =
       this.sql.exec<RespRow>(`SELECT * FROM responses WHERE id = ? AND aid = ?`, m.id, a.id).toArray()[0] ??
       fail('not_found');
+    if (m.remove || m.hidden || m.answered) this.dropSpot(a.id, r!.id);
     if (m.remove) {
       this.sql.exec(`DELETE FROM responses WHERE id = ?`, r!.id);
       this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r!.id);
@@ -1890,9 +1939,37 @@ export class RoomDO extends DurableObject<Env> {
       ignoreWords: att.role === 'host' ? m.ignoreWords : undefined,
       pulse: m.pulse !== false,
       bigQr: m.bigQr === true,
+      wall: m.wall && this.acts.has(m.wall) ? m.wall : null,
+      spot: this.spotInfo(),
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
     };
+  }
+
+  private spotInfo(): SessionState['spot'] {
+    const sp = this.meta?.spot;
+    if (!sp) return null;
+    const r = this.sql
+      .exec<{ payload: string }>(`SELECT payload FROM responses WHERE id = ? AND aid = ?`, sp.id, sp.aid)
+      .toArray()[0];
+    if (!r) return null;
+    const likes = this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM reactions WHERE aid = ? AND target = ?`, sp.aid, sp.id)
+      .one().n;
+    return {
+      aid: sp.aid,
+      id: sp.id,
+      text: (JSON.parse(r.payload) as { text: string }).text,
+      likes,
+      at: sp.at,
+    };
+  }
+
+  /** 目前的提問牆活動（學員看得到的狀態才算） */
+  private wallAct(): ActRow | null {
+    const w = this.meta?.wall;
+    const a = w ? this.acts.get(w) : undefined;
+    return a && a.type === 'qa' && a.status !== 'draft' ? a : null;
   }
 
   private counts(): Map<string, number> {
@@ -1930,11 +2007,13 @@ export class RoomDO extends DurableObject<Env> {
       const a = aid ? this.acts.get(aid) : null;
       agenda = a ? [info(this.publicAct(a))] : [];
     }
+    const wall = att.role === 'participant' ? this.wallAct() : null;
     return {
       t: 'state',
       seq: ++this.seq,
       session: this.sessionState(att),
       agenda,
+      wall: wall ? info(wall) : att.role === 'participant' ? null : undefined,
       you: {
         pid: att.pid,
         role: att.role,
@@ -2019,6 +2098,8 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private showName(a: ActRow, att: Attachment): boolean {
+    // 匿名提問：連講師都看不到
+    if (a.type === 'qa' && (a.config as QaConfig).anonymous === true) return false;
     return att.role === 'host' || (this.meta!.mode === 'named' && a.common.showNames);
   }
 
@@ -2136,6 +2217,14 @@ export class RoomDO extends DurableObject<Env> {
     return view;
   }
 
+  /** 提問牆的完整現狀（舞台不需要） */
+  private sendWall(ws: WebSocket, att: Attachment) {
+    const w = att.role === 'stage' ? null : this.wallAct();
+    att.wallAid = w?.id ?? null;
+    ws.serializeAttachment(att);
+    if (w) this.send(ws, { t: 'wall', seq: ++this.seq, view: this.buildView(w.id, att) });
+  }
+
   private sendView(ws: WebSocket, att: Attachment) {
     const aid = this.targetAid(att);
     att.viewAid = aid;
@@ -2218,12 +2307,35 @@ export class RoomDO extends DurableObject<Env> {
       rawItems.set(aid, r);
       return r;
     };
+    const itemsMsg = (a: ActRow, att: Attachment): ServerMessage => {
+      const { rows, gone, rx } = loadRaw(a.id);
+      const up: Item[] = [];
+      const rm = [...gone];
+      const isBoard = a.type === 'board';
+      const lk = this.likesOf(rx, att.pid);
+      for (const [id, row] of rows) {
+        const it = isBoard
+          ? this.boardItem(a, row as ObjRow, att, lk)
+          : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
+        if (it) up.push(it);
+        else rm.push(id);
+      }
+      return { t: 'items', seq: ++this.seq, aid: a.id, up, rm };
+    };
+    const wallNow = this.wallAct();
 
     for (const ws of sockets) {
       // 一條連線出錯不要拖累其他人（變動已經從待送清單拿出來了）
       try {
         const att = ws.deserializeAttachment() as Attachment;
         if (stateDirty) this.send(ws, this.stateMsg(att, counts));
+        // 提問牆：不是目前活動時另外送（學員隨時可以打開來看、提問、按讚）
+        if (att.role !== 'stage') {
+          const wid = wallNow?.id ?? null;
+          if (wid !== (att.wallAid ?? null) || (wid && viewDirty.has(wid))) this.sendWall(ws, att);
+          else if (wid && itemsDirty.has(wid) && wid !== this.targetAid(att))
+            this.send(ws, itemsMsg(wallNow!, att));
+        }
         const aid = this.targetAid(att);
         if (aid !== att.viewAid || (aid && viewDirty.has(aid))) {
           this.sendView(ws, att);
@@ -2245,21 +2357,7 @@ export class RoomDO extends DurableObject<Env> {
           }
           this.rawSend(ws, json);
         }
-        if (itemsDirty.has(aid)) {
-          const { rows, gone, rx } = loadRaw(aid);
-          const up: Item[] = [];
-          const rm = [...gone];
-          const isBoard = a.type === 'board';
-          const lk = this.likesOf(rx, att.pid);
-          for (const [id, row] of rows) {
-            const it = isBoard
-              ? this.boardItem(a, row as ObjRow, att, lk)
-              : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
-            if (it) up.push(it);
-            else rm.push(id);
-          }
-          this.send(ws, { t: 'items', seq: ++this.seq, aid, up, rm });
-        }
+        if (itemsDirty.has(aid)) this.send(ws, itemsMsg(a, att));
         const d = drags.get(aid);
         if (d?.size) {
           const moves = [...d].filter(([, v]) => v.from !== ws).map(([id, v]) => ({ id, x: v.x, y: v.y }));
