@@ -52,6 +52,7 @@
   --c-type-quadrant: #a8701a;
   --c-type-quiz: #2f845a;
   --c-type-segment: #6b6f76;
+  --c-type-gallery: #8a5a9e;
   /* 便利貼白板的強調卡片 */
   --c-note-soft: #fff4cf;
   --c-note-edge: #efcd6e;
@@ -120,7 +121,7 @@
     --c-type-quadrant: #e0a94a;
     --c-type-quiz: #6cc49a;
     --c-type-segment: #a9adb4;
-    --c-type-segment: #a9adb4;
+    --c-type-gallery: #c9a3d9;
     --c-note-soft: #3a321c;
     --c-note-edge: #6b5a26;
     --c-overlay: rgb(0 0 0 / 0.6);
@@ -157,6 +158,7 @@
   --c-type-quadrant: #e0a94a;
   --c-type-quiz: #6cc49a;
   --c-type-segment: #a9adb4;
+  --c-type-gallery: #c9a3d9;
   --c-note-soft: #3a321c;
   --c-note-edge: #6b5a26;
   --c-overlay: rgb(0 0 0 / 0.6);
@@ -254,6 +256,7 @@
   --color-warn-soft: var(--c-warn-soft);
   --color-danger-soft: var(--c-danger-soft);
   --color-board: var(--c-board);
+  --color-highlight: var(--c-highlight);
   --color-ink: var(--c-ink);
   --font-sans: var(--font);
   --font-display: var(--font-display);

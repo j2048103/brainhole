@@ -228,6 +228,30 @@ const cg = await bots[0].op({ t: 'cert.get', name: '上線檢查' }).then(
   (a) => (a.cert?.ok ? 'ok' : a.cert?.why),
   (e) => String(e),
 );
+const gl = await hop({ t: 'host.add', type: 'gallery', title: '作品牆', config: { prompt: '上線檢查' } });
+await hop({ t: 'host.status', aid: gl.id, status: 'open' });
+await hop({ t: 'host.current', aid: gl.id });
+const png = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='),
+  (c) => c.charCodeAt(0),
+);
+const upG = () =>
+  fetch(`${BASE}/api/upload?aid=${gl.id}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${joins[1].token}`, 'content-type': 'image/png' },
+    body: png,
+  }).then((r) => r.json());
+const gres = await Promise.all([upG(), upG()])
+  .then(([a, b]) =>
+    bots[1].op({ t: 'submit', aid: gl.id, data: { img: a.id, thumb: b.id, text: '上線檢查作品' } }),
+  )
+  .then(
+    () => 'ok',
+    (e) => String(e),
+  );
+await sleep(1500);
+check('作品牆上傳與顯示', gres === 'ok' && (await stu.getByText('上線檢查作品').count()) > 0, gres);
+await shot(stu, 'phone-gallery');
 check(
   '研習證明可以下載',
   cg === 'ok' && (await stu.getByRole('button', { name: /研習證明/ }).count()) > 0,

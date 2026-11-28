@@ -357,6 +357,73 @@ if (WHAT === 'flow') {
   await snap(st, 'flow-stage-up');
 }
 
+if (WHAT === 'gallery') {
+  // 示範照片：tools 外面先產生好（IMG_DIR，有 full0.jpg / thumb0.jpg …）
+  const { readFileSync } = await import('node:fs');
+  const DIR = process.env.IMG_DIR;
+  const g = await host.op({
+    t: 'host.add',
+    type: 'gallery',
+    title: '小組海報',
+    config: { prompt: '拍下你們這組的海報', perPerson: 1, rate: true },
+  });
+  await host.op({ t: 'host.status', aid: g.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: g.id });
+  const CAP = [
+    '我們的班級公約',
+    '小王子心智圖',
+    '校園祕密基地',
+    '綠豆發芽一週',
+    '分數加法四步驟',
+    '',
+    '老街的故事',
+  ];
+  const up = (tok, f) =>
+    fetch(`${BASE}/api/upload?aid=${g.id}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tok}`, 'content-type': 'image/jpeg' },
+      body: readFileSync(`${DIR}/${f}`),
+    }).then((r) => r.json());
+  const ids = [];
+  for (let i = 0; i < 7; i++) {
+    const a = await up(joins[i].token, `full${i}.jpg`);
+    const b = await up(joins[i].token, `thumb${i}.jpg`);
+    ids.push(
+      (await bots[i].op({ t: 'submit', aid: g.id, data: { img: a.id, thumb: b.id, text: CAP[i] } })).id,
+    );
+  }
+  for (let r = 0; r < 20; r++)
+    for (let i = 0; i < 7; i++)
+      if (r !== i && (r + i) % 3 !== 0)
+        await bots[r].op({ t: 'rate', aid: g.id, id: ids[i], v: 5 - ((r * 7 + i) % 3 === 0) - (i === 4) });
+  const sp = await student('廖老師');
+  await sp.locator('input[type=file]').setInputFiles(`${DIR}/w7.jpg`);
+  await sleep(800);
+  await sp.getByRole('textbox').first().fill('今天我學到：合作、聆聽、分享');
+  await snap(sp, 'gallery-phone-pick');
+  await sp.getByRole('button', { name: /上傳作品/ }).click();
+  await sleep(2500);
+  await sp.evaluate(() => window.scrollTo(0, 520));
+  await sleep(600);
+  await snap(sp, 'gallery-phone-wall');
+  const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
+  await sleep(1500);
+  await snap(st, 'gallery-stage');
+  const hp = await page(desk, `/host/${s.id}`, true);
+  await sleep(1200);
+  await snap(hp, 'gallery-host');
+  await host.op({ t: 'host.session', patch: { spot: { aid: g.id, id: ids[1] } } });
+  await sleep(1500);
+  await snap(st, 'gallery-stage-spot');
+  const rp = await page(desk, `/host/${s.id}/report`, true);
+  await sleep(1500);
+  const [dl] = await Promise.all([
+    rp.waitForEvent('download'),
+    rp.getByRole('button', { name: /PDF/ }).first().click(),
+  ]);
+  await dl.saveAs(`${OUT}/gallery-report.pdf`);
+}
+
 if (WHAT === 'cert') {
   // 課後回饋：量表＋文字，部分學員作答；設定研習證明
   const sc = await host.op({

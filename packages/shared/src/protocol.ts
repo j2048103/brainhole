@@ -64,6 +64,14 @@ export const ClientEdit = z.object({ t: z.literal('edit'), op, aid, id: itemId, 
 export const ClientRemove = z.object({ t: z.literal('remove'), op, aid, id: itemId });
 /** 按讚、QA 贊同 */
 export const ClientReact = z.object({ t: z.literal('react'), op, aid, id: itemId, on: z.boolean() });
+/** 作品牆：給一件作品 1–5 顆星（再按一次可以改） */
+export const ClientRate = z.object({
+  t: z.literal('rate'),
+  op,
+  aid,
+  id: itemId,
+  v: z.number().int().min(1).max(5),
+});
 
 export const ClientBoardOp = z.object({
   t: z.literal('board.op'),
@@ -261,6 +269,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   ClientEdit,
   ClientRemove,
   ClientReact,
+  ClientRate,
   ClientBoardOp,
   ClientBoardDrag,
   ClientBoardEditing,
@@ -306,7 +315,16 @@ export const SessionState = z.object({
   wall: z.string().nullable().default(null),
   /** 舞台正在放大的提問 */
   spot: z
-    .object({ aid: z.string(), id: z.string(), text: z.string(), likes: z.number().int(), at: z.number() })
+    .object({
+      aid: z.string(),
+      id: z.string(),
+      text: z.string(),
+      likes: z.number().int(),
+      at: z.number(),
+      /** 作品牆：放大的作品圖片 */
+      img: z.string().optional(),
+      name: z.string().optional(),
+    })
     .nullable()
     .default(null),
   /** 大計時器：left = 送出時還剩幾毫秒（各裝置用自己的時鐘接著倒數，不怕時鐘不準） */
@@ -409,6 +427,12 @@ export const TextItem = z.object({
   pinned: z.boolean(),
   answered: z.boolean(),
   at: z.number(),
+  /** 作品牆：圖片網址（原圖、縮圖）、平均星數、評分人數、自己給的星數 */
+  img: z.string().optional(),
+  thumb: z.string().optional(),
+  stars: z.number().optional(),
+  votes: z.number().int().optional(),
+  mystar: z.number().int().optional(),
 });
 export type TextItem = z.infer<typeof TextItem>;
 
