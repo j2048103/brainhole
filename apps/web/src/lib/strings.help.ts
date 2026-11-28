@@ -129,8 +129,8 @@ export const helpTips: HelpTip[] = [
     alt: '整場活動報告',
     title: '匯出與報告',
     points: [
-      '每個活動都能匯出 CSV，Excel 直接開。',
-      '「列印報告／存成 PDF」整理成一份報告。',
+      '結束場次時跳出匯出視窗：下載 PDF 報告或 Excel。',
+      'Excel 每個活動一個工作表，含每個人的作答。',
       '把議程存成範本，下次直接用。',
     ],
   },

@@ -8,7 +8,7 @@
  *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
- *   GET  /api/sessions/:id/export.csv · /export/:aid.csv · /export.json · /report.json
+ *   GET  /api/sessions/:id/export.csv · /export.xlsx · /export/:aid.csv · /export.json · /report.json
  *   POST /api/sessions/:id/files?aid=   上傳白板圖片
  *   POST /api/sessions/:id/template     把議程存成範本 · GET /api/templates · DELETE /api/templates/:id
  *   POST /api/sessions/:id/invite       共同講師邀請連結（擁有者）· GET/DELETE /api/sessions/:id/cohosts
@@ -564,6 +564,17 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
       headers: {
         'content-type': 'application/json; charset=utf-8',
         'content-disposition': contentDisposition(row.title + '.json').replace('export.csv', 'export.json'),
+        'cache-control': 'no-store',
+      },
+    });
+  }
+  if (rest === '/export.xlsx' && m === 'GET') {
+    const out = await r.exportXlsx();
+    if (!out) return json({ error: 'not_found' }, 404);
+    return new Response(out.data, {
+      headers: {
+        'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'content-disposition': contentDisposition(out.filename).replace('export.csv', 'export.xlsx'),
         'cache-control': 'no-store',
       },
     });
