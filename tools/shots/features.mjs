@@ -291,6 +291,72 @@ if (WHAT === 'groups') {
   await snap(sp, 'groups-phone-board');
 }
 
+if (WHAT === 'flow') {
+  const steps = [
+    {
+      type: 'segment',
+      title: '開場與報到',
+      common: { plan: 10 },
+      config: { kind: 'talk', note: '掃 QR code 加入' },
+    },
+    {
+      type: 'poll',
+      title: '',
+      common: { plan: 5 },
+      config: { question: '你帶過分組討論嗎？', options: ['常常', '偶爾', '還沒有'] },
+    },
+    {
+      type: 'segment',
+      title: '小組討論',
+      common: { plan: 15 },
+      config: { kind: 'discuss', note: '每組討論：學生不講話時，你會怎麼引導？' },
+    },
+    {
+      type: 'segment',
+      title: '休息',
+      common: { plan: 10 },
+      config: { kind: 'break', note: '喝口水，十分鐘後回來' },
+    },
+    {
+      type: 'scale',
+      title: '課後回饋',
+      common: { plan: 5 },
+      config: { question: '今天的研習', items: ['內容實用', '講師清楚'] },
+    },
+  ];
+  for (const d of steps) await host.op({ t: 'host.add', ...d });
+  const sp = await student('廖老師');
+  const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
+  await host.op({ t: 'host.next' }); // 開場
+  await host.op({ t: 'host.next' }); // 投票（5 分鐘）
+  await Promise.all(
+    bots.map((b, i) =>
+      b.op({ t: 'submit', aid: host.state.session.current, data: { choices: [i % 3] } }).catch(() => {}),
+    ),
+  );
+  await sleep(1500);
+  await snap(st, 'flow-stage-corner');
+  await snap(sp, 'flow-phone-chip');
+  await host.op({ t: 'host.next' }); // 小組討論（15 分鐘）
+  await sleep(2500);
+  await snap(st, 'flow-stage-segment');
+  await snap(sp, 'flow-phone-segment');
+  const hp = await page(desk, `/host/${s.id}`, true);
+  await sleep(500);
+  await snap(hp, 'flow-host');
+  await hp
+    .getByRole('button', { name: /計時|\d+:\d\d/ })
+    .first()
+    .click();
+  await sleep(600);
+  await snap(hp, 'flow-host-timer');
+  await host.op({ t: 'host.current', aid: null });
+  await host.op({ t: 'host.timer', action: 'start', secs: 2, label: '安靜寫下來' });
+  await host.op({ t: 'host.timer', action: 'big', big: true });
+  await sleep(3500);
+  await snap(st, 'flow-stage-up');
+}
+
 await browser.close();
 for (const b of bots) b.close();
 host.close();

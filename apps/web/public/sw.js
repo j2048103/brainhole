@@ -1,5 +1,5 @@
 // 腦洞 Service Worker。每次部署請把 CACHE_NAME 版本號 +1（換圖示時也要換新檔名並更新下方清單）。
-const CACHE_NAME = 'brainhole-v16';
+const CACHE_NAME = 'brainhole-v17';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',

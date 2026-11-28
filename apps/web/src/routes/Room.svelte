@@ -23,6 +23,7 @@
   import PickedNotice from '../lib/live/PickedNotice.svelte';
   import WallButton from '../lib/live/WallButton.svelte';
   import GroupNotice from '../lib/live/GroupNotice.svelte';
+  import BigTimer from '../lib/live/BigTimer.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -87,7 +88,13 @@
       {room.session?.title ?? ''} · {t.room.youAre}
       <b class="text-text">{room.you?.name ?? stored?.name}</b>
     </p>
-    <GroupNotice {room} />
+    <div class="flex flex-wrap items-center gap-2">
+      <GroupNotice {room} />
+      {#if room.session?.timer && act?.type !== 'segment'}<BigTimer
+          timer={room.session.timer}
+          size="chip"
+        />{/if}
+    </div>
 
     {#if room.status === 'unauthorized' || room.status === 'deleted' || room.status === 'blocked'}
       <Card class="py-10 text-center">
@@ -113,7 +120,7 @@
               <span class="chip tape" style="--tc: var(--c-type-{act.type})"
                 ><Icon name={act.type} /> {t.type[act.type]}</span
               >
-              {#if act.status !== 'open'}
+              {#if act.status !== 'open' && act.type !== 'segment'}
                 <span class="chip rounded-full px-3 py-1 font-semibold {statusTone[act.status]}"
                   ><Icon name={act.status} /> {t.status[act.status]}</span
                 >

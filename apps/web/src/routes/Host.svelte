@@ -13,7 +13,7 @@
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import * as api from '../lib/api';
-  import { RoomClient } from '../lib/room.svelte';
+  import { RoomClient, ackMessage } from '../lib/room.svelte';
   import { router } from '../lib/router.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { t, statusTone } from '../lib/strings';
@@ -28,15 +28,28 @@
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import WallDialog from '../lib/live/WallDialog.svelte';
   import GroupDialog from '../lib/live/GroupDialog.svelte';
+  import TimerDialog from '../lib/live/TimerDialog.svelte';
+  import BigTimer from '../lib/live/BigTimer.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
   let grouping = $state(false);
+  let timing = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
   const room = new RoomClient(() => api.hostTicket(sid));
   const wallTodo = $derived(room.wallList.filter((x) => !x.answered).length);
+  /** 流程：議程中目前活動的下一個 */
+  const curIdx = $derived(room.agenda.findIndex((a) => a.id === room.session?.current));
+  const nextAct = $derived(room.agenda[curIdx + 1] ?? null);
+  let nextErr = $state('');
+  async function next() {
+    nextErr = '';
+    const a = await room.send({ t: 'host.next' });
+    if (!a.ok) nextErr = ackMessage(a);
+    else if (a.id) select(a.id);
+  }
   onDestroy(() => {
     room.close();
     prefs.useSession(null);
@@ -132,7 +145,7 @@
         aria-label={t.host.mySessions}
         onclick={() => router.go('/host')}><Brand size={32} /></button
       >
-      <div class="min-w-0 flex-1">
+      <div class="min-w-[min(100%,16rem)] flex-1">
         <div class="truncate font-bold">{room.session?.title ?? ''}</div>
         <div class="flex flex-wrap gap-x-3 text-[length:var(--fs-small)] text-muted">
           <span>{t.joinCode} <b class="tracking-[0.2em] text-text">{room.session?.code ?? ''}</b></span>
@@ -152,6 +165,15 @@
               >{wallTodo}</span
             >{/if}</Button
         >
+        <Button
+          variant="secondary"
+          aria-label={room.session?.timer ? t.timer.title : undefined}
+          onclick={() => (timing = true)}
+          >{#if room.session?.timer}<BigTimer timer={room.session.timer} size="chip" />{:else}<Icon
+              name="segment"
+            />
+            {t.timer.open}{/if}</Button
+        >
         <Button variant="secondary" onclick={() => (grouping = true)}
           ><Icon name="users" />
           {t.groups.open}{#if room.session?.groups}<span
@@ -169,7 +191,15 @@
           ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
         >
         <Button onclick={() => openStage(false)}><Icon name="present" /> {t.host.openStage}</Button>
+        {#if room.agenda.length && (nextAct || room.session?.current)}
+          <Button
+            onclick={next}
+            title={nextAct ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type]) : t.flow.end}
+            >{t.flow.next} ▶</Button
+          >
+        {/if}
       </div>
+      {#if nextErr}<p class="m-0 w-full font-semibold text-danger" role="alert">{nextErr}</p>{/if}
       <PulseMeter {room} />
       {#if note}<p class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok" role="status">
           {note}
@@ -187,19 +217,23 @@
         {#if act}
           <div class="mb-3 flex flex-col gap-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span
-                class="chip rounded-full px-3 py-1 text-[length:var(--fs-small)] font-semibold {statusTone[
-                  act.status
-                ]}"><Icon name={act.status} /> {t.status[act.status]}</span
-              >
+              {#if act.type !== 'segment'}
+                <span
+                  class="chip rounded-full px-3 py-1 text-[length:var(--fs-small)] font-semibold {statusTone[
+                    act.status
+                  ]}"><Icon name={act.status} /> {t.status[act.status]}</span
+                >
+              {/if}
               {#if room.session?.current === act.id}
                 <span
                   class="chip rounded-full bg-primary px-3 py-1 text-[length:var(--fs-small)] font-semibold text-on-primary"
                   ><Icon name="present" /> {t.host.presenting}</span
                 >
               {/if}
-              <Countdown until={act.closesAt} />
-              <span class="text-[length:var(--fs-small)] text-muted">{act.count} {t.stage.responses}</span>
+              {#if act.type !== 'segment'}
+                <Countdown until={act.closesAt} />
+                <span class="text-[length:var(--fs-small)] text-muted">{act.count} {t.stage.responses}</span>
+              {/if}
             </div>
             <h1 class="break-words">{activityHeadline(act) || t.type[act.type]}</h1>
             <div class="flex flex-wrap gap-2">
@@ -208,7 +242,7 @@
                   ><Icon name="present" /> {act.status === 'draft' ? '開放並投影' : t.host.present}</Button
                 >
               {/if}
-              {#each nextStatus[act.status] as s (s)}
+              {#each act.type === 'segment' ? [] : nextStatus[act.status] as s (s)}
                 <Button
                   variant={s === 'open' || s === 'revealed' ? 'primary' : 'secondary'}
                   size="lg"
@@ -260,6 +294,7 @@
     <PickDialog {room} bind:open={picking} />
     <WallDialog {room} bind:open={walling} />
     <GroupDialog {room} bind:open={grouping} />
+    <TimerDialog {room} bind:open={timing} />
     <EmoteLayer {room} />
     <nav
       class="dock fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"

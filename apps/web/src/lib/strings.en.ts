@@ -82,6 +82,7 @@ export const en: DeepPartial<typeof t> = {
     ranking: 'Ranking',
     quadrant: 'Quadrant',
     quiz: 'Quiz',
+    segment: 'Agenda step',
   },
   status: { draft: 'Draft', open: 'Open', closed: 'Closed', revealed: 'Revealed' },
   poll: {
@@ -116,6 +117,11 @@ export const en: DeepPartial<typeof t> = {
     pendingHint: 'Sent! Everyone will see it once the host approves.',
     spotOn: 'On screen',
   },
+  segment: {
+    kinds: { talk: 'Talk', discuss: 'Group discussion', break: 'Break', other: 'Note' },
+    hint: 'Follow along on the screen',
+  },
+  timer: { up: 'Time’s up', paused: 'Paused' },
   groups: {
     yours: (name: string) => `You are in ${name.replace(/^第 (\d+) 組$/, 'Group $1')}`,
     mates: 'Teammates',
