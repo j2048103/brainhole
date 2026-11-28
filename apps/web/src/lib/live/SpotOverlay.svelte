@@ -17,25 +17,41 @@
     aria-label={t.close}
   >
     <div
-      class="spot card relative w-[min(92vw,1400px)] rounded-[var(--radius-lg)] border-2 border-border bg-surface px-[5vw] py-[6vh] shadow-2xl"
+      class="spot card relative w-[min(92vw,1400px)] rounded-[var(--radius-lg)] border-2 border-border bg-surface {spot.img
+        ? 'px-[2vw] py-[3vh]'
+        : 'px-[5vw] py-[6vh]'} shadow-2xl"
       role="status"
       aria-live="polite"
     >
       <span class="tape" aria-hidden="true"></span>
-      <div class="flex items-center gap-3 text-[length:var(--fs-stage-body)] font-semibold text-muted">
-        <Icon name="qa" />
-        {t.wall.stageLabel}
-      </div>
-      <p
-        class="m-0 mt-[2vh] font-display text-[clamp(36px,5.2vw,112px)] leading-snug font-bold break-words whitespace-pre-wrap text-text"
-      >
-        {spot.text}
-      </p>
-      {#if spot.likes}
-        <div class="mt-[3vh] text-[length:var(--fs-stage-body)] font-bold text-primary-ink">
-          ▲ {spot.likes}
-          {t.qa.upvote}
+      {#if spot.img}
+        <img
+          src={spot.img}
+          alt={spot.text}
+          draggable="false"
+          class="mx-auto block max-h-[62vh] w-auto max-w-full rounded-lg object-contain"
+        />
+        {#if spot.text || spot.name}
+          <p class="m-0 mt-[2vh] text-center text-[clamp(24px,2.6vw,56px)] leading-snug font-bold text-text">
+            {spot.text}{#if spot.name}<span class="ml-3 font-normal text-muted">— {spot.name}</span>{/if}
+          </p>
+        {/if}
+      {:else}
+        <div class="flex items-center gap-3 text-[length:var(--fs-stage-body)] font-semibold text-muted">
+          <Icon name="qa" />
+          {t.wall.stageLabel}
         </div>
+        <p
+          class="m-0 mt-[2vh] font-display text-[clamp(36px,5.2vw,112px)] leading-snug font-bold break-words whitespace-pre-wrap text-text"
+        >
+          {spot.text}
+        </p>
+        {#if spot.likes}
+          <div class="mt-[3vh] text-[length:var(--fs-stage-body)] font-bold text-primary-ink">
+            ▲ {spot.likes}
+            {t.qa.upvote}
+          </div>
+        {/if}
       {/if}
     </div>
   </button>

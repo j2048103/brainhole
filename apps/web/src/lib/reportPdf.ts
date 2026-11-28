@@ -432,6 +432,57 @@ function wordcloud(d: Doc, agg: WordAgg) {
   }
 }
 
+/** 作品牆：縮圖三欄，下面寫說明、作者與星星（依星星多到少） */
+async function gallery(d: Doc, items: TextItem[]) {
+  const list = items
+    .filter((x) => !x.hidden && x.thumb)
+    .sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || a.at - b.at);
+  if (!list.length) return empty(d);
+  const cols = 3;
+  const gap = 28;
+  const w = (CW - gap * (cols - 1)) / cols;
+  const ih = Math.round((w * 3) / 4);
+  const imgs = await Promise.all(list.map((x) => loadImg(x.thumb!)));
+  const c = d.ctx;
+  for (let i = 0; i < list.length; i += cols) {
+    const row = list.slice(i, i + cols);
+    const texts = row.map((it) => d.lines(it.text, 22, w - 8).slice(0, 2));
+    const h = ih + 16 + Math.max(...texts.map((x) => x.length)) * 32 + 36;
+    d.ensure(h + gap);
+    row.forEach((it, j) => {
+      const x = M + j * (w + gap);
+      const img = imgs[i + j];
+      d.round(x, d.y, w, ih, 14, d.v('--c-surface-2'));
+      if (img) {
+        // 裁成 4:3 填滿
+        const k = Math.max(w / img.width, ih / img.height);
+        const sw = w / k;
+        const sh = ih / k;
+        d.ctx.save();
+        d.ctx.beginPath();
+        d.ctx.roundRect(x, d.y, w, ih, 14);
+        d.ctx.clip();
+        d.ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, d.y, w, ih);
+        d.ctx.restore();
+      }
+      let y = d.y + ih + 16;
+      d.font(22, 700);
+      c.fillStyle = d.v('--c-text');
+      for (const l of texts[j]!) {
+        c.fillText(l, x, y + 22);
+        y += 32;
+      }
+      d.font(20);
+      c.fillStyle = d.v('--c-text-muted');
+      const meta = [it.name, it.votes ? `★ ${(it.stars ?? 0).toFixed(1)}（${it.votes}）` : ''].filter(
+        Boolean,
+      );
+      c.fillText(meta.join(' · '), x, y + 22, w);
+    });
+    d.y += h + gap;
+  }
+}
+
 function textItems(d: Doc, act: ActivityInfo, items: TextItem[]) {
   const qa = act.type === 'qa';
   const list = items
@@ -735,6 +786,7 @@ async function render(rep: Report, sid: string): Promise<Uint8Array> {
     d.page();
     activityHeader(d, act, i);
     if (act.type === 'board') await board(d, act, (a.view.items ?? []) as BoardObj[], sid);
+    else if (act.type === 'gallery') await gallery(d, (a.view.items ?? []) as TextItem[]);
     else if (act.type === 'opentext' || act.type === 'qa')
       textItems(d, act, (a.view.items ?? []) as TextItem[]);
     else if (!agg) empty(d);

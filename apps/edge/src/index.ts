@@ -130,7 +130,7 @@ async function withSecret(env: Env): Promise<Env> {
 }
 
 export default {
-  async fetch(req: Request, rawEnv: Env): Promise<Response> {
+  async fetch(req: Request, rawEnv: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const path = url.pathname;
     try {
@@ -141,9 +141,13 @@ export default {
       /* ---------- 白板圖片 ---------- */
       const fm = path.match(/^\/f\/(s[A-Za-z0-9]{8,20})\/([A-Za-z0-9_-]{16,32})$/);
       if (fm && req.method === 'GET') {
+        // 圖片不會變：先看 Cloudflare 邊緣快取，省下房間讀取（作品牆一張圖會被全班看）
+        const edge = typeof caches !== 'undefined' ? caches.default : null;
+        const hit = await edge?.match(req).catch(() => undefined);
+        if (hit) return hit;
         const f = await room(env, fm[1]!).getFile(fm[2]!);
         if (!f) return new Response('not found', { status: 404 });
-        return new Response(f.data, {
+        const res = new Response(f.data, {
           headers: {
             'content-type': f.mime,
             'cache-control': 'public, max-age=31536000, immutable',
@@ -151,6 +155,8 @@ export default {
             'content-security-policy': "default-src 'none'",
           },
         });
+        if (edge) ctx?.waitUntil(edge.put(req, res.clone()).catch(() => {}));
+        return res;
       }
 
       /* ---------- 上傳白板圖片（講師；學員要講師開放） ---------- */

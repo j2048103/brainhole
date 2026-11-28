@@ -60,6 +60,7 @@ export const guideStages = [
     tag: '研習工具 4',
     text: '研習證明與成果報告：學員完成回饋後自己下載證明，講師一次下載全班，報告附成果摘要',
   },
+  { tag: '研習工具 5', text: '作品牆：學員拍照上傳學習單或作品，投影成作品牆，互相給星星' },
 ];
 
 export const guideKeysIntro =

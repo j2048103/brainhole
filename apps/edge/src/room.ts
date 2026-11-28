@@ -7,6 +7,8 @@ import { DurableObject } from 'cloudflare:workers';
 import {
   ACTIVITY_KIND,
   BoardConfig,
+  GallerySubmit,
+  type GalleryConfig,
   CommonSettings,
   MAX_IMAGE_BYTES,
   MAX_NOTES_PER_FRAME,
@@ -275,6 +277,9 @@ export class RoomDO extends DurableObject<Env> {
       locked INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, pinned INTEGER NOT NULL DEFAULT 0,
       schema INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
     s.exec(`CREATE INDEX IF NOT EXISTS board_aid ON board_objects (aid, frame)`);
+    // 作品牆的星星：每人對每件作品一筆，可以改
+    s.exec(`CREATE TABLE IF NOT EXISTS ratings (
+      aid TEXT NOT NULL, target TEXT NOT NULL, pid TEXT NOT NULL, v INTEGER NOT NULL, PRIMARY KEY (aid, target, pid))`);
     // 講師（或開放時的學員）上傳的圖片；規格原本放 R2，這裡先放房間的 SQLite（不必另外開通 R2）
     s.exec(`CREATE TABLE IF NOT EXISTS files (
       id TEXT PRIMARY KEY, aid TEXT NOT NULL, pid TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
@@ -555,6 +560,22 @@ export class RoomDO extends DurableObject<Env> {
           .join('、');
         row(fmt(r.created_at), this.displayName(r.pid), ch);
       }
+    } else if (a.type === 'gallery') {
+      const rt = this.ratingsOf(a.id);
+      head('時間', '參與者', '說明', '平均星數', '評分人數', '圖片', '隱藏');
+      for (const r of resp) {
+        const g = JSON.parse(r.payload) as { text: string; img: string };
+        const m = [...(rt.get(r.id)?.values() ?? [])];
+        row(
+          fmt(r.created_at),
+          this.displayName(r.pid),
+          g.text,
+          m.length ? Math.round((m.reduce((x, y) => x + y, 0) / m.length) * 10) / 10 : '',
+          m.length,
+          `/f/${this.meta!.id}/${g.img}`,
+          r.hidden ? '是' : '',
+        );
+      }
     } else if (a.type === 'scale') {
       const cfg = a.config as ScaleConfig;
       const all = resp.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings);
@@ -762,20 +783,25 @@ export class RoomDO extends DurableObject<Env> {
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
     if (!this.meta) return { ok: false, error: 'not_found' };
     const a = this.acts.get(aid);
-    if (!a || a.type !== 'board') return { ok: false, error: 'not_found' };
+    if (!a || (a.type !== 'board' && a.type !== 'gallery')) return { ok: false, error: 'not_found' };
     if (bytes.byteLength > MAX_IMAGE_BYTES) return { ok: false, error: 'too_large' };
     const mime = sniffImage(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)));
     if (!mime) return { ok: false, error: 'bad_type' };
     if (role === 'stage') return { ok: false, error: 'forbidden' };
     if (role === 'participant') {
-      const cfg = a.config as BoardConfig;
       if (this.names.get(pid)?.blocked) return { ok: false, error: 'forbidden' };
       if (this.meta.status !== 'live' || a.status !== 'open') return { ok: false, error: 'closed' };
-      if (!cfg.studentImages || cfg.mode === 'readonly') return { ok: false, error: 'forbidden' };
       const n = this.sql
         .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM files WHERE aid = ? AND pid = ?`, aid, pid)
         .one().n;
-      if (n >= MAX_STUDENT_IMAGES) return { ok: false, error: 'limit' };
+      if (a.type === 'gallery') {
+        // 每件作品兩個檔（原圖＋縮圖），多留一點給重新上傳
+        if (n >= (a.config as GalleryConfig).perPerson * 2 + 4) return { ok: false, error: 'limit' };
+      } else {
+        const cfg = a.config as BoardConfig;
+        if (!cfg.studentImages || cfg.mode === 'readonly') return { ok: false, error: 'forbidden' };
+        if (n >= MAX_STUDENT_IMAGES) return { ok: false, error: 'limit' };
+      }
     }
     // 每個場次的圖片總量上限 200 MB
     const total = this.sql.exec<{ n: number | null }>(`SELECT SUM(size) AS n FROM files`).one().n ?? 0;
@@ -1027,6 +1053,8 @@ export class RoomDO extends DurableObject<Env> {
         return this.onRemove(att, this.writable(m.aid, host), m.id);
       case 'react':
         return this.onReact(att, this.writable(m.aid, host, true), m.id, m.on);
+      case 'rate':
+        return this.onRate(att, this.writable(m.aid, host), m.id, m.v);
       case 'board.op':
         return this.onBoardOps(att, this.writable(m.aid, host), m.ops);
 
@@ -1055,7 +1083,7 @@ export class RoomDO extends DurableObject<Env> {
         if (p.spot !== undefined) {
           if (p.spot) {
             const a = this.act(p.spot.aid);
-            if (a.type !== 'qa' && a.type !== 'opentext') fail('invalid');
+            if (a.type !== 'qa' && a.type !== 'opentext' && a.type !== 'gallery') fail('invalid');
             this.sql.exec(`SELECT 1 FROM responses WHERE id = ? AND aid = ?`, p.spot.id, a.id).toArray()
               .length || fail('not_found');
           }
@@ -1131,6 +1159,7 @@ export class RoomDO extends DurableObject<Env> {
         this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
+        this.sql.exec(`DELETE FROM ratings WHERE aid = ?`, a.id);
         if (this.meta!.current === a.id) this.meta!.current = null;
         if (this.meta!.wall === a.id) this.meta!.wall = null;
         if (this.meta!.spot?.aid === a.id) this.meta!.spot = null;
@@ -1196,6 +1225,10 @@ export class RoomDO extends DurableObject<Env> {
         } else {
           this.sql.exec(`DELETE FROM responses WHERE aid = ?`, a.id);
           this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
+          if (a.type === 'gallery') {
+            this.sql.exec(`DELETE FROM ratings WHERE aid = ?`, a.id);
+            this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
+          }
           this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
           this.dropSpot(a.id);
         }
@@ -1466,6 +1499,34 @@ export class RoomDO extends DurableObject<Env> {
         this.markState();
         return ack({ id: op });
       }
+      case 'gallery': {
+        const d = GallerySubmit.safeParse(data);
+        if (!d.success) fail('invalid');
+        const cfg = a.config as GalleryConfig;
+        if (att.role !== 'host' && this.countOwn(a.id, att.pid) >= cfg.perPerson)
+          fail('limit', `每人最多 ${cfg.perPerson} 件作品`);
+        // 圖片要是自己剛剛傳到這個活動的
+        for (const f of [d.data!.img, d.data!.thumb])
+          if (
+            !this.sql
+              .exec(`SELECT 1 FROM files WHERE id = ? AND aid = ? AND pid = ?`, f, a.id, att.pid)
+              .toArray().length
+          )
+            fail('not_found', '找不到上傳的圖片，請再傳一次');
+        this.sql.exec(
+          `INSERT OR IGNORE INTO responses (id, aid, pid, payload, hidden, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          op,
+          a.id,
+          att.pid,
+          JSON.stringify(d.data),
+          matchesIgnore(d.data!.text, ignore) ? 1 : 0,
+          now,
+          now,
+        );
+        this.dirtyItem(a.id, op);
+        this.markState();
+        return ack({ id: op });
+      }
       case 'ranking': {
         const d = RankingSubmit.safeParse(data);
         if (!d.success) fail('invalid');
@@ -1571,6 +1632,7 @@ export class RoomDO extends DurableObject<Env> {
     this.dropSpot(a.id, r.id);
     this.sql.exec(`DELETE FROM responses WHERE id = ?`, r.id);
     this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r.id);
+    this.dropGallery(a, r);
     if (a.type === 'wordcloud') {
       this.aggDirty.add(a.id);
       this.scheduleFlush();
@@ -1594,6 +1656,63 @@ export class RoomDO extends DurableObject<Env> {
     this.dirtyItem(a.id, id);
     // 舞台放大中的那題：票數也要更新
     if (this.meta!.spot?.id === id) this.markState();
+  }
+
+  /** 刪掉作品時，圖片與星星一起刪（省空間） */
+  private dropGallery(a: ActRow, r: RespRow) {
+    if (a.type !== 'gallery') return;
+    const g = JSON.parse(r.payload) as { img: string; thumb: string };
+    this.sql.exec(`DELETE FROM files WHERE aid = ? AND id IN (?, ?)`, a.id, g.img, g.thumb);
+    this.sql.exec(`DELETE FROM ratings WHERE aid = ? AND target = ?`, a.id, r.id);
+  }
+
+  private onRate(att: Attachment, a: ActRow, id: string, v: number) {
+    if (a.type !== 'gallery' || !(a.config as GalleryConfig).rate) fail('invalid');
+    const r = this.sql
+      .exec<{ pid: string }>(`SELECT pid FROM responses WHERE id = ? AND aid = ? AND hidden = 0`, id, a.id)
+      .toArray()[0];
+    if (!r) fail('not_found');
+    if (r!.pid === att.pid) fail('invalid', '不能評自己的作品');
+    this.sql.exec(
+      `INSERT INTO ratings (aid, target, pid, v) VALUES (?, ?, ?, ?)
+       ON CONFLICT (aid, target, pid) DO UPDATE SET v = excluded.v`,
+      a.id,
+      id,
+      att.pid,
+      v,
+    );
+    this.dirtyItem(a.id, id);
+  }
+
+  /** 作品牆的星星：作品 → (學員 → 星數) */
+  private ratingsOf(aid: string, ids?: string[]): Map<string, Map<string, number>> {
+    const out = new Map<string, Map<string, number>>();
+    const add = (rows: Iterable<{ target: string; pid: string; v: number }>) => {
+      for (const r of rows) {
+        let m = out.get(r.target);
+        if (!m) out.set(r.target, (m = new Map()));
+        m.set(r.pid, r.v);
+      }
+    };
+    if (!ids)
+      add(
+        this.sql.exec<{ target: string; pid: string; v: number }>(
+          `SELECT target, pid, v FROM ratings WHERE aid = ?`,
+          aid,
+        ),
+      );
+    else
+      for (let i = 0; i < ids.length; i += MAX_SQL_IDS) {
+        const part = ids.slice(i, i + MAX_SQL_IDS);
+        add(
+          this.sql.exec<{ target: string; pid: string; v: number }>(
+            `SELECT target, pid, v FROM ratings WHERE aid = ? AND target IN (${part.map(() => '?').join(',')})`,
+            aid,
+            ...part,
+          ),
+        );
+      }
+    return out;
   }
 
   /** 放大中的提問被刪除或隱藏：舞台收起來 */
@@ -1644,6 +1763,7 @@ export class RoomDO extends DurableObject<Env> {
     if (m.remove) {
       this.sql.exec(`DELETE FROM responses WHERE id = ?`, r!.id);
       this.sql.exec(`DELETE FROM reactions WHERE aid = ? AND target = ?`, a.id, r!.id);
+      this.dropGallery(a, r!);
     } else {
       const sets: string[] = [];
       const args: number[] = [];
@@ -2211,18 +2331,34 @@ export class RoomDO extends DurableObject<Env> {
     const sp = this.meta?.spot;
     if (!sp) return null;
     const r = this.sql
-      .exec<{ payload: string }>(`SELECT payload FROM responses WHERE id = ? AND aid = ?`, sp.id, sp.aid)
+      .exec<{ payload: string; pid: string }>(
+        `SELECT payload, pid FROM responses WHERE id = ? AND aid = ?`,
+        sp.id,
+        sp.aid,
+      )
       .toArray()[0];
-    if (!r) return null;
+    const a = this.acts.get(sp.aid);
+    if (!r || !a) return null;
+    const p = JSON.parse(r.payload) as { text: string; img?: string };
+    const gallery = a.type === 'gallery';
     const likes = this.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM reactions WHERE aid = ? AND target = ?`, sp.aid, sp.id)
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM ${gallery ? 'ratings' : 'reactions'} WHERE aid = ? AND target = ?`,
+        sp.aid,
+        sp.id,
+      )
       .one().n;
     return {
       aid: sp.aid,
       id: sp.id,
-      text: (JSON.parse(r.payload) as { text: string }).text,
+      text: p.text,
       likes,
       at: sp.at,
+      img: gallery && p.img ? `/f/${this.meta!.id}/${p.img}` : undefined,
+      name:
+        gallery && this.showName(a, { pid: '', role: 'stage', name: '', watch: null })
+          ? this.displayName(r.pid)
+          : undefined,
     };
   }
 
@@ -2366,7 +2502,14 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** 一筆文字項目（開放問答卡、QA）給某個人看的樣子；看不到回傳 null */
-  private textItem(a: ActRow, r: RespRow, att: Attachment, likes: number, liked: boolean): TextItem | null {
+  private textItem(
+    a: ActRow,
+    r: RespRow,
+    att: Attachment,
+    likes: number,
+    liked: boolean,
+    rt?: Map<string, Map<string, number>>,
+  ): TextItem | null {
     const own = r.pid === att.pid;
     if (att.role !== 'host') {
       if (r.hidden && !own) return null;
@@ -2385,6 +2528,28 @@ export class RoomDO extends DurableObject<Env> {
       pinned: !!r.pinned,
       answered: !!r.answered,
       at: r.created_at,
+      ...(a.type === 'gallery'
+        ? this.galleryBits(r, p as unknown as { img: string; thumb: string }, att, rt)
+        : {}),
+    };
+  }
+
+  private galleryBits(
+    r: RespRow,
+    g: { img: string; thumb: string },
+    att: Attachment,
+    rt?: Map<string, Map<string, number>>,
+  ): Partial<TextItem> {
+    const m = rt?.get(r.id);
+    let sum = 0;
+    for (const v of m?.values() ?? []) sum += v;
+    const n = m?.size ?? 0;
+    return {
+      img: `/f/${this.meta!.id}/${g.img}`,
+      thumb: `/f/${this.meta!.id}/${g.thumb}`,
+      stars: n ? Math.round((sum / n) * 10) / 10 : 0,
+      votes: n,
+      mystar: m?.get(att.pid),
     };
   }
 
@@ -2470,10 +2635,11 @@ export class RoomDO extends DurableObject<Env> {
         .filter((x): x is BoardObj => !!x);
     } else {
       const { likes, liked } = this.likesFor(aid, att.pid);
+      const rt = a.type === 'gallery' ? this.ratingsOf(aid) : undefined;
       view.items = this.sql
         .exec<RespRow>(`SELECT * FROM responses WHERE aid = ? ORDER BY created_at`, aid)
         .toArray()
-        .map((r) => this.textItem(a, r, att, likes.get(r.id) ?? 0, liked.has(r.id)))
+        .map((r) => this.textItem(a, r, att, likes.get(r.id) ?? 0, liked.has(r.id), rt))
         .filter((x): x is TextItem => !!x);
     }
     return view;
@@ -2545,7 +2711,12 @@ export class RoomDO extends DurableObject<Env> {
     // 變動的原始資料只讀一次
     const rawItems = new Map<
       string,
-      { rows: Map<string, RespRow | ObjRow>; gone: string[]; rx: Map<string, Set<string>> }
+      {
+        rows: Map<string, RespRow | ObjRow>;
+        gone: string[];
+        rx: Map<string, Set<string>>;
+        rt?: Map<string, Map<string, number>>;
+      }
     >();
     const loadRaw = (aid: string) => {
       let r = rawItems.get(aid);
@@ -2565,12 +2736,17 @@ export class RoomDO extends DurableObject<Env> {
             rows.set(row.id, row);
         }
       }
-      r = { rows, gone: ids.filter((id) => !rows.has(id)), rx: this.reactionsOf(aid, [...rows.keys()]) };
+      r = {
+        rows,
+        gone: ids.filter((id) => !rows.has(id)),
+        rx: this.reactionsOf(aid, [...rows.keys()]),
+        rt: a?.type === 'gallery' ? this.ratingsOf(aid, [...rows.keys()]) : undefined,
+      };
       rawItems.set(aid, r);
       return r;
     };
     const itemsMsg = (a: ActRow, att: Attachment): ServerMessage => {
-      const { rows, gone, rx } = loadRaw(a.id);
+      const { rows, gone, rx, rt } = loadRaw(a.id);
       const up: Item[] = [];
       const rm = [...gone];
       const isBoard = a.type === 'board';
@@ -2578,7 +2754,7 @@ export class RoomDO extends DurableObject<Env> {
       for (const [id, row] of rows) {
         const it = isBoard
           ? this.boardItem(a, row as ObjRow, att, lk)
-          : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id));
+          : this.textItem(a, row as RespRow, att, lk.likes.get(id) ?? 0, lk.liked.has(id), rt);
         if (it) up.push(it);
         else rm.push(id);
       }
@@ -2723,6 +2899,7 @@ function typeLabel(t: ActivityType): string {
     quadrant: '象限矩陣',
     quiz: '小測驗',
     segment: '流程說明',
+    gallery: '作品牆',
   }[t];
 }
 function idx(a: ActRow, list: ActRow[]): number {

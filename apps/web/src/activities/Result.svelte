@@ -21,6 +21,7 @@
   import QuadrantResult from './QuadrantResult.svelte';
   import QuizResult from './QuizResult.svelte';
   import SegmentView from './SegmentView.svelte';
+  import GalleryWall from './GalleryWall.svelte';
 
   let {
     act,
@@ -60,6 +61,8 @@
   />
 {:else if act.type === 'quiz'}
   <QuizResult {act} agg={room.agg as QuizAgg} {big} />
+{:else if act.type === 'gallery'}
+  <GalleryWall {act} {room} {role} {big} />
 {:else if act.type === 'segment'}
   <SegmentView {act} {room} {big} />
 {:else if act.type === 'board'}

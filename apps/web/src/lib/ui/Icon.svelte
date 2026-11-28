@@ -11,6 +11,8 @@
     ranking: '<path d="M4 6h3M4 12h6M4 18h9M15 6l3-3 3 3M18 3v18"/>',
     quadrant: '<path d="M12 3v18M3 12h18"/><circle cx="16.5" cy="7.5" r="1.6"/>',
     quiz: '<path d="M4 12.5l5 5L20 6.5"/>',
+    gallery:
+      '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-8 9"/>',
     segment: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/>',
     // 狀態與動作
     draft: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/>',

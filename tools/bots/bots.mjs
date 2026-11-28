@@ -1194,7 +1194,90 @@ async function main() {
   );
   await host.op({ t: 'host.timer', action: 'hide' });
 
-  // 23. 研習證明：要先完成課後回饋，伺服器判斷誰能取；字號不重複；講師批次拿到名單
+  // 23. 作品牆：全班同時上傳照片（原圖＋縮圖）、每人限 1 件、互評星星、不能評自己、刪除連圖片一起刪
+  await sleep(1100);
+  const gal = await host.op({
+    t: 'host.add',
+    type: 'gallery',
+    title: '作品牆',
+    config: { prompt: '拍下你的學習單', perPerson: 1, rate: true },
+  });
+  await host.op({ t: 'host.status', aid: gal.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: gal.id });
+  await waitFor(() => bots.every((b) => b.aid === gal.id), 3000);
+  const upOne = (tok) =>
+    fetch(`${BASE}/api/upload?aid=${gal.id}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tok}`, 'content-type': 'image/png' },
+      body: png,
+    }).then((r) => r.json());
+  const g0 = Date.now();
+  const files = await Promise.all(joins.map(async (j) => [await upOne(j.token), await upOne(j.token)]));
+  const subs = await Promise.all(
+    bots.map((b, i) =>
+      b.op({
+        t: 'submit',
+        aid: gal.id,
+        data: { img: files[i][0].id, thumb: files[i][1].id, text: `作品 ${i + 1}` },
+      }),
+    ),
+  );
+  const galMs = Date.now() - g0;
+  await waitFor(() => bots.every((b) => [...b.items.values()].filter((x) => x.thumb).length === N), 5000);
+  const seeAll = bots.filter((b) => [...b.items.values()].filter((x) => x.thumb).length === N).length;
+  const extraG = await bots[0]
+    .op({ t: 'submit', aid: gal.id, data: { img: files[0][0].id, thumb: files[0][1].id, text: '' } })
+    .then(
+      () => 'ok',
+      (e) => String(e),
+    );
+  // 講師沒有件數限制，用來測「拿學員的圖片」
+  const steal = await host
+    .op({ t: 'submit', aid: gal.id, data: { img: files[2][0].id, thumb: files[2][1].id, text: '' } })
+    .then(
+      () => 'ok',
+      (e) => String(e),
+    );
+  check(
+    '作品牆：全班同時上傳',
+    subs.every((a) => a.id) && seeAll === N && /limit/.test(extraG) && /not_found/.test(steal),
+    `${N} 人各傳原圖＋縮圖並送出，共 ${(galMs / 1000).toFixed(1)} 秒；每台都看到 ${N} 件：${seeAll}/${N}；第 2 件被拒絕：${/limit/.test(extraG) ? '是' : extraG}；拿別人的圖片被拒絕：${/not_found/.test(steal) ? '是' : steal}`,
+  );
+  const target = subs[0].id;
+  await Promise.all(
+    bots.slice(1).map((b, i) => b.op({ t: 'rate', aid: gal.id, id: target, v: i % 2 ? 4 : 5 })),
+  );
+  await bots[1].op({ t: 'rate', aid: gal.id, id: target, v: 1 });
+  const selfRate = await bots[0].op({ t: 'rate', aid: gal.id, id: target, v: 5 }).then(
+    () => 'ok',
+    (e) => String(e),
+  );
+  const it0 = () => bots[0].items.get(target);
+  await waitFor(() => it0()?.votes === N - 1, 3000);
+  const expectG = (bots.slice(1).reduce((n, _, i) => n + (i % 2 ? 4 : 5), 0) - 5 + 1) / (N - 1);
+  const mineStar = bots[1].items.get(target)?.mystar;
+  check(
+    '作品牆：互評星星',
+    it0()?.votes === N - 1 &&
+      Math.abs((it0()?.stars ?? 0) - expectG) < 0.06 &&
+      mineStar === 1 &&
+      /invalid/.test(selfRate),
+    `評分 ${it0()?.votes} 人（應為 ${N - 1}）；平均 ${it0()?.stars}（應約 ${expectG.toFixed(2)}）；改分後自己看到 ${mineStar} 顆；評自己：${/invalid/.test(selfRate) ? '被拒絕' : selfRate}`,
+  );
+  await host.op({ t: 'host.session', patch: { spot: { aid: gal.id, id: target } } });
+  const spotImg = (await waitFor(() => !!stage.state?.session?.spot?.img, 2000)) >= 0;
+  const victim = subs[N - 1].id;
+  await host.op({ t: 'host.moderate', aid: gal.id, id: victim, remove: true });
+  const gone = (await waitFor(() => bots.every((b) => !b.items.has(victim)), 3000)) >= 0;
+  const fileGone = (await fetch(`${BASE}/f/${s.id}/${files[N - 1][0].id}`)).status;
+  check(
+    '作品牆：投影與刪除',
+    spotImg && gone && fileGone === 404,
+    `舞台放大作品有圖：${spotImg ? '是' : '否'}；刪除後每台都消失：${gone ? '是' : '否'}；圖片檔一起刪掉：${fileGone}`,
+  );
+  await host.op({ t: 'host.session', patch: { spot: null } });
+
+  // 24. 研習證明：要先完成課後回饋，伺服器判斷誰能取；字號不重複；講師批次拿到名單
   await sleep(1100);
   const fb = await host.op({
     t: 'host.add',

@@ -15,6 +15,7 @@ export const ACTIVITY_TYPES = [
   'quadrant',
   'quiz',
   'segment',
+  'gallery',
 ] as const;
 export const ActivityType = z.enum(ACTIVITY_TYPES);
 export type ActivityType = z.infer<typeof ActivityType>;
@@ -233,6 +234,19 @@ export const SegmentConfig = z.object({
 });
 export type SegmentConfig = z.infer<typeof SegmentConfig>;
 
+/** 作品牆：學員上傳作品照片（手機先壓縮），投影成作品牆，大家給星星 */
+export const GalleryConfig = z.object({
+  prompt: text(200).default(''),
+  /** 每人最多幾張 */
+  perPerson: z.number().int().min(1).max(3).default(1),
+  /** 開放互評（1–5 顆星，不能評自己） */
+  rate: z.boolean().default(true),
+});
+export type GalleryConfig = z.infer<typeof GalleryConfig>;
+export const GallerySubmit = z.object({ img: fileId, thumb: fileId, text: line(120).default('') });
+export const GALLERY_FULL_PX = 1600;
+export const GALLERY_THUMB_PX = 480;
+
 export const CONFIG_SCHEMAS = {
   poll: PollConfig,
   wordcloud: WordcloudConfig,
@@ -244,6 +258,7 @@ export const CONFIG_SCHEMAS = {
   quadrant: QuadrantConfig,
   quiz: QuizConfig,
   segment: SegmentConfig,
+  gallery: GalleryConfig,
 } as const;
 
 export type ConfigOf<T extends ActivityType> = z.infer<(typeof CONFIG_SCHEMAS)[T]>;
@@ -271,6 +286,8 @@ export function defaultConfig(type: ActivityType): AnyConfig {
       return QuizConfig.parse({ question: '', options: ['', '', '', ''] });
     case 'segment':
       return SegmentConfig.parse({});
+    case 'gallery':
+      return GalleryConfig.parse({});
   }
 }
 
@@ -307,6 +324,7 @@ export const ACTIVITY_KIND: Record<ActivityType, 'agg' | 'items'> = {
   quadrant: 'agg',
   quiz: 'agg',
   segment: 'items',
+  gallery: 'items',
 };
 
 /** 活動標題（沒填時用題目） */
