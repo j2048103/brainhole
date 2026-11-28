@@ -24,7 +24,7 @@
 
 <main class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 px-4 py-6">
   <header class="toolbar flex items-center justify-between gap-3">
-    <Brand size={36} />
+    <Brand size={52} />
     <Button variant="ghost" onclick={() => router.go('/admin')}>{t.guide.back}</Button>
   </header>
   <div>

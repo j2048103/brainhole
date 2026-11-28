@@ -54,7 +54,7 @@
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-4 py-10">
-  <Brand size={40} />
+  <Brand size={56} />
   <Card>
     <div class="flex flex-col gap-4">
       <h1>{t.cohost.acceptTitle}</h1>
