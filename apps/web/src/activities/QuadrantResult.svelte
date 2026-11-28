@@ -13,30 +13,37 @@
   const cfg = $derived(act.config as QuadrantConfig);
 </script>
 
-<div class="flex flex-col gap-3 {big ? 'text-[length:var(--fs-stage-body)]' : ''}">
+<!-- 投影：說明放在右邊，矩陣才能用滿整個高度 -->
+<div
+  class="flex gap-3 {big
+    ? 'flex-row items-end justify-center gap-[2em] text-[length:var(--fs-stage-body)]'
+    : 'flex-col'}"
+>
   <QuadPlane {cfg} {big}>
-    {#each agg?.pts ?? [] as p, i (i)}
-      <circle cx={p[0] * 100} cy={(1 - p[1]) * 100} r="2.2" fill="var(--c-primary)" opacity="0.55" />
-    {/each}
-    {#if mine}
-      <circle
-        cx={mine[0] * 100}
-        cy={(1 - mine[1]) * 100}
-        r="3"
-        fill="none"
-        stroke="var(--c-text)"
-        stroke-width="1"
-      />
-    {/if}
-    {#if agg?.mean}
-      {@const m = agg.mean}
-      <g transform="translate({m[0] * 100} {(1 - m[1]) * 100})">
-        <circle r="4.5" fill="var(--c-series-2)" stroke="var(--c-surface)" stroke-width="1.2" />
-        <path d="M-2 0h4M0 -2v4" stroke="var(--c-surface)" stroke-width="1" />
-      </g>
-    {/if}
+    {#snippet children(W: number)}
+      {#each agg?.pts ?? [] as p, i (i)}
+        <circle cx={p[0] * W} cy={(1 - p[1]) * 100} r="2.2" fill="var(--c-primary)" opacity="0.55" />
+      {/each}
+      {#if mine}
+        <circle
+          cx={mine[0] * W}
+          cy={(1 - mine[1]) * 100}
+          r="3"
+          fill="none"
+          stroke="var(--c-text)"
+          stroke-width="1"
+        />
+      {/if}
+      {#if agg?.mean}
+        {@const m = agg.mean}
+        <g transform="translate({m[0] * W} {(1 - m[1]) * 100})">
+          <circle r="4.5" fill="var(--c-series-2)" stroke="var(--c-surface)" stroke-width="1.2" />
+          <path d="M-2 0h4M0 -2v4" stroke="var(--c-surface)" stroke-width="1" />
+        </g>
+      {/if}
+    {/snippet}
   </QuadPlane>
-  <p class="m-0 flex flex-wrap gap-x-4 text-muted">
+  <p class="m-0 flex flex-wrap gap-x-4 text-muted {big ? 'shrink-0 flex-col pb-[1.5em]' : ''}">
     <span>{agg?.n ?? 0} {t.quadrant.n}</span>
     <span
       ><span class="inline-block h-[0.6em] w-[0.6em] rounded-full bg-[var(--c-series-2)]"></span>

@@ -179,7 +179,7 @@
         </div>
       </header>
       <section
-        class="min-h-0 flex-1 overflow-hidden {act.type === 'board' ? '' : 'overflow-y-auto'}"
+        class="stage-body min-h-0 flex-1 overflow-hidden {act.type === 'board' ? '' : 'overflow-y-auto'}"
         aria-live="polite"
       >
         {#key act.id}
@@ -216,6 +216,10 @@
 {/if}
 
 <style>
+  /* 結果可以用 cqh 填滿這一塊（象限矩陣） */
+  .stage-body {
+    container-type: size;
+  }
   .qr :global(svg) {
     display: block;
     width: 100%;
