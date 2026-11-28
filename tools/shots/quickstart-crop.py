@@ -80,7 +80,7 @@ save(fit(crop('2-create', 236, BOX['2-create']['y'] + 60 + 14 - 745, 993, 745), 
 # 3 新增活動：選單為主，左上角疊「按新增活動」
 c = canvas(bg)
 c.paste(fit(crop('3-picker', 260, 60, 920, 690), W, H), (0, 0))
-ins = fit(crop('3-agenda', 0, 440, 316, 120), w=440)
+ins = fit(crop('3-agenda', 0, BOX['3-agenda']['y'] - 15, 316, 120), w=440)
 paste_card(c, ins, 28, H - ins.height - 28)
 save(c, 3)
 
@@ -88,7 +88,7 @@ save(c, 3)
 c = canvas(bg)
 stage = load('4-stage')
 c.paste(fit(stage, w=W), (0, 0))
-ins = fit(crop('4-present', 999, 0, 132, 125), w=250)
+ins = fit(crop('4-present', BOX['4-present']['x'] - 9, BOX['4-present']['y'] - 10, 132, 125), w=250)
 paste_card(c, ins, 28, H - ins.height - 28)
 ph = phone('4-join', 500)
 paste_card(c, ph, W - ph.width - 24, H - ph.height - 24, radius=34, border=(40, 36, 34))
@@ -96,7 +96,7 @@ save(c, 4)
 
 # 5 開放活動：控制台為主，右邊疊學員手機
 c = canvas(bg)
-c.paste(fit(crop('5-go', 300, 340, 640, 480), W, H), (0, 0))
+c.paste(fit(crop('5-go', 300, BOX['5-go']['y'] - 128, 640, 480), W, H), (0, 0))
 paste_card(c, phone('5-phone', 600), W - 330, H - 640, radius=34, border=(40, 36, 34))
 save(c, 5)
 
