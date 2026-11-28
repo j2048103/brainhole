@@ -357,6 +357,95 @@ if (WHAT === 'flow') {
   await snap(st, 'flow-stage-up');
 }
 
+if (WHAT === 'cert') {
+  // 課後回饋：量表＋文字，部分學員作答；設定研習證明
+  const sc = await host.op({
+    t: 'host.add',
+    type: 'scale',
+    title: '課後回饋',
+    config: { question: '今天的研習', items: ['內容實用', '講師清楚', '願意推薦給同事'] },
+  });
+  const ot = await host.op({
+    t: 'host.add',
+    type: 'opentext',
+    title: '',
+    config: { prompt: '今天最大的收穫是什麼？', bank: [] },
+  });
+  for (const id of [sc.id, ot.id]) await host.op({ t: 'host.status', aid: id, status: 'open' });
+  const SAY = [
+    '分組討論的引導技巧，下週就能用在班上',
+    '原來計時器加上流程，課堂節奏可以這麼清楚',
+    '匿名提問牆讓害羞的學生也敢問問題',
+    '學到用文字雲快速收集學生想法',
+    '和其他學校老師交流很有收穫',
+    '希望下次有更多實作時間',
+  ];
+  await Promise.all(
+    bots.slice(0, 18).map((b, i) =>
+      b.op({
+        t: 'submit',
+        aid: sc.id,
+        data: { ratings: [5 - (i % 3 === 0), 5 - (i % 4 === 0), 4 + (i % 2)] },
+      }),
+    ),
+  );
+  await Promise.all(
+    bots.slice(0, 6).map((b, i) => b.op({ t: 'submit', aid: ot.id, data: { text: SAY[i] } })),
+  );
+  const cert = {
+    on: true,
+    org: '示範國中教務處',
+    hours: 3,
+    date: '2026 年 11 月 28 日',
+    signer: '陳老師',
+    need: sc.id,
+  };
+  await host.op({ t: 'host.session', patch: { cert } });
+  await host.op({ t: 'host.current', aid: null });
+  const sp = await student('廖老師');
+  await snap(sp, 'cert-phone-wait');
+  await sp
+    .getByRole('button', { name: /研習證明/ })
+    .first()
+    .click();
+  await sleep(1200);
+  await snap(sp, 'cert-phone-need');
+  // 先完成回饋的情況：改成不用先完成，再下載
+  await host.op({ t: 'host.session', patch: { cert: { ...cert, need: null } } });
+  await sleep(600);
+  const [dl] = await Promise.all([
+    sp.waitForEvent('download'),
+    sp
+      .getByRole('button', { name: /下載研習證明/ })
+      .last()
+      .click(),
+  ]);
+  await dl.saveAs(`${OUT}/cert.pdf`);
+  await sleep(500);
+  await snap(sp, 'cert-phone-done');
+  await host.op({ t: 'host.session', patch: { cert } });
+  const hp = await page(desk, `/host/${s.id}`, true);
+  await hp
+    .getByRole('button', { name: /研習證明/ })
+    .first()
+    .click();
+  await sleep(1500);
+  await snap(hp, 'cert-host');
+  const [dl2] = await Promise.all([
+    hp.waitForEvent('download'),
+    hp.getByRole('button', { name: /下載全部證明/ }).click(),
+  ]);
+  await dl2.saveAs(`${OUT}/certs-all.pdf`);
+  const rp = await page(desk, `/host/${s.id}/report`, true);
+  await sleep(1500);
+  const [dl3] = await Promise.all([
+    rp.waitForEvent('download'),
+    rp.getByRole('button', { name: /PDF/ }).first().click(),
+  ]);
+  await dl3.saveAs(`${OUT}/report.pdf`);
+  console.log('✓ pdfs');
+}
+
 await browser.close();
 for (const b of bots) b.close();
 host.close();

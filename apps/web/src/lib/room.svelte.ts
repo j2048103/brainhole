@@ -7,6 +7,7 @@ import {
   PROTOCOL_VERSION,
   type ActivityInfo,
   type Agg,
+  type CertResult,
   type BoardObj,
   type ClientMessage,
   type ErrCode,
@@ -27,7 +28,8 @@ type OpMsg = Extract<ClientMessage, { op: string }>;
 type DistOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type OpInput = DistOmit<OpMsg, 'op'>;
 export type Ack =
-  { ok: true; mine?: Mine; id?: string } | { ok: false; code: ErrCode | 'timeout'; msg?: string };
+  | { ok: true; mine?: Mine; id?: string; cert?: CertResult }
+  | { ok: false; code: ErrCode | 'timeout'; msg?: string };
 
 interface Pending {
   msg: OpMsg;
@@ -268,7 +270,7 @@ export class RoomClient {
         clearTimeout(p.timer);
         this.pending.delete(m.op);
         if (m.mine) this.mine = { ...this.mine, ...m.mine };
-        p.resolve({ ok: true, mine: m.mine, id: m.id });
+        p.resolve({ ok: true, mine: m.mine, id: m.id, cert: m.cert });
         break;
       }
       case 'err': {

@@ -56,11 +56,13 @@ export function buildPdf(pages: Uint8Array[], title: string): Uint8Array {
   pages.forEach((jpg, i) => {
     const p = 4 + i * 3;
     const { w, h } = jpegSize(jpg);
+    // 橫的圖（例如研習證明）用 A4 橫式
+    const [pw, ph] = w > h ? [A4_H, A4_W] : [A4_W, A4_H];
     obj(
       p,
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${A4_W} ${A4_H}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${p + 2} 0 R >> >> /Contents ${p + 1} 0 R >>`,
     );
-    const cs = `q ${A4_W} 0 0 ${A4_H} 0 0 cm /Im0 Do Q`;
+    const cs = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
     obj(p + 1, `<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`);
     offsets[p + 2] = pos;
     put(

@@ -20,6 +20,7 @@
     present: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>',
     dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="9" cy="15" r="1" fill="currentColor"/>',
     print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><path d="M7 14h10v7H7z"/>',
+    award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 13.8L7 21l5-2.5 5 2.5-1.5-7.2"/>',
     download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
     warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.1"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',

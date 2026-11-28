@@ -28,12 +28,14 @@
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import WallDialog from '../lib/live/WallDialog.svelte';
   import GroupDialog from '../lib/live/GroupDialog.svelte';
+  import CertDialog from '../lib/live/CertDialog.svelte';
   import TimerDialog from '../lib/live/TimerDialog.svelte';
   import BigTimer from '../lib/live/BigTimer.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
   let grouping = $state(false);
+  let certing = $state(false);
   let timing = $state(false);
 
   let { sid: sidProp }: { sid: string } = $props();
@@ -186,6 +188,11 @@
         >
         <Button
           variant="secondary"
+          aria-pressed={room.session?.cert?.on ?? false}
+          onclick={() => (certing = true)}><Icon name="award" /> {t.cert.open}</Button
+        >
+        <Button
+          variant="secondary"
           aria-pressed={room.session?.bigQr ?? false}
           onclick={() => room.send({ t: 'host.session', patch: { bigQr: !room.session?.bigQr } })}
           ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
@@ -294,6 +301,7 @@
     <PickDialog {room} bind:open={picking} />
     <WallDialog {room} bind:open={walling} />
     <GroupDialog {room} bind:open={grouping} />
+    <CertDialog {room} bind:open={certing} />
     <TimerDialog {room} bind:open={timing} />
     <EmoteLayer {room} />
     <nav

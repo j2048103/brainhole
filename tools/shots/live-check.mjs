@@ -219,6 +219,20 @@ const nx = await hop({ t: 'host.next' }).then(
 await sleep(1500);
 check('下一步自動計時，學員看到倒數', nx === 'ok' && (await stu.getByText(/4:5\d|5:00/).count()) > 0, nx);
 await shot(st, 'stage-flow');
+await hop({
+  t: 'host.session',
+  patch: { cert: { on: true, org: '上線檢查', hours: 1, date: '', signer: '', need: null } },
+});
+await sleep(1500);
+const cg = await bots[0].op({ t: 'cert.get', name: '上線檢查' }).then(
+  (a) => (a.cert?.ok ? 'ok' : a.cert?.why),
+  (e) => String(e),
+);
+check(
+  '研習證明可以下載',
+  cg === 'ok' && (await stu.getByRole('button', { name: /研習證明/ }).count()) > 0,
+  cg,
+);
 
 check('頁面沒有錯誤', !errors.length, errors.slice(0, 5).join(' | '));
 

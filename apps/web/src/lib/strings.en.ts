@@ -131,6 +131,18 @@ export const en: DeepPartial<typeof t> = {
     notYet: 'Groups are not set yet',
     stageTitle: 'Groups',
   },
+  cert: {
+    button: 'Certificate',
+    title: 'Certificate',
+    studentIntro: 'Check your name, then download the certificate as a PDF.',
+    yourName: 'Name on the certificate',
+    nameHint: 'Use your real name',
+    needName: 'Please enter your name',
+    download: 'Download certificate',
+    making: 'Making…',
+    done: 'Downloaded. Look in Downloads or Files.',
+    failed: 'Something went wrong. Please try again.',
+  },
   wall: {
     open: 'Ask',
     title: 'Questions',

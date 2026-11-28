@@ -23,6 +23,7 @@
   import PickedNotice from '../lib/live/PickedNotice.svelte';
   import WallButton from '../lib/live/WallButton.svelte';
   import GroupNotice from '../lib/live/GroupNotice.svelte';
+  import CertButton from '../lib/live/CertButton.svelte';
   import BigTimer from '../lib/live/BigTimer.svelte';
 
   let { code: codeProp }: { code: string } = $props();
@@ -90,6 +91,7 @@
     </p>
     <div class="flex flex-wrap items-center gap-2">
       <GroupNotice {room} />
+      {#if act}<CertButton {room} />{/if}
       {#if room.session?.timer && act?.type !== 'segment'}<BigTimer
           timer={room.session.timer}
           size="chip"
@@ -110,6 +112,7 @@
         <img src={waitingArt} alt="" draggable="false" class="mx-auto block h-auto w-[min(70%,260px)]" />
         <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.waiting}</h1>
         <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
+        {#if room.session?.cert?.on}<div class="mt-4"><CertButton {room} big /></div>{/if}
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
       </Card>
     {:else}
