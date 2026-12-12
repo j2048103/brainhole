@@ -60,6 +60,7 @@ export const en: DeepPartial<typeof t> = {
     failed: 'Could not join. Please try again.',
     teacherLink: "I'm a host",
   },
+  mode: { label: 'Display mode', system: 'Auto', light: 'Light', dark: 'Dark' },
   room: {
     youAre: 'You are',
     hostSays: 'Host says',

@@ -108,6 +108,7 @@
     --c-ok: #7fcf8a;
     --c-warn: #f2c14e;
     --c-danger: #ff8b78;
+    --c-on-danger: #2b0d08;
     --c-ok-soft: #1f3322;
     --c-warn-soft: #3a2d0c;
     --c-danger-soft: #42201a;
@@ -134,6 +135,7 @@
   }
 }
 :root[data-mode='dark'] {
+  --c-on-danger: #2b0d08;
   --c-bg: #1f1b17;
   --c-surface: #2a251f;
   --c-surface-2: #352f27;

@@ -5,6 +5,7 @@
   import Brand from '../lib/ui/Brand.svelte';
   import waitingArt from '../assets/art/waiting.webp';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
+  import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
@@ -83,6 +84,7 @@
           prefs.set({ size: sizes[(i + 1) % sizes.length]![0] });
         }}>A<small>a</small></button
       >
+      <ModeSwitch />
       <LangSwitch />
     </header>
     <p class="m-0 text-[length:var(--fs-small)] break-words text-muted">
