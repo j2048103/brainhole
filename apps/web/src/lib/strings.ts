@@ -737,6 +737,12 @@ export const t = {
     more: '想看九種活動、分組、計時器、研習證明？',
     banner: '第一次用？先看一頁的快速上手',
   },
+  mode: {
+    label: '顯示模式',
+    system: '跟隨裝置',
+    light: '淺色',
+    dark: '深色',
+  },
   lang: {
     label: 'Language',
     zh: '中文',

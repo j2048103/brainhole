@@ -81,7 +81,20 @@
       },
     };
   }
-  onMount(() => prefs.force('light'));
+  /** 投影預設淺色（投影機上比較清楚）；講師在控制台明確選「深色」時，同一台電腦的投影視窗跟著變深色。 */
+  const stageMode = () => {
+    try {
+      return JSON.parse(localStorage.getItem('irs.prefs') || '{}').mode === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  };
+  onMount(() => {
+    prefs.force(stageMode());
+    const sync = () => prefs.force(stageMode());
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  });
   onDestroy(() => {
     room?.close();
     prefs.force(null);

@@ -2,6 +2,7 @@
   import LogoMark from '../lib/ui/LogoMark.svelte';
   import Doodles from '../lib/ui/Doodles.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
+  import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
@@ -22,7 +23,7 @@
 
 <Doodles />
 <main class="relative z-[1] mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col gap-6 px-4 py-6">
-  <div class="flex justify-end"><LangSwitch /></div>
+  <div class="flex justify-end gap-2"><ModeSwitch /><LangSwitch /></div>
   <section class="flex flex-col items-center gap-2 pt-4 text-center">
     <LogoMark size={150} />
     <h1 class="mt-2 flex items-baseline gap-2 text-[56px] leading-none">

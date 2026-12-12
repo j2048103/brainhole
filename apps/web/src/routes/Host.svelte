@@ -7,6 +7,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { activityHeadline, type ActivityStatus } from '@irs/shared';
   import Brand from '../lib/ui/Brand.svelte';
+  import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import LogoMark from '../lib/ui/LogoMark.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -172,7 +173,8 @@
             >{/if}
         </div>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <ModeSwitch />
         <span class="contents max-lg:hidden"
           ><Button onclick={() => (presenting = true)}><Icon name="present" /> {t.present.go}</Button></span
         >

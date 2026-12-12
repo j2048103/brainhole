@@ -5,6 +5,7 @@
   import Brand from '../lib/ui/Brand.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
+  import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
@@ -72,7 +73,7 @@
 
 <main class="mx-auto flex min-h-[calc(100dvh-110px)] max-w-md flex-col justify-center gap-6 px-4 py-8">
   <div class="flex items-start justify-between gap-3">
-    <Brand size={60} phone={52} tagline /><LangSwitch />
+    <Brand size={60} phone={52} tagline /><span class="flex gap-2"><ModeSwitch /><LangSwitch /></span>
   </div>
   <Card>
     {#if loadErr}

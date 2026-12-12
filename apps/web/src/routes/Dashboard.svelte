@@ -1,6 +1,7 @@
 <script lang="ts">
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
   import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
+  import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -96,6 +97,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <a href="/help/start" use:link class="font-semibold text-primary-ink underline">{t.quick.link}</a>
         <a href="/help" use:link class="font-semibold text-primary-ink underline">{t.help.link}</a>
+        <ModeSwitch />
         <span class="text-muted">{me.name}</span>
         {#if me.admin}<Button variant="ghost" onclick={() => router.go('/admin')}>{t.host.admin}</Button>{/if}
         <Button
