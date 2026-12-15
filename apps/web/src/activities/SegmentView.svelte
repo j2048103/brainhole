@@ -4,8 +4,14 @@
   import { t } from '../lib/strings';
   import BigTimer from '../lib/live/BigTimer.svelte';
   import type { RoomClient } from '../lib/room.svelte';
+  import type { Snippet } from 'svelte';
 
-  let { act, room, big = false }: { act: ActivityInfo; room: RoomClient; big?: boolean } = $props();
+  let {
+    act,
+    room,
+    big = false,
+    timer,
+  }: { act: ActivityInfo; room: RoomClient; big?: boolean; timer?: Snippet } = $props();
   const cfg = $derived(act.config as SegmentConfig);
 </script>
 
@@ -22,13 +28,10 @@
       {cfg.note}
     </p>
   {/if}
-  {#if room.session?.timer && room.session.current === act.id}
-    <BigTimer
-      timer={room.session.timer}
-      size={big ? 'stage' : 'card'}
-      chime={big}
-      hideLabel={room.session.timer.label === act.title}
-    />
+  {#if room.session?.timer && room.session.current === act.id && big && timer}
+    {@render timer()}
+  {:else if room.session?.timer && room.session.current === act.id}
+    <BigTimer timer={room.session.timer} size="card" hideLabel={room.session.timer.label === act.title} />
   {:else if !big}
     <p class="m-0 text-muted">
       {room.you?.role === 'host' && act.common?.plan ? t.segment.planHint(act.common.plan) : t.segment.hint}

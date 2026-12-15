@@ -248,10 +248,46 @@ export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
  * 整場共用的大計時器（和活動的限時分開）：start 從 secs 開始倒數；pause/resume；
  * add 加減 secs 秒；reset 回到原本的秒數並暫停；hide 結束並收起；big 切換舞台全螢幕。
  */
+/**
+ * 大計時器的外觀與聲音（整場共用，講師改了舞台立刻換）：
+ * style = 畫面樣式；full = 全螢幕；corner/size = 縮在角落時的位置與大小；tick = 最後 10 秒滴答聲；
+ * end = 時間到的音效；music = 倒數時的背景音樂；lock = 時間到自動截止目前的活動。
+ */
+export const TIMER_STYLES = ['ring', 'hourglass', 'blocks', 'frog', 'flip'] as const;
+export const TIMER_CORNERS = ['br', 'bl', 'tr', 'tl'] as const;
+export const TIMER_SIZES = ['s', 'm', 'l'] as const;
+export const TIMER_ENDS = ['bell', 'chime', 'whistle', 'none'] as const;
+export const TIMER_MUSIC = ['none', 'calm', 'bright'] as const;
+export const TimerLook = z.object({
+  style: z.enum(TIMER_STYLES).default('ring'),
+  /** 開始計時時舞台直接全螢幕 */
+  full: z.boolean().default(false),
+  corner: z.enum(TIMER_CORNERS).default('br'),
+  size: z.enum(TIMER_SIZES).default('m'),
+  tick: z.boolean().default(true),
+  end: z.enum(TIMER_ENDS).default('bell'),
+  music: z.enum(TIMER_MUSIC).default('none'),
+  lock: z.boolean().default(false),
+});
+export type TimerLook = z.infer<typeof TimerLook>;
+/** 只改其中幾項（不帶預設值，沒給的欄位維持原樣） */
+export const TimerLookPatch = z.object({
+  style: z.enum(TIMER_STYLES).optional(),
+  full: z.boolean().optional(),
+  corner: z.enum(TIMER_CORNERS).optional(),
+  size: z.enum(TIMER_SIZES).optional(),
+  tick: z.boolean().optional(),
+  end: z.enum(TIMER_ENDS).optional(),
+  music: z.enum(TIMER_MUSIC).optional(),
+  lock: z.boolean().optional(),
+});
+export type TimerStyle = TimerLook['style'];
+
 export const HostTimer = z.object({
   t: z.literal('host.timer'),
   op,
-  action: z.enum(['start', 'pause', 'resume', 'add', 'reset', 'hide', 'big']),
+  /** look = 只改外觀與聲音（計時器沒開也可以先設定） */
+  action: z.enum(['start', 'pause', 'resume', 'add', 'reset', 'hide', 'big', 'look']),
   secs: z
     .number()
     .int()
@@ -260,6 +296,7 @@ export const HostTimer = z.object({
     .optional(),
   label: z.string().trim().max(40).optional(),
   big: z.boolean().optional(),
+  look: TimerLookPatch.optional(),
 });
 /** 下一步：截止目前活動、開放並投影議程的下一個；有預計時間就開始計時 */
 export const HostNext = z.object({ t: z.literal('host.next'), op });
@@ -374,6 +411,8 @@ export const SessionState = z.object({
     })
     .nullable()
     .default(null),
+  /** 大計時器的外觀與聲音（舊場次沒有 = 預設） */
+  timerLook: TimerLook.prefault({}),
   /** 分組：組名、每組人數；講師與舞台另外拿到每組名單 */
   groups: z
     .object({

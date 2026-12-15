@@ -19,6 +19,7 @@
   import SpotOverlay from '../lib/live/SpotOverlay.svelte';
   import GroupsOverlay from '../lib/live/GroupsOverlay.svelte';
   import TimerOverlay from '../lib/live/TimerOverlay.svelte';
+  import TimerVisual from '../lib/live/timer/TimerVisual.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -103,6 +104,19 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+{#snippet segTimer()}
+  {#if room?.session?.timer}
+    {#if room.session.timer.label && room.session.timer.label !== act?.title}
+      <div class="text-[length:var(--fs-stage-body)] font-semibold text-muted">
+        {room.session.timer.label}
+      </div>
+    {/if}
+    <div class="h-[44vh] w-[min(88vw,1400px)]">
+      <TimerVisual timer={room.session.timer} style={room.session.timerLook.style} />
+    </div>
+  {/if}
+{/snippet}
 
 {#if room}
   <ConnectionBanner status={room.status} />
@@ -199,7 +213,7 @@
           {#if act.type === 'board'}
             <Result {act} {room} role="stage" big />
           {:else}
-            <div use:fitStage><Result {act} {room} role="stage" big /></div>
+            <div use:fitStage><Result {act} {room} role="stage" big timer={segTimer} /></div>
           {/if}
         {/key}
       </section>

@@ -10,6 +10,7 @@
     type ScaleAgg,
     type WordAgg,
   } from '@irs/shared';
+  import type { Snippet } from 'svelte';
   import type { RoomClient } from '../lib/room.svelte';
   import { t } from '../lib/strings';
   import PollResult from './PollResult.svelte';
@@ -28,11 +29,14 @@
     room,
     role,
     big = false,
+    timer,
   }: {
     act: ActivityInfo;
     room: RoomClient;
     role: 'host' | 'stage' | 'participant';
     big?: boolean;
+    /** 舞台：流程說明頁裡的視覺化倒數（由舞台頁提供，學員手機不下載這段程式） */
+    timer?: Snippet;
   } = $props();
   const hidden = $derived(room.agg === null && ACTIVITY_KIND[act.type] === 'agg');
 </script>
@@ -64,7 +68,7 @@
 {:else if act.type === 'gallery'}
   <GalleryWall {act} {room} {role} {big} />
 {:else if act.type === 'segment'}
-  <SegmentView {act} {room} {big} />
+  <SegmentView {act} {room} {big} {timer} />
 {:else if act.type === 'board'}
   <Board {act} {room} {role} />
 {:else}
