@@ -1194,6 +1194,30 @@ async function main() {
   );
   await host.op({ t: 'host.timer', action: 'hide' });
   await waitFor(() => bots.every((b) => tm(b) == null), 2000);
+  // 計時器外觀同步給大家；打開「時間到自動截止」，數到 0 時目前的投票被截止
+  await host.op({ t: 'host.timer', action: 'look', look: { style: 'frog', lock: true, music: 'calm' } });
+  const lk = (b) => b.state?.session?.timerLook;
+  await waitFor(() => bots.every((b) => lk(b)?.style === 'frog'), 2000);
+  const lockPoll = await host.op({
+    t: 'host.add',
+    type: 'poll',
+    title: '',
+    config: { question: '時間到會截止嗎？', options: ['會', '不會'] },
+  });
+  await host.op({ t: 'host.status', aid: lockPoll.id, status: 'open' });
+  await host.op({ t: 'host.current', aid: lockPoll.id });
+  await host.op({ t: 'host.timer', action: 'start', secs: 2 });
+  const lockSt = () => host.state.agenda.find((a) => a.id === lockPoll.id)?.status;
+  await waitFor(() => lockSt() === 'closed', 5000);
+  check(
+    '計時器：外觀同步、時間到自動截止',
+    bots.every((b) => lk(b)?.style === 'frog' && lk(b)?.lock === true) && lockSt() === 'closed',
+    `每台都換成青蛙樣式：${bots.every((b) => lk(b)?.style === 'frog') ? '是' : '否'}；數到 0 後投票：${lockSt()}`,
+  );
+  await host.op({ t: 'host.timer', action: 'look', look: { style: 'ring', lock: false, music: 'none' } });
+  await host.op({ t: 'host.timer', action: 'hide' });
+  await host.op({ t: 'host.current', aid: null });
+  await waitFor(() => bots.every((b) => tm(b) == null), 2000);
   // 活動限時：講師按「停止倒數」→ 活動繼續開放，不會自動截止
   const cd = await host.op({
     t: 'host.add',

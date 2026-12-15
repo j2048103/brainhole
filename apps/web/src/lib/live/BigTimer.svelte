@@ -17,16 +17,16 @@
 <script lang="ts">
   /**
    * 大計時器的數字。房間送來「還剩幾毫秒」，這裡用自己的時鐘接著倒數（各裝置時鐘不準也沒關係）。
-   * size：stage = 投影超大字、card = 卡片裡、chip = 手機上方小標籤。舞台時間到會響一聲。
+   * size：stage = 投影超大字、card = 卡片裡、chip = 手機上方小標籤。
+   * 舞台的視覺化倒數與聲音在 timer/TimerVisual、timer/TimerSound。
    */
   import { t } from '../strings';
 
   let {
     timer,
     size = 'card',
-    chime = false,
     hideLabel = false,
-  }: { timer: TimerState; size?: 'stage' | 'card' | 'chip'; chime?: boolean; hideLabel?: boolean } = $props();
+  }: { timer: TimerState; size?: 'stage' | 'card' | 'chip'; hideLabel?: boolean } = $props();
   let now = $state(Date.now());
   let base = $state({ at: 0, left: 0, t: 0 });
   $effect(() => {
@@ -42,27 +42,8 @@
   const up = $derived(left <= 0);
   const pct = $derived(timer.total > 0 ? Math.max(0, Math.min(1, left / timer.total)) : 0);
   const warn = $derived(!up && left <= 30_000 && timer.total >= 60_000);
-
-  let rang = 0;
-  $effect(() => {
-    if (!chime || !up || rang === timer.at) return;
-    rang = timer.at;
-    // 剛好在這台裝置上數到 0 才響（重新整理時已經是 0 的不響）
-    if (!timer.running && base.left <= 0) return;
-    try {
-      const ctx = new AudioContext();
-      [0, 0.35, 0.7].forEach((d) => {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.frequency.value = 880;
-        g.gain.setValueAtTime(0.25, ctx.currentTime + d);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + d + 0.3);
-        o.connect(g).connect(ctx.destination);
-        o.start(ctx.currentTime + d);
-        o.stop(ctx.currentTime + d + 0.32);
-      });
-    } catch {}
-  });
+  /** 最後 10 秒：數字每跳一下彈一下 */
+  const last10 = $derived(timer.running && !up && left <= 10_000);
 </script>
 
 {#if size === 'chip'}
@@ -75,9 +56,9 @@
     role="timer"
     aria-live="off"
     >⏱ {#if timer.label}<span class="max-w-[10em] truncate font-semibold">{timer.label}</span>{/if}
-    {up ? t.timer.up : fmtClock(left)}{#if !timer.running && !up}<span class="text-muted">
-        · {t.timer.paused}</span
-      >{/if}</span
+    {#key last10 ? Math.ceil(left / 1000) : -1}<span class:pop={last10}
+        >{up ? t.timer.up : fmtClock(left)}</span
+      >{/key}{#if !timer.running && !up}<span class="text-muted"> · {t.timer.paused}</span>{/if}</span
   >
 {:else}
   <div class="flex w-full flex-col items-center gap-[1.5vh]" role="timer" aria-live="off">
@@ -118,13 +99,26 @@
   .up {
     animation: blink 1s ease-in-out infinite;
   }
+  .pop {
+    display: inline-block;
+    animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+  }
+  @keyframes pop {
+    0% {
+      transform: scale(1.35);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
   @keyframes blink {
     50% {
       opacity: 0.35;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .up {
+    .up,
+    .pop {
       animation: none;
     }
   }

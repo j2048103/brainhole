@@ -54,6 +54,7 @@ import {
   type BoardOp,
   type CertResult,
   CertSettings,
+  TimerLook,
   type ClientMessage,
   type ClientOpMessage,
   type Emote,
@@ -143,7 +144,11 @@ export interface Meta {
     label: string;
     big: boolean;
     at: number;
+    /** 時間到已經處理過（自動截止活動），避免重複 */
+    done?: boolean;
   } | null;
+  /** 大計時器的外觀與聲音（只存講師改過的欄位） */
+  timerLook?: Partial<TimerLook>;
   /** 分組：組名、每個人的組別（0 起算）、舞台是否顯示名單 */
   groups?: { names: string[]; of: Record<string, number>; show: boolean; at: number } | null;
   /** 研習證明設定 */
@@ -990,6 +995,8 @@ export class RoomDO extends DurableObject<Env> {
       if (a.closesAt <= now + 200) this.setActStatus(a, 'closed', 'timer');
       else next = Math.min(next, a.closesAt);
     }
+    const due = this.timerDue(now);
+    if (due != null) next = Math.min(next, due);
     if (next < Infinity) await this.ctx.storage.setAlarm(next);
   }
 
@@ -2149,9 +2156,29 @@ export class RoomDO extends DurableObject<Env> {
       endsAt: now + secs * 1000,
       left: secs * 1000,
       label,
-      big: this.meta!.timer?.big ?? false,
+      big: this.timerLook().full,
       at: now,
     };
+    void this.scheduleAlarm(now + secs * 1000);
+  }
+
+  private timerLook(): TimerLook {
+    return TimerLook.parse(this.meta?.timerLook ?? {});
+  }
+
+  /** 大計時器數到 0：外觀設定有「時間到自動截止」就截止目前開放中的活動（流程說明、提問牆除外） */
+  private timerDue(now: number): number | null {
+    const t = this.meta?.timer;
+    if (!t || t.endsAt == null || t.done) return null;
+    if (t.endsAt > now + 200) return t.endsAt;
+    t.done = true;
+    if (this.timerLook().lock) {
+      const cur = this.meta!.current ? this.acts.get(this.meta!.current) : undefined;
+      if (cur && cur.status === 'open' && cur.type !== 'segment' && cur.id !== this.meta!.wall)
+        this.setActStatus(cur, 'closed', 'timer');
+    }
+    this.saveMeta();
+    return null;
   }
 
   private onTimer(m: Extract<ClientMessage, { t: 'host.timer' }>) {
@@ -2162,7 +2189,13 @@ export class RoomDO extends DurableObject<Env> {
       if (!m.secs || m.secs <= 0) fail('invalid', '請設定時間');
       this.startTimer(m.secs!, m.label ?? '');
     } else if (m.action === 'hide') meta.timer = null;
-    else {
+    else if (m.action === 'look') {
+      meta.timerLook = { ...(meta.timerLook ?? {}), ...(m.look ?? {}) };
+      if (tm && m.look?.full != null) {
+        tm.big = m.look.full;
+        tm.at = now;
+      }
+    } else {
       if (!tm) fail('invalid', '計時器還沒開始');
       const t = tm!;
       if (m.action === 'pause' && t.endsAt != null) {
@@ -2178,9 +2211,16 @@ export class RoomDO extends DurableObject<Env> {
       } else if (m.action === 'reset') {
         t.endsAt = null;
         t.left = t.total;
-      } else if (m.action === 'big') t.big = m.big ?? !t.big;
+      } else if (m.action === 'big') {
+        t.big = m.big ?? !t.big;
+        meta.timerLook = { ...(meta.timerLook ?? {}), full: t.big };
+      }
       if (m.label != null) t.label = m.label;
       t.at = now;
+      if (t.endsAt != null && m.action !== 'big') {
+        t.done = false;
+        void this.scheduleAlarm(t.endsAt);
+      }
     }
     this.saveMeta();
     return this.markState();
@@ -2339,6 +2379,7 @@ export class RoomDO extends DurableObject<Env> {
       spot: this.spotInfo(),
       groups: this.groupsInfo(att),
       timer: this.timerInfo(),
+      timerLook: this.timerLook(),
       cert: this.certSettings(),
       picks: att.role === 'host' ? this.picksList() : undefined,
       createdAt: m.createdAt,
