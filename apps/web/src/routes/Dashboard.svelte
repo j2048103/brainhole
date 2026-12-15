@@ -8,15 +8,14 @@
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
   import Seg from '../lib/ui/Seg.svelte';
-  import Toggle from '../lib/ui/Toggle.svelte';
   import Confirm from '../lib/ui/Confirm.svelte';
   import Dialog from '../lib/ui/Dialog.svelte';
   import ExportButtons from '../lib/ui/ExportButtons.svelte';
+  import SessionList from './host/SessionList.svelte';
   import * as api from '../lib/api';
   import { link, router } from '../lib/router.svelte';
   import { THEMES, type ThemeId } from '../lib/prefs.svelte';
   import { t } from '../lib/strings';
-  import { fmtTime } from '../lib/util';
 
   let me = $state<Me | null>(null);
   let checked = $state(false);
@@ -26,7 +25,6 @@
   let template = $state('');
   let tplDel = $state<TemplateRow | null>(null);
   let tplDelOpen = $state(false);
-  let showArchived = $state(false);
   let note = $state('');
   const q = new URLSearchParams(location.search);
   const loginErr = q.get('error');
@@ -86,7 +84,6 @@
   let exportFor = $state<SessionRow | null>(null);
   let exportOpen = $state(false);
   let exportEnded = $state(false);
-  const list = $derived(sessions.filter((s) => showArchived || s.status !== 'archived'));
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 px-4 py-6">
@@ -257,94 +254,30 @@
       </Card>
     {/if}
 
-    <section class="flex flex-col gap-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2>{t.host.mySessions}</h2>
-        <div class="w-56"><Toggle label={t.host.showArchived} bind:checked={showArchived} /></div>
-      </div>
-      {#if note}<p class="m-0 text-danger" role="alert">⚠ {note}</p>{/if}
-      {#if !list.length}
-        <p class="text-muted">{t.host.noSessions}</p>
-      {/if}
-      {#each list as s (s.id)}
-        <Card>
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="min-w-0 flex-1">
-              <a
-                href="/host/{s.id}"
-                use:link
-                class="text-[length:var(--fs-h2)] font-bold break-words text-text no-underline hover:underline"
-                >{s.title}</a
-              >
-              <div class="flex flex-wrap gap-x-3 text-[length:var(--fs-small)] text-muted">
-                <span
-                  class="chip rounded-full px-2 font-semibold {s.status === 'live'
-                    ? 'bg-ok-soft text-ok'
-                    : 'bg-surface-2'}">{t.host.status[s.status]}</span
-                >
-                <span>{t.joinCode} <b class="tracking-widest text-text">{s.code}</b></span>
-                <span>{s.mode === 'named' ? '實名' : '匿名'}</span>
-                {#if s.role === 'cohost'}<span
-                    class="chip rounded-full bg-primary-soft px-2 font-semibold text-on-primary-soft"
-                    >{t.cohost.shared} · {t.cohost.sharedBy(s.ownerName ?? '')}</span
-                  >{/if}
-                <span>{s.participants} {t.host.participants}</span>
-                <span>{fmtTime(s.updatedAt)}</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-1">
-              <Button onclick={() => router.go(`/host/${s.id}`)}>{t.host.open}</Button>
-              {#if me.canCreate}<Button
-                  variant="ghost"
-                  onclick={() => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
-                  >{t.host.duplicate}</Button
-                >{/if}
-              <Button variant="ghost" onclick={() => router.go(`/host/${s.id}/report`)}
-                ><Icon name="poll" /> {t.report.view}</Button
-              >
-              <Button
-                variant="ghost"
-                onclick={() => {
-                  exportFor = s;
-                  exportEnded = false;
-                  exportOpen = true;
-                }}><Icon name="download" /> {t.report.export}</Button
-              >
-              {#if s.status === 'live'}
-                <Button
-                  variant="ghost"
-                  onclick={() =>
-                    act(async () => {
-                      await api.updateSession(s.id, { status: 'ended' });
-                      exportFor = s;
-                      exportEnded = true;
-                      exportOpen = true;
-                    })}>{t.host.end}</Button
-                >
-              {:else}
-                <Button variant="ghost" onclick={() => act(() => api.updateSession(s.id, { status: 'live' }))}
-                  >{t.host.reopen}</Button
-                >
-              {/if}
-              {#if s.status !== 'archived'}
-                <Button
-                  variant="ghost"
-                  onclick={() => act(() => api.updateSession(s.id, { status: 'archived' }))}
-                  >{t.host.archive}</Button
-                >
-              {/if}
-              {#if s.role === 'owner'}<Button
-                  variant="ghost"
-                  onclick={() => {
-                    toDelete = s;
-                    delOpen = true;
-                  }}>{t.delete}</Button
-                >{/if}
-            </div>
-          </div>
-        </Card>
-      {/each}
-    </section>
+    <SessionList
+      {sessions}
+      {note}
+      canCreate={me.canCreate}
+      onduplicate={(s) => act(async () => router.go(`/host/${(await api.duplicateSession(s.id)).id}`))}
+      onexport={(s) => {
+        exportFor = s;
+        exportEnded = false;
+        exportOpen = true;
+      }}
+      onstatus={(s, status) =>
+        act(async () => {
+          await api.updateSession(s.id, { status });
+          if (status === 'ended' && s.status === 'live') {
+            exportFor = s;
+            exportEnded = true;
+            exportOpen = true;
+          }
+        })}
+      ondelete={(s) => {
+        toDelete = s;
+        delOpen = true;
+      }}
+    />
   {/if}
 </main>
 
