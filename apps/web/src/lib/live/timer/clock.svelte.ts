@@ -16,8 +16,14 @@ export function useClock(get: () => TimerState) {
   });
   $effect(() => {
     if (!get().running) return;
-    const id = setInterval(() => (now = Date.now()), 100);
-    return () => clearInterval(id);
+    // 每一格畫面更新一次，動畫才會連續滑順（分頁在背景時瀏覽器會自動暫停）
+    let raf = 0;
+    const step = () => {
+      now = Date.now();
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
   });
   const left = $derived(get().running ? Math.max(0, base.left - (now - base.at)) : get().left);
   return {

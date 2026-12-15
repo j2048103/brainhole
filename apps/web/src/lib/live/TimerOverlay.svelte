@@ -33,7 +33,7 @@
           {timer.label}
         </div>
       {/if}
-      <div class="min-h-0 w-full flex-1"><TimerVisual {timer} {style} /></div>
+      <div class="min-h-0 w-full flex-1"><TimerVisual {timer} {style} party={chime} /></div>
     </div>
   {:else}
     <div
@@ -45,7 +45,9 @@
           {timer.label}
         </div>
       {/if}
-      <div class="w-full" style="aspect-ratio:{ASPECT[style]}"><TimerVisual {timer} {style} /></div>
+      <div class="w-full" style="aspect-ratio:{ASPECT[style]}">
+        <TimerVisual {timer} {style} party={chime} />
+      </div>
     </div>
   {/if}
 {/if}
