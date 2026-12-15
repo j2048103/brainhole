@@ -239,6 +239,18 @@ export const helpTools: HelpTip[] = [
 
 export const helpTips: HelpTip[] = [
   {
+    id: 'find',
+    img: 'find-sessions',
+    alt: '我的場次：搜尋框、狀態篩選、排序與「⋯」選單',
+    title: '找場次',
+    points: [
+      '在「我的場次」上方輸入名稱或加入碼就能搜尋。',
+      '點「進行中／已結束／已封存」只看那一類；「全部」不含已封存。',
+      '可依最近使用、建立日期、名稱或學員數排序，下次打開會記得。',
+      '複製、匯出、結束、封存、刪除都收在每列右邊的「⋯」。',
+    ],
+  },
+  {
     id: 'bigqr',
     img: 'stage-bigqr',
     alt: '舞台全螢幕顯示的大 QR code',

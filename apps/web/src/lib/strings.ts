@@ -92,7 +92,25 @@ export const t = {
     reopen: '重新開放',
     archive: '封存',
     unarchive: '取消封存',
-    showArchived: '顯示已封存',
+    list: {
+      search: '搜尋場次名稱或加入碼',
+      clearSearch: '清除搜尋',
+      filter: '依狀態篩選',
+      all: '全部',
+      sort: '排序',
+      sorts: { recent: '最近使用', created: '建立日期', title: '名稱', people: '學員數' } as Record<
+        string,
+        string
+      >,
+      more: '更多動作',
+      count: (shown: number, total: number) =>
+        shown < total ? `顯示 ${shown} 場，共 ${total} 場` : `共 ${total} 場`,
+      loadMore: (n: number) => `再顯示 ${n} 場`,
+      none: '找不到符合的場次',
+      reset: '清除條件',
+      archivedHint: '「全部」不含已封存的場次。',
+      findArchived: '在已封存裡找',
+    },
     deleteSession: '刪除場次',
     deleteConfirm: '刪除後所有資料都會永久清除，無法復原。請輸入場次名稱確認：',
     deleteMismatch: '名稱不符',
