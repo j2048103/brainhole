@@ -116,10 +116,4 @@
       opacity: 0.35;
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .up,
-    .pop {
-      animation: none;
-    }
-  }
 </style>

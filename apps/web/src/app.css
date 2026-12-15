@@ -397,10 +397,11 @@ textarea,
   user-select: text;
 }
 
+/* 系統開了「減少動態效果」就把動畫關掉；投影倒數（.motion-ok）例外，那是講師自己選的動畫 */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :where(*:not(.motion-ok, .motion-ok *)),
+  :where(*:not(.motion-ok, .motion-ok *))::before,
+  :where(*:not(.motion-ok, .motion-ok *))::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

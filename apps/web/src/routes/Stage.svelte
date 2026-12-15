@@ -113,7 +113,7 @@
       </div>
     {/if}
     <div class="h-[44vh] w-[min(88vw,1400px)]">
-      <TimerVisual timer={room.session.timer} style={room.session.timerLook.style} />
+      <TimerVisual timer={room.session.timer} style={room.session.timerLook.style} party={!preview} />
     </div>
   {/if}
 {/snippet}
