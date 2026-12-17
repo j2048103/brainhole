@@ -253,13 +253,15 @@ export const HostPickReset = z.object({ t: z.literal('host.pickReset'), op });
  * style = 畫面樣式；full = 全螢幕；corner/size = 縮在角落時的位置與大小；tick = 最後 10 秒滴答聲；
  * end = 時間到的音效；music = 倒數時的背景音樂；lock = 時間到自動截止目前的活動。
  */
-export const TIMER_STYLES = ['ring', 'hourglass', 'blocks', 'frog', 'flip'] as const;
+export const TIMER_STYLES = ['ring', 'hourglass', 'blocks', 'marble', 'city', 'flip'] as const;
+/** 舊版的「青蛙」已經換成彈珠瀑布：存過 frog 的場次讀進來自動改名 */
+const TimerStyleField = z.preprocess((v) => (v === 'frog' ? 'marble' : v), z.enum(TIMER_STYLES));
 export const TIMER_CORNERS = ['br', 'bl', 'tr', 'tl'] as const;
 export const TIMER_SIZES = ['s', 'm', 'l'] as const;
 export const TIMER_ENDS = ['bell', 'chime', 'whistle', 'none'] as const;
 export const TIMER_MUSIC = ['none', 'calm', 'bright'] as const;
 export const TimerLook = z.object({
-  style: z.enum(TIMER_STYLES).default('ring'),
+  style: TimerStyleField.default('ring'),
   /** 開始計時時舞台直接全螢幕 */
   full: z.boolean().default(false),
   corner: z.enum(TIMER_CORNERS).default('br'),
@@ -272,7 +274,7 @@ export const TimerLook = z.object({
 export type TimerLook = z.infer<typeof TimerLook>;
 /** 只改其中幾項（不帶預設值，沒給的欄位維持原樣） */
 export const TimerLookPatch = z.object({
-  style: z.enum(TIMER_STYLES).optional(),
+  style: TimerStyleField.optional(),
   full: z.boolean().optional(),
   corner: z.enum(TIMER_CORNERS).optional(),
   size: z.enum(TIMER_SIZES).optional(),

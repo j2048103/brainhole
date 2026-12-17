@@ -72,6 +72,8 @@
     height: 1.18em;
     line-height: 1.18em;
     text-align: center;
+    /* 數字字型的字身偏下，往上提一點才會剛好被折線切在中間 */
+    transform: translateY(-0.1em);
   }
   .top .txt {
     top: 0;
@@ -154,7 +156,7 @@
     position: absolute;
     inset: 0;
     border-radius: 0.11em;
-    background: linear-gradient(160deg, rgb(255 255 255 / 0.35), transparent 40%);
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.16), transparent 35%);
     pointer-events: none;
     z-index: 4;
   }

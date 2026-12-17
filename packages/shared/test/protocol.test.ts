@@ -17,6 +17,8 @@ import {
   randomJoinCode,
   simplifyPoints,
   toCsv,
+  TimerLook,
+  TimerLookPatch,
 } from '../src';
 
 describe('join code', () => {
@@ -238,5 +240,17 @@ describe('stage 3', () => {
       }),
     );
     expect(m?.t === 'state' && m.session.pulse).toBe(true);
+  });
+});
+
+describe('計時器樣式', () => {
+  it('舊的青蛙樣式讀進來變成彈珠瀑布', () => {
+    expect(TimerLook.parse({ style: 'frog' }).style).toBe('marble');
+    expect(TimerLookPatch.parse({ style: 'frog' }).style).toBe('marble');
+  });
+  it('新樣式照常讀取、沒給就是圓環', () => {
+    expect(TimerLook.parse({ style: 'city' }).style).toBe('city');
+    expect(TimerLook.parse({}).style).toBe('ring');
+    expect(TimerLookPatch.parse({}).style).toBeUndefined();
   });
 });
