@@ -45,8 +45,11 @@
     display: inline-flex;
     align-items: baseline;
   }
+  /* 每一位固定一個「0」的寬：換數字（或新舊數字重疊的那一下）都不會讓整組變寬變窄，旁邊的圖就不會左右晃 */
   .slot {
     display: inline-grid;
+    width: 1ch;
+    justify-items: center;
     overflow: visible;
   }
   .ch {
