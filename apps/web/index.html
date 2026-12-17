@@ -28,6 +28,49 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      // 安全網：程式沒載入成功（手機留著舊快取、網路斷掉、瀏覽器太舊）時不要整頁空白，給一個重新整理的按鈕
+      setTimeout(function () {
+        var a = document.getElementById('app');
+        if (!a || a.firstElementChild) return;
+        a.innerHTML =
+          '<div style="font:18px/1.6 system-ui,sans-serif;text-align:center;padding:48px 24px;color:#3b302a">' +
+          '<p style="font-size:22px;font-weight:700;margin:0 0 8px">畫面沒有出現</p>' +
+          '<p style="margin:0 0 20px">按下面的按鈕重新載入。還是不行的話，請把 iPhone 更新到最新版 iOS。</p>' +
+          '<button id="irs-reload" style="font:inherit;font-weight:700;padding:12px 28px;border-radius:12px;border:0;background:#c2452f;color:#fff">重新整理</button></div>';
+        document.getElementById('irs-reload').onclick = function () {
+          var done = function () {
+            location.reload();
+          };
+          try {
+            var jobs = [];
+            if (window.caches)
+              jobs.push(
+                caches.keys().then(function (k) {
+                  return Promise.all(
+                    k.map(function (n) {
+                      return caches.delete(n);
+                    }),
+                  );
+                }),
+              );
+            if (navigator.serviceWorker)
+              jobs.push(
+                navigator.serviceWorker.getRegistrations().then(function (r) {
+                  return Promise.all(
+                    r.map(function (x) {
+                      return x.unregister();
+                    }),
+                  );
+                }),
+              );
+            Promise.all(jobs).then(done, done);
+          } catch (e) {
+            done();
+          }
+        };
+      }, 8000);
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
