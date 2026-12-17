@@ -289,7 +289,9 @@
     </div>
   {:else if style === 'marble'}
     <div class="side">
-      <div class="marble"><MarbleFall pct={c.pct} running={moving} up={c.up} {still} /></div>
+      <div class="marble">
+        <MarbleFall pct={c.pct} total={timer.total} running={moving} up={c.up} {still} />
+      </div>
       {@render digits('beside')}
     </div>
   {:else}
