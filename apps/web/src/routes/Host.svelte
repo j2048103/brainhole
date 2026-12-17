@@ -195,14 +195,7 @@
         role="toolbar"
         aria-label={t.host.tools}
       >
-        <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
-        <Button variant="secondary" onclick={() => (walling = true)}
-          ><Icon name="qa" />
-          {t.wall.title}{#if room.session?.wall && wallTodo}<span
-              class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
-              >{wallTodo}</span
-            >{/if}</Button
-        >
+        <!-- 倒數進行中：控制鈕排第一個，手機不用滑就按得到 -->
         {#if room.session?.timer}
           <div class="flex items-stretch gap-1" role="group" aria-label={t.timer.title}>
             <Button variant="secondary" aria-label={t.timer.title} onclick={() => (timing = true)}
@@ -225,13 +218,28 @@
             {/if}
             <Button
               variant="secondary"
+              aria-label={t.timer.plus1}
+              title={t.timer.plus1}
+              onclick={() => room.send({ t: 'host.timer', action: 'add', secs: 60 })}>{t.timer.plus1}</Button
+            >
+            <Button
+              variant="secondary"
               aria-label={t.timer.hide}
               title={t.timer.hide}
               onclick={() => room.send({ t: 'host.timer', action: 'hide' })}
               ><Icon name="stop" /> {t.timer.stop}</Button
             >
           </div>
-        {:else}
+        {/if}
+        <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button variant="secondary" onclick={() => (walling = true)}
+          ><Icon name="qa" />
+          {t.wall.title}{#if room.session?.wall && wallTodo}<span
+              class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
+              >{wallTodo}</span
+            >{/if}</Button
+        >
+        {#if !room.session?.timer}
           <Button variant="secondary" onclick={() => (timing = true)}
             ><Icon name="segment" /> {t.timer.open}</Button
           >

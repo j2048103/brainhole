@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * 舞台：大計時器。講師選「全螢幕」就放大在中間，否則縮在講師選的角落（大小也可選）。
-   * 畫面樣式（圓環、沙漏、積木、青蛙、翻牌）由講師在計時器設定裡挑。
+   * 畫面樣式（圓環、沙漏、方塊消除、彈珠瀑布、夜光城市、翻牌）由講師在計時器設定裡挑。
    */
   import type { RoomClient } from '../room.svelte';
   import TimerVisual, { ASPECT } from './timer/TimerVisual.svelte';
