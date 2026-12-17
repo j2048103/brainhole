@@ -1,5 +1,5 @@
 // 腦洞 Service Worker。每次部署請把 CACHE_NAME 版本號 +1（換圖示時也要換新檔名並更新下方清單）。
-const CACHE_NAME = 'brainhole-v38';
+const CACHE_NAME = 'brainhole-v39';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
@@ -25,25 +25,5 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// network-first；/api 與 /ws 等動態路徑不快取
-self.addEventListener('fetch', (e) => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api') || url.pathname.startsWith('/ws')) return;
-  // 影片用分段請求（Range），交給瀏覽器自己的快取，不經 SW
-  if (req.headers.has('range') || /\.(webm|mp4)$/.test(url.pathname)) return;
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() =>
-        caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('/') : Response.error())),
-      ),
-  );
-});
+// 不攔網路請求：網頁、程式、圖片都讓瀏覽器自己抓（2026-12 有 iPhone 卡在全白載入中，
+// 改成這樣就不可能被 Service Worker 卡住）。保留 SW 只為了「加到主畫面」和「有新版本」提示。
