@@ -20,6 +20,7 @@
   import GroupsOverlay from '../lib/live/GroupsOverlay.svelte';
   import TimerOverlay from '../lib/live/TimerOverlay.svelte';
   import TimerVisual from '../lib/live/timer/TimerVisual.svelte';
+  import PushOverlay from '../lib/res/PushOverlay.svelte';
 
   let { sid: sidProp }: { sid: string } = $props();
   const sid = untrack(() => sidProp);
@@ -125,6 +126,7 @@
   <GroupsOverlay {room} />
   <SpotOverlay {room} />
   <PickOverlay {room} />
+  <PushOverlay {room} />
   {#if !act}
     <main
       class="stage no-select grid min-h-dvh grid-cols-1 items-center gap-[4vw] p-[4vw] lg:grid-cols-[auto_1fr]"

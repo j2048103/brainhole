@@ -359,3 +359,41 @@ export function fillGroups(of: Map<string, number>, n: number, pids: string[]): 
   }
   return added;
 }
+
+/* ---------- 課程資料檔案 ---------- */
+
+const OFFICE: Record<string, string> = {
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+/**
+ * 課程資料可以上傳的檔案：PDF、圖片、Word／PowerPoint／Excel。
+ * 看檔案開頭判斷，不相信副檔名（Office 檔是 zip，才用副檔名分辨是哪一種）。
+ */
+export function sniffDoc(b: Uint8Array, name: string): string | null {
+  if (b.length >= 5 && String.fromCharCode(...b.slice(0, 5)) === '%PDF-') return 'application/pdf';
+  const img = sniffImage(b);
+  if (img) return img;
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04 && OFFICE[ext])
+    return OFFICE[ext];
+  return null;
+}
+
+/** 下載用的安全檔名：拿掉路徑與控制字元，保留中文 */
+export function safeFileName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  const s = base
+    .replace(/[\u0000-\u001f\u007f:*?"<>|]/g, '_')
+    .trim()
+    .slice(0, 120);
+  return s || 'file';
+}
+
+/** 課後複習頁開放到什麼時候；還沒結束或沒開放 = null */
+export function reviewUntil(endedAt: number | null | undefined, days: number): number | null {
+  return endedAt ? endedAt + days * 86_400_000 : null;
+}

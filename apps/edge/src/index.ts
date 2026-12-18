@@ -9,14 +9,16 @@
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
  *   GET  /api/sessions/:id/export.csv · /export.xlsx · /export/:aid.csv · /export.json · /report.json
- *   POST /api/sessions/:id/files?aid=   上傳白板圖片
+ *   POST /api/sessions/:id/files?aid=   上傳白板圖片 · POST /api/sessions/:id/resfile?name=  課程資料檔案
  *   POST /api/sessions/:id/template     把議程存成範本 · GET /api/templates · DELETE /api/templates/:id
  *   POST /api/sessions/:id/invite       共同講師邀請連結（擁有者）· GET/DELETE /api/sessions/:id/cohosts
  *   GET  /api/invite-info?token= · POST /api/invite/accept
  * 學員
  *   GET  /api/join-info?code=   POST /api/join   POST /api/upload?aid=（開放時上傳圖片）
+ *   GET  /api/review?code=   課後複習頁（研習結束後，不必登入）
  * 檔案
  *   GET  /f/:sid/:fid   白板圖片（id 夠長、猜不到，學員與舞台不需登入）
+ *   GET  /d/:sid/:fid   課程資料的檔案（學員看得到的才給）
  * 連線
  *   GET  /ws?token=   驗證憑證後把 WebSocket 轉給該場次的 Durable Object
  * 其餘路徑交給靜態資源（前端單頁應用）。
@@ -37,6 +39,7 @@ import {
   type InviteInfo,
   type JoinInfo,
   type Me,
+  MAX_RES_FILE_BYTES,
 } from '@irs/shared';
 import {
   clearSession,
@@ -159,6 +162,24 @@ export default {
         return res;
       }
 
+      /* ---------- 課程資料的檔案（學員看得到的才給；id 夠長、猜不到） ---------- */
+      const dm = path.match(/^\/d\/(s[A-Za-z0-9]{8,20})\/([A-Za-z0-9_-]{16,32})$/);
+      if (dm && req.method === 'GET') {
+        const f = await room(env, dm[1]!).getResFile(dm[2]!);
+        if (!f) return new Response('not found', { status: 404 });
+        // PDF 與圖片直接在瀏覽器打開；Office 檔下載
+        const inline = f.mime === 'application/pdf' || f.mime.startsWith('image/');
+        const headers: Record<string, string> = {
+          'content-type': f.mime,
+          'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="file"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+          'cache-control': 'private, max-age=300',
+          'x-content-type-options': 'nosniff',
+        };
+        // 圖片鎖死；PDF 不加（瀏覽器內建的 PDF 檢視器會被擋）
+        if (f.mime.startsWith('image/')) headers['content-security-policy'] = "default-src 'none'";
+        return new Response(f.data, { headers });
+      }
+
       /* ---------- 上傳白板圖片（講師；學員要講師開放） ---------- */
       if (path === '/api/upload' && req.method === 'POST') {
         const auth = req.headers.get('authorization') ?? '';
@@ -202,7 +223,28 @@ export default {
           mode: meta.mode,
           theme: meta.theme,
           open: meta.status === 'live' && !meta.locked,
+          review: meta.status !== 'live' && (await room(env, found.id).review(null)) !== 'closed',
         } satisfies JoinInfo);
+      }
+
+      /* ---------- 課後複習頁（不必登入；帶學員憑證會附上自己的作答） ---------- */
+      if (path === '/api/review' && req.method === 'GET') {
+        const code = normalizeJoinCode(url.searchParams.get('code') ?? '');
+        if (guessLimiter.blocked(ip(req))) return json({ error: 'rate_limited' }, 429);
+        const found = isJoinCode(code) ? await dir(env).byCode(code) : null;
+        if (!found) {
+          guessLimiter.allow(ip(req));
+          return json({ error: 'not_found' }, 404);
+        }
+        const auth = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+        const claims = auth ? await verifyToken(auth, env.TOKEN_SECRET) : null;
+        const pid = claims && claims.r === found.id && claims.role === 'participant' ? claims.p : null;
+        const out = await room(env, found.id).review(pid);
+        if (!out) return json({ error: 'not_found' }, 404);
+        if (out === 'closed') return json({ error: 'closed' }, 410);
+        return new Response(JSON.stringify(out), {
+          headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+        });
       }
 
       if (path === '/api/join' && req.method === 'POST') {
@@ -545,6 +587,15 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     const out = await r.putFile(url.searchParams.get('aid') ?? '', 'host-' + s.sub.slice(0, 20), 'host', buf);
     if (!out.ok) return uploadError(out.error);
     return json({ id: out.id, url: `/f/${sid}/${out.id}` });
+  }
+  if (rest === '/resfile' && m === 'POST') {
+    const len = Number(req.headers.get('content-length') ?? 0);
+    if (len > MAX_RES_FILE_BYTES) return json({ error: 'too_large' }, 413);
+    const buf = await req.arrayBuffer().catch(() => null);
+    if (!buf || !buf.byteLength) return json({ error: 'bad_request' }, 400);
+    const out = await r.putResFile(url.searchParams.get('name') ?? 'file', buf);
+    if (!out.ok) return uploadError(out.error);
+    return json({ id: out.id, mime: out.mime, size: out.size });
   }
   if (rest === '/cohosts') {
     if (m === 'GET') return json(await d.listCohosts(sid));

@@ -16,7 +16,9 @@
     sid,
     open = $bindable(false),
     oncert,
-  }: { room: RoomClient; sid: string; open?: boolean; oncert: () => void } = $props();
+    onres,
+  }: { room: RoomClient; sid: string; open?: boolean; oncert: () => void; onres: () => void } = $props();
+  const nRes = $derived(room.session?.res.length ?? 0);
   const ended = $derived(room.session?.status === 'ended');
   const certOn = $derived(room.session?.cert?.on ?? false);
   let busy = $state(false);
@@ -71,12 +73,25 @@
       <li class="step">
         <span class="num">2</span>
         <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <div class="font-bold">{t.endSession.stepRes}</div>
+          <div class="text-[length:var(--fs-small)] {nRes ? 'font-semibold text-ok' : 'text-muted'}">
+            {nRes ? '✓ ' : ''}{t.endSession.resHint(nRes)}
+          </div>
+          <div class="text-[length:var(--fs-small)] text-muted">{t.endSession.reviewHint}</div>
+          <div>
+            <Button variant="secondary" onclick={onres}><Icon name="clip" /> {t.endSession.resOpen}</Button>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <span class="num">3</span>
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="font-bold">{t.endSession.step2}</div>
           <ExportButtons {sid} onnavigate={() => (open = false)} />
         </div>
       </li>
       <li class="step">
-        <span class="num">3</span>
+        <span class="num">4</span>
         <div class="flex min-w-0 flex-1 flex-col gap-2">
           <div class="font-bold">{t.endSession.step3}</div>
           {#if ended}

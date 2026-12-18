@@ -47,6 +47,8 @@
     }
     try {
       info = await joinInfo(code);
+      // 研習結束、課後複習頁開放中：直接帶到複習頁
+      if (!info.open && info.review) return router.go(`/r/${code}`, true);
       prefs.useSession(info.theme);
     } catch (e) {
       loadErr = errText(e);

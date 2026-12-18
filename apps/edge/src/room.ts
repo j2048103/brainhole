@@ -70,6 +70,13 @@ import {
   type TextItem,
   type ThemeId,
   type Report,
+  MAX_RESOURCES,
+  MAX_RES_FILE_BYTES,
+  ReviewSettings,
+  type Resource,
+  type ResPush,
+  type ReviewInfo,
+  type ReviewActivity,
 } from '@irs/shared';
 import type { Env } from './env';
 import {
@@ -90,6 +97,9 @@ import {
   makeGroups,
   fillGroups,
   sniffImage,
+  sniffDoc,
+  safeFileName,
+  reviewUntil,
   wordAgg,
 } from './logic';
 import { RateLimiter } from './ratelimit';
@@ -153,6 +163,14 @@ export interface Meta {
   groups?: { names: string[]; of: Record<string, number>; show: boolean; at: number } | null;
   /** 研習證明設定 */
   cert?: CertSettings | null;
+  /** 課程資料（連結與檔案；檔案本身在 resfiles 表）；fid = 檔案 id */
+  res?: (Resource & { fid?: string })[];
+  /** 正在推播的課程資料 */
+  push?: { id: string; at: number } | null;
+  /** 課後複習頁設定（沒有 = 預設：開放 30 天、不公開活動結果） */
+  review?: ReviewSettings;
+  /** 最近一次結束研習的時間 */
+  endedAt?: number | null;
 }
 
 interface ActRow {
@@ -289,6 +307,11 @@ export class RoomDO extends DurableObject<Env> {
     s.exec(`CREATE TABLE IF NOT EXISTS files (
       id TEXT PRIMARY KEY, aid TEXT NOT NULL, pid TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL,
       data BLOB NOT NULL, created_at INTEGER NOT NULL)`);
+    // 課程資料的檔案（PDF、Office、圖片，最大 10 MB）：SQLite 一格放不下，切成 1 MB 一段
+    s.exec(`CREATE TABLE IF NOT EXISTS resfiles (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS resparts (
+      id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part))`);
     // 脈動回饋：每人一筆，蓋掉舊的
     s.exec(`CREATE TABLE IF NOT EXISTS pulse (pid TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 抽籤紀錄
@@ -375,6 +398,8 @@ export class RoomDO extends DurableObject<Env> {
 
   async setStatus(status: SessionStatus): Promise<void> {
     if (!this.meta) return;
+    // 課後複習頁從結束那一刻開始算天數
+    if (status === 'ended' && this.meta.status !== 'ended') this.meta.endedAt = Date.now();
     this.meta.status = status;
     this.saveMeta();
     this.markState();
@@ -837,6 +862,152 @@ export class RoomDO extends DurableObject<Env> {
     return r ? { mime: r.mime, data: r.data } : null;
   }
 
+  /* ---------- 課程資料的檔案 ---------- */
+
+  /** 講師上傳課程資料的檔案；之後用 host.res add 把它加到清單 */
+  async putResFile(
+    name: string,
+    bytes: ArrayBuffer,
+  ): Promise<{ ok: true; id: string; mime: string; size: number } | { ok: false; error: string }> {
+    if (!this.meta) return { ok: false, error: 'not_found' };
+    if (bytes.byteLength > MAX_RES_FILE_BYTES) return { ok: false, error: 'too_large' };
+    const fname = safeFileName(name);
+    const mime = sniffDoc(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)), fname);
+    if (!mime) return { ok: false, error: 'bad_type' };
+    // 上傳了但沒加進清單的檔案：放超過一天就清掉
+    const used = new Set((this.meta.res ?? []).map((r) => r.fid).filter(Boolean));
+    for (const r of this.sql
+      .exec<{ id: string }>(`SELECT id FROM resfiles WHERE created_at < ?`, Date.now() - 86_400_000)
+      .toArray())
+      if (!used.has(r.id)) this.dropResFile(r.id);
+    const total = this.sql.exec<{ n: number | null }>(`SELECT SUM(size) AS n FROM resfiles`).one().n ?? 0;
+    if (total + bytes.byteLength > 200 * 1024 * 1024) return { ok: false, error: 'limit' };
+    const id = randomId(15);
+    const PART = 1024 * 1024;
+    for (let i = 0, n = 0; i < bytes.byteLength; i += PART, n++)
+      this.sql.exec(
+        `INSERT INTO resparts (id, part, data) VALUES (?, ?, ?)`,
+        id,
+        n,
+        bytes.slice(i, Math.min(i + PART, bytes.byteLength)),
+      );
+    this.sql.exec(
+      `INSERT INTO resfiles (id, name, mime, size, created_at) VALUES (?, ?, ?, ?, ?)`,
+      id,
+      fname,
+      mime,
+      bytes.byteLength,
+      Date.now(),
+    );
+    return { ok: true, id, mime, size: bytes.byteLength };
+  }
+
+  /** 下載課程資料的檔案：只給清單裡、學員看得到的（課後才給的要等研習結束） */
+  async getResFile(id: string): Promise<{ name: string; mime: string; data: Uint8Array } | null> {
+    if (!this.meta) return null;
+    const r = (this.meta.res ?? []).find((x) => x.fid === id);
+    if (!r || !this.resVisible(r, 'participant')) return null;
+    const f = this.sql
+      .exec<{ name: string; mime: string; size: number }>(
+        `SELECT name, mime, size FROM resfiles WHERE id = ?`,
+        id,
+      )
+      .toArray()[0];
+    if (!f) return null;
+    const out = new Uint8Array(f.size);
+    let at = 0;
+    for (const p of this.sql.exec<{ data: ArrayBuffer }>(
+      `SELECT data FROM resparts WHERE id = ? ORDER BY part`,
+      id,
+    )) {
+      out.set(new Uint8Array(p.data), at);
+      at += p.data.byteLength;
+    }
+    return { name: f.name, mime: f.mime, data: out };
+  }
+
+  private dropResFile(id: string) {
+    this.sql.exec(`DELETE FROM resparts WHERE id = ?`, id);
+    this.sql.exec(`DELETE FROM resfiles WHERE id = ?`, id);
+  }
+
+  /** 學員看不看得到：現在給的馬上看得到；課後才給的等研習結束 */
+  private resVisible(r: Resource, role: Role): boolean {
+    if (role === 'host') return true;
+    if (role === 'stage') return false;
+    return r.when === 'now' || this.meta!.status !== 'live';
+  }
+
+  private resList(role: Role): Resource[] {
+    return (this.meta!.res ?? []).filter((r) => this.resVisible(r, role)).map(({ fid: _f, ...r }) => r);
+  }
+
+  private pushInfo(): ResPush | null {
+    const p = this.meta!.push;
+    const r = p && (this.meta!.res ?? []).find((x) => x.id === p.id);
+    return p && r ? { id: r.id, title: r.title, kind: r.kind, url: r.url, at: p.at } : null;
+  }
+
+  private reviewSettings(): ReviewSettings {
+    const r = ReviewSettings.parse(this.meta!.review ?? {});
+    return { ...r, acts: r.acts.filter((a) => this.acts.has(a)) };
+  }
+
+  /** 課後複習頁：研習結束且開放中才有；pid = 帶了學員憑證（附上自己的作答） */
+  async review(pid: string | null): Promise<ReviewInfo | 'closed' | null> {
+    const m = this.meta;
+    if (!m) return null;
+    const rv = this.reviewSettings();
+    const until = reviewUntil(m.endedAt, rv.days);
+    if (m.status === 'live' || !rv.on || !until || until < Date.now()) return 'closed';
+    const you = pid ? this.names.get(pid) : undefined;
+    const me = you && !you.blocked ? pid! : null;
+    const att: Attachment = { pid: me ?? 'review', role: 'participant', name: '', watch: null };
+    const counts = this.counts();
+    const pub = new Set(rv.acts);
+    const acts: ReviewActivity[] = [];
+    for (const a of this.sortedActs()) {
+      if (a.status === 'draft' || a.type === 'segment') continue;
+      const isPub = pub.has(a.id);
+      if (!isPub && !me) continue;
+      const view = this.buildView(a.id, att);
+      if (!isPub) {
+        // 不公開的活動：只留下自己的作答
+        const own = (view.items ?? []).filter((x) => (x as { own?: boolean }).own);
+        if (!view.mine && !own.length) continue;
+        if (view.mine && !Object.keys(view.mine).length && !own.length) continue;
+        view.agg = undefined;
+        view.items = view.items ? own : undefined;
+      }
+      // 講師公開的結果：隱藏結果、小測驗答案一律照公布後的樣子給（被隱藏的詞前端會拿掉）
+      if (isPub && ACTIVITY_KIND[a.type] === 'agg') {
+        const agg = this.aggFor(a, { ...att, role: 'host' });
+        view.agg =
+          agg && a.type === 'wordcloud'
+            ? ({
+                ...(agg as { people: number; words: { w: string; n: number; hidden?: boolean }[] }),
+                words: (agg as { words: { w: string; n: number; hidden?: boolean }[] }).words.filter(
+                  (w) => !w.hidden,
+                ),
+              } as Agg)
+            : agg;
+      }
+      // 公開的小測驗照公布後的樣子（含正確答案）；其他照學員平常看到的設定
+      const src = isPub && a.type === 'quiz' ? a : this.publicAct(a);
+      acts.push({ info: this.infoOf(src, counts) as ReviewActivity['info'], view, pub: isPub });
+    }
+    return {
+      sid: m.id,
+      title: m.title,
+      theme: m.theme,
+      mode: m.mode,
+      until,
+      res: this.resList('participant'),
+      acts,
+      you: me ? { name: this.displayName(me), cert: !!this.certSettings()?.on } : null,
+    };
+  }
+
   private fileIn(aid: string, id: string): boolean {
     return this.sql.exec(`SELECT 1 FROM files WHERE id = ? AND aid = ?`, id, aid).toArray().length > 0;
   }
@@ -1111,6 +1282,10 @@ export class RoomDO extends DurableObject<Env> {
           meta.cert = p.cert;
           this.audit(att, 'cert', p.cert.on ? 'on' : 'off');
         }
+        if (p.review) {
+          meta.review = { ...p.review, acts: p.review.acts.filter((a) => this.acts.has(a)) };
+          this.audit(att, 'review', p.review.on ? `on:${p.review.days}` : 'off');
+        }
         if (p.pulse != null) {
           meta.pulse = p.pulse;
           this.pulseDirty = true;
@@ -1321,6 +1496,8 @@ export class RoomDO extends DurableObject<Env> {
       case 'cert.get':
         if (att.role !== 'participant') fail('forbidden');
         return { t: 'ack', op: m.op, cert: this.certFor(att.pid, m.name) };
+      case 'host.res':
+        return this.onRes(att, m);
       case 'host.pickReset':
         this.sql.exec(`DELETE FROM picks`);
         return this.markState();
@@ -1379,6 +1556,82 @@ export class RoomDO extends DurableObject<Env> {
   private async scheduleAlarm(at: number) {
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  private onRes(att: Attachment, m: Extract<ClientOpMessage, { t: 'host.res' }>): ServerMessage | void {
+    const meta = this.meta!;
+    const list = (meta.res ??= []);
+    const find = () => list.find((r) => r.id === m.id) ?? fail('not_found', '找不到這則資料');
+    switch (m.action) {
+      case 'add': {
+        if (list.length >= MAX_RESOURCES) fail('limit', `課程資料最多 ${MAX_RESOURCES} 則`);
+        const id = idFromOp('r', m.op).slice(0, 12);
+        const base = { id, note: m.note ?? '', when: m.when ?? 'now', at: Date.now() } as const;
+        if (m.kind === 'file') {
+          if (!m.file) fail('invalid', '請先選檔案');
+          const f =
+            this.sql
+              .exec<{ name: string; mime: string; size: number }>(
+                `SELECT name, mime, size FROM resfiles WHERE id = ?`,
+                m.file,
+              )
+              .toArray()[0] ?? fail('not_found', '檔案上傳失敗，請重新選一次');
+          list.push({
+            ...base,
+            kind: 'file',
+            title: m.title || f.name,
+            url: `/d/${meta.id}/${m.file}`,
+            name: f.name,
+            size: f.size,
+            mime: f.mime,
+            fid: m.file,
+          });
+        } else {
+          if (!m.url) fail('invalid', '請貼上網址');
+          let title = m.title ?? '';
+          if (!title) title = new URL(m.url!).hostname.replace(/^www\./, '');
+          list.push({ ...base, kind: 'link', title, url: m.url! });
+        }
+        this.audit(att, 'res.add', id);
+        break;
+      }
+      case 'update': {
+        const r = find();
+        if (m.title != null) r.title = m.title || r.name || r.title;
+        if (m.note != null) r.note = m.note;
+        if (m.when) r.when = m.when;
+        if (m.url && r.kind === 'link') r.url = m.url;
+        break;
+      }
+      case 'remove': {
+        const r = find();
+        meta.res = list.filter((x) => x !== r);
+        if (r.fid) this.dropResFile(r.fid);
+        if (meta.push?.id === r.id) meta.push = null;
+        this.audit(att, 'res.remove', r.id);
+        break;
+      }
+      case 'move': {
+        const r = find();
+        const rest = list.filter((x) => x !== r);
+        rest.splice(Math.min(m.to ?? rest.length, rest.length), 0, r);
+        meta.res = rest;
+        break;
+      }
+      case 'push': {
+        const r = find();
+        // 推播就是要給學員：課後才給的改成現在給
+        r.when = 'now';
+        meta.push = { id: r.id, at: Date.now() };
+        this.audit(att, 'res.push', r.id);
+        break;
+      }
+      case 'unpush':
+        meta.push = null;
+        break;
+    }
+    this.saveMeta();
+    return this.markState();
   }
 
   private audit(att: Attachment, action: string, target: string) {
@@ -2382,6 +2635,12 @@ export class RoomDO extends DurableObject<Env> {
       timerLook: this.timerLook(),
       cert: this.certSettings(),
       picks: att.role === 'host' ? this.picksList() : undefined,
+      res: this.resList(att.role),
+      push: this.pushInfo(),
+      review: (() => {
+        const rv = this.reviewSettings();
+        return { ...rv, until: reviewUntil(m.endedAt, rv.days) };
+      })(),
       createdAt: m.createdAt,
     };
   }

@@ -65,6 +65,7 @@ export const t = {
   },
 
   host: {
+    resOpen: '課程資料',
     login: '用 Google 登入',
     loginTitle: '講師登入',
     loginHint: '只有白名單內的 Email 可以登入。',
@@ -331,10 +332,28 @@ export const t = {
     back: '回控制台',
     failed: '投影畫面載入失敗，請重新整理',
   },
+  /** 課程資料：學員與投影看得到的字（講師視窗的字在 res/strings.host.ts，學員不必下載） */
+  res: {
+    button: '資料',
+    sheet: '講師給的資料',
+    none: '講師還沒放資料',
+    from: '講師傳給你',
+    openLink: '打開',
+    download: '下載',
+    later: '稍後也能在「資料」裡找到',
+    close: '知道了',
+    scan: '用手機掃描',
+  },
+  /** 研習結束畫面的「課後複習」入口（複習頁本身的字在 routes/review.strings.ts） */
+  review: {
+    files: '講師給的資料',
+    open: '課後複習',
+    openHint: '看資料、全班成果與你的作答',
+  },
   endSession: {
     open: '結束研習',
     title: '結束研習',
-    intro: '照著下面三步收尾。結束後學員不能再作答，但還可以下載研習證明。',
+    intro: '照著下面四步收尾。結束後學員不能再作答，但還可以下載研習證明、看課後複習頁。',
     step1: '研習證明',
     certOn: '已開放學員下載',
     certOff: '還沒開放（不需要可以跳過）',
@@ -347,6 +366,11 @@ export const t = {
     done: '研習已結束',
     doneHint: '學員還可以在手機上下載研習證明。要繼續上課可以重新開放。',
     reopen: '重新開放',
+    stepRes: '課程資料與回饋表單',
+    resHint: (n: number) =>
+      n ? `已放 ${n} 則。要收回饋表單可以按「推播」。` : '還沒放資料（不需要可以跳過）',
+    resOpen: '打開課程資料',
+    reviewHint: '結束後，學員點同一個加入網址就會看到課後複習頁。',
     thanks: '研習結束，謝謝參與！',
     certHint: '請在手機上下載你的研習證明',
   },

@@ -142,6 +142,88 @@ export const CertResult = z.object({
 });
 export type CertResult = z.infer<typeof CertResult>;
 
+/* ---------- 課程資料與課後複習 ---------- */
+/** 一個場次最多幾則課程資料 */
+export const MAX_RESOURCES = 30;
+/** 課程資料的檔案上限（更大的檔案請放雲端貼連結） */
+export const MAX_RES_FILE_BYTES = 10 * 1024 * 1024;
+/** 現在給 = 學員馬上看得到；課後才給 = 研習結束後才出現 */
+export const RES_WHEN = ['now', 'after'] as const;
+export const ResWhen = z.enum(RES_WHEN);
+/** 只接受 http(s) 網址（擋掉 javascript: 之類） */
+export function isHttpUrl(u: string): boolean {
+  if (!/^https?:\/\/\S+$/i.test(u)) return false;
+  try {
+    const x = new URL(u);
+    return (x.protocol === 'http:' || x.protocol === 'https:') && !!x.hostname;
+  } catch {
+    return false;
+  }
+}
+/** 講師貼的網址：沒打 https:// 就自動補上 */
+export function normalizeUrl(u: string): string {
+  const s = u.trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s;
+}
+export const HttpUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform(normalizeUrl)
+  .refine(isHttpUrl, { message: 'url' });
+/**
+ * 一則課程資料：連結或講師上傳的檔案。
+ * url：連結是原網址；檔案是 /d/:sid/:fid 下載路徑（name 是原始檔名）。
+ */
+export const Resource = z.object({
+  id: z.string(),
+  kind: z.enum(['link', 'file']),
+  title: z.string(),
+  note: z.string().default(''),
+  url: z.string(),
+  when: ResWhen,
+  name: z.string().optional(),
+  size: z.number().int().optional(),
+  mime: z.string().optional(),
+  at: z.number(),
+});
+export type Resource = z.infer<typeof Resource>;
+/**
+ * 課程資料：add / update / remove / move（to = 新位置）；
+ * push = 投影出大 QR 碼、學員手機跳出來（課後才給的會改成現在給）；unpush = 收起。
+ */
+export const HostRes = z.object({
+  t: z.literal('host.res'),
+  op,
+  action: z.enum(['add', 'update', 'remove', 'move', 'push', 'unpush']),
+  id: z.string().min(1).max(24).optional(),
+  kind: z.enum(['link', 'file']).optional(),
+  title: z.string().trim().max(80).optional(),
+  note: z.string().trim().max(200).optional(),
+  url: HttpUrl.optional(),
+  /** 檔案：先用 POST /api/sessions/:id/resfile 上傳拿到的 id */
+  file: fileId.optional(),
+  when: ResWhen.optional(),
+  to: z.number().int().min(0).max(MAX_RESOURCES).optional(),
+});
+/** 課後複習頁：on = 開放；days = 研習結束後開放幾天；acts = 公開結果的活動 */
+export const REVIEW_DAYS = [7, 30, 90, 365] as const;
+export const ReviewSettings = z.object({
+  on: z.boolean().default(true),
+  days: z.number().int().min(1).max(365).default(30),
+  acts: z.array(aid).max(100).default([]),
+});
+export type ReviewSettings = z.infer<typeof ReviewSettings>;
+/** 正在推播的資料（舞台要畫 QR 碼，所以帶網址） */
+export const ResPush = z.object({
+  id: z.string(),
+  title: z.string(),
+  kind: z.enum(['link', 'file']),
+  url: z.string(),
+  at: z.number(),
+});
+export type ResPush = z.infer<typeof ResPush>;
+
 export const SessionPatch = z.object({
   title: z.string().trim().min(1).max(80).optional(),
   theme: ThemeId.optional(),
@@ -161,6 +243,8 @@ export const SessionPatch = z.object({
   spot: z.object({ aid, id: itemId }).nullable().optional(),
   /** 研習證明設定 */
   cert: CertSettings.optional(),
+  /** 課後複習頁設定 */
+  review: ReviewSettings.optional(),
 });
 export type SessionPatch = z.infer<typeof SessionPatch>;
 
@@ -331,6 +415,7 @@ export const ClientMessage = z.discriminatedUnion('t', [
   HostPick,
   HostPickReset,
   HostGroups,
+  HostRes,
   HostTimer,
   HostNext,
   HostCountdown,
@@ -430,6 +515,12 @@ export const SessionState = z.object({
   cert: CertSettings.nullable().default(null),
   /** 抽籤紀錄（只給講師），新的在前 */
   picks: z.array(z.object({ pid: z.string(), name: z.string(), at: z.number() })).optional(),
+  /** 課程資料：講師拿到全部；學員只拿到看得到的（研習結束後全部）；舞台不拿 */
+  res: z.array(Resource).default([]),
+  /** 正在推播的資料 */
+  push: ResPush.nullable().default(null),
+  /** 課後複習頁設定；until = 開放到什麼時候（還沒結束 = null） */
+  review: ReviewSettings.extend({ until: z.number().nullable().default(null) }).prefault({}),
   createdAt: z.number(),
 });
 export type SessionState = z.infer<typeof SessionState>;
@@ -728,6 +819,8 @@ export const JoinInfo = z.object({
   mode: IdentityMode,
   theme: ThemeId,
   open: z.boolean(),
+  /** 研習已結束、課後複習頁開放中 */
+  review: z.boolean().default(false),
 });
 export type JoinInfo = z.infer<typeof JoinInfo>;
 export const JoinReq = z.object({
@@ -782,3 +875,27 @@ export const Report = z.object({
   certs: z.array(CertResult).optional(),
 });
 export type Report = z.infer<typeof Report>;
+
+/**
+ * 課後複習頁（GET /api/review?code=）：研習結束後，不必登入、換手機也能看。
+ * 帶學員憑證（Authorization）時，另外附上自己的作答（mine = true 的活動只給本人）。
+ */
+export const ReviewActivity = z.object({
+  info: ActivityInfo,
+  view: ActivityView,
+  /** 講師公開的結果；false = 只是這位學員自己的作答 */
+  pub: z.boolean(),
+});
+export type ReviewActivity = z.infer<typeof ReviewActivity>;
+export const ReviewInfo = z.object({
+  sid: z.string(),
+  title: z.string(),
+  theme: ThemeId,
+  mode: IdentityMode,
+  until: z.number().nullable(),
+  res: z.array(Resource),
+  acts: z.array(ReviewActivity),
+  /** 有帶憑證：學員的名字，以及能不能下載研習證明 */
+  you: z.object({ name: z.string(), cert: z.boolean() }).nullable(),
+});
+export type ReviewInfo = z.infer<typeof ReviewInfo>;

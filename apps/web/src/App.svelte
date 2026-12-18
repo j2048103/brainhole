@@ -23,6 +23,7 @@
     invite: () => import('./routes/Invite.svelte'),
     help: () => import('./routes/Help.svelte'),
     quickstart: () => import('./routes/QuickStart.svelte'),
+    review: () => import('./routes/Review.svelte'),
   };
 </script>
 
@@ -35,9 +36,10 @@
     {#await lazy[r.name]()}
       <p class="p-8 text-center text-muted">{t.loading}</p>
     {:then m}
-      {@const C = m.default as Component<{ sid?: string; token?: string }>}
+      {@const C = m.default as Component<{ sid?: string; token?: string; code?: string }>}
       {#if r.name === 'host' || r.name === 'stage' || r.name === 'report'}<C sid={r.sid} />
       {:else if r.name === 'invite'}<C token={r.token} />
+      {:else if r.name === 'review'}<C code={r.code} />
       {:else}<C />{/if}
     {:catch}
       <p class="p-8 text-center text-danger">載入失敗，請重新整理</p>

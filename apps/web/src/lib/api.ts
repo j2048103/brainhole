@@ -103,6 +103,23 @@ export async function joinRoom(code: string, name?: string, token?: string) {
   return JoinRes.parse(await call('POST', '/api/join', { code: normalizeJoinCode(code), name, token }));
 }
 
+/** 講師上傳課程資料的檔案（PDF、Office、圖片，10 MB 內） */
+export async function uploadResFile(sid: string, file: File): Promise<{ id: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/sessions/${sid}/resfile?name=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      body: file,
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new ApiError(0, 'network');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? 'error');
+  return data as { id: string };
+}
+
 /* 參與者與舞台憑證存在裝置上，重新整理或斷線重連後身分不變（規格第 2 節） */
 type Stored = { token: string; name?: string; sid?: string };
 const k = (role: 'participant' | 'stage', key: string) => `irs.tok.${role}.${key}`;

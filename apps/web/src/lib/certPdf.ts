@@ -4,9 +4,8 @@
  * 顏色一律讀 app.css 的設計變數，固定用淺色（暖紙）。
  */
 import { DEFAULT_CERT_LAYOUT, type CertPart, type CertResult, type CertSettings } from '@irs/shared';
-import { buildPdf, wrapText } from './pdf';
+import { buildPdf, saveFile, wrapText } from './pdf';
 import { prefs } from './prefs.svelte';
-import { saveFile } from './reportPdf';
 import { t } from './strings';
 
 /** A4 橫式，150 dpi */

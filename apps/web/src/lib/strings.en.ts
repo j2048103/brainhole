@@ -21,6 +21,22 @@ export const en: DeepPartial<typeof t> = {
   joinCodeBad: 'The join code is 6 letters or digits',
   yourName: 'Your name',
   waiting: 'The host will start soon',
+  res: {
+    button: 'Files',
+    sheet: 'From your host',
+    none: 'Nothing shared yet',
+    from: 'Your host shared',
+    openLink: 'Open',
+    download: 'Download',
+    later: 'You can find it later under “Files”',
+    close: 'Got it',
+    scan: 'Scan with your phone',
+  },
+  review: {
+    files: 'From your host',
+    open: 'Review',
+    openHint: 'Files, class results and your answers',
+  },
   endSession: {
     thanks: 'The session has ended. Thank you!',
     certHint: 'Download your certificate on your phone',
