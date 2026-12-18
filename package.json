@@ -1,6 +1,7 @@
 {
   "name": "brainhole",
   "private": true,
+  "license": "UNLICENSED",
   "version": "0.0.0",
   "description": "腦洞 Brainhole（IRS）— 研習即時互動工具",
   "type": "module",
