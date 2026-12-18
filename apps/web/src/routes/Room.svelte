@@ -13,7 +13,7 @@
   import Toggle from '../lib/ui/Toggle.svelte';
   import { dropToken, loadToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
-  import { router } from '../lib/router.svelte';
+  import { link, router } from '../lib/router.svelte';
   import { prefs, type Size } from '../lib/prefs.svelte';
   import { t, statusTone } from '../lib/strings';
   import { ACTIVITY_KIND, activityHeadline } from '@irs/shared';
@@ -26,6 +26,8 @@
   import GroupNotice from '../lib/live/GroupNotice.svelte';
   import CertButton from '../lib/live/CertButton.svelte';
   import BigTimer from '../lib/live/BigTimer.svelte';
+  import ResButton from '../lib/res/ResButton.svelte';
+  import ResList from '../lib/res/ResList.svelte';
 
   let { code: codeProp }: { code: string } = $props();
   const code = untrack(() => codeProp);
@@ -69,7 +71,7 @@
     class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-3 px-4 py-3 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
     <header class="flex items-center gap-2">
-      <Brand size={30} phone={30} />
+      <span class="room-brand min-w-0"><Brand size={30} phone={30} /></span>
       <span class="flex-1"></span>
       <span class="chip flex items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
         ><Icon name="users" />
@@ -94,6 +96,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <GroupNotice {room} />
       {#if act}<CertButton {room} />{/if}
+      {#if room.status === 'open' && room.session?.status === 'live'}<ResButton {room} />{/if}
       {#if room.session?.timer && act?.type !== 'segment'}<BigTimer
           timer={room.session.timer}
           size="chip"
@@ -120,6 +123,24 @@
           <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         {/if}
         {#if room.session?.cert?.on}<div class="mt-4"><CertButton {room} big /></div>{/if}
+        {#if room.session?.status === 'ended'}
+          {#if room.session.res.length}
+            <div class="mt-6 text-left">
+              <h2 class="mb-2 text-[length:var(--fs-body)]">{t.review.files}</h2>
+              <ResList list={room.session.res} />
+            </div>
+          {/if}
+          {#if room.session.review.on && room.session.review.until && room.session.review.until > Date.now()}
+            <a
+              class="mt-4 flex min-h-[var(--tap)] flex-col items-center justify-center rounded-[var(--radius-lg)] border-2 border-primary px-4 py-2 text-primary-ink no-underline"
+              href="/r/{code}"
+              use:link
+              ><b class="flex items-center gap-2"><Icon name="archive" /> {t.review.open}</b><span
+                class="text-[length:var(--fs-small)] text-muted">{t.review.openHint}</span
+              ></a
+            >
+          {/if}
+        {/if}
         <p class="mt-4 text-[length:var(--fs-small)] text-muted">{t.tagline}<br />{t.taglineEn}</p>
       </Card>
     {:else}
@@ -176,6 +197,12 @@
   .act-title {
     font-size: calc(var(--fs-body) * 1.3);
     line-height: 1.35;
+  }
+  /* 窄手機：頁首按鈕多，英文字標先收起來，免得把語言按鈕擠出畫面 */
+  @media (max-width: 420px) {
+    .room-brand :global(.en) {
+      display: none;
+    }
   }
   .aa small {
     font-size: 0.75em;

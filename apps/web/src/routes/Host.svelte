@@ -34,6 +34,7 @@
   import BigTimer from '../lib/live/BigTimer.svelte';
   import EndDialog from '../lib/live/EndDialog.svelte';
   import Present from '../lib/live/Present.svelte';
+  import ResDialog from '../lib/res/ResDialog.svelte';
 
   let picking = $state(false);
   let walling = $state(false);
@@ -41,6 +42,7 @@
   let certing = $state(false);
   let timing = $state(false);
   let ending = $state(false);
+  let resing = $state(false);
   /** 場次設定預設收起（手機切到「場次」分頁時打開） */
   let sessionOpen = $state(false);
   /** 這個分頁全螢幕投影 */
@@ -254,6 +256,13 @@
         <Button variant="secondary" onclick={() => (picking = true)}
           ><Icon name="dice" /> {t.pick.open}</Button
         >
+        <Button variant="secondary" aria-pressed={!!room.session?.push} onclick={() => (resing = true)}
+          ><Icon name="clip" />
+          {t.res.open}{#if room.session?.res.length}<span
+              class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
+              >{room.session.res.length}</span
+            >{/if}</Button
+        >
         <Button
           variant="secondary"
           aria-pressed={room.session?.cert?.on ?? false}
@@ -408,6 +417,7 @@
     <GroupDialog {room} bind:open={grouping} />
     <CertDialog {room} bind:open={certing} />
     <TimerDialog {room} bind:open={timing} />
+    <ResDialog {room} {sid} bind:open={resing} />
     <EndDialog
       {room}
       {sid}
@@ -415,6 +425,10 @@
       oncert={() => {
         ending = false;
         certing = true;
+      }}
+      onres={() => {
+        ending = false;
+        resing = true;
       }}
     />
     <EmoteLayer {room} />
