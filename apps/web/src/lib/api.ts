@@ -4,7 +4,6 @@ import {
   InviteInfo,
   InviteRes,
   Report,
-  ReviewInfo,
   TemplateRow,
   JoinInfo,
   JoinRes,
@@ -102,23 +101,6 @@ export const joinInfo = async (code: string) =>
 
 export async function joinRoom(code: string, name?: string, token?: string) {
   return JoinRes.parse(await call('POST', '/api/join', { code: normalizeJoinCode(code), name, token }));
-}
-
-/** 課後複習頁：有這台裝置的學員憑證就帶上（附上自己的作答） */
-export async function getReview(code: string): Promise<ReviewInfo> {
-  const c = normalizeJoinCode(code);
-  const tok = loadToken('participant', c)?.token;
-  let res: Response;
-  try {
-    res = await fetch(`/api/review?code=${encodeURIComponent(c)}`, {
-      headers: tok ? { authorization: `Bearer ${tok}` } : {},
-    });
-  } catch {
-    throw new ApiError(0, 'network');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? 'error');
-  return ReviewInfo.parse(data);
 }
 
 /** 講師上傳課程資料的檔案（PDF、Office、圖片，10 MB 內） */

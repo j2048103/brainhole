@@ -23,6 +23,7 @@
   import { prefs } from '../lib/prefs.svelte';
   import { link, router } from '../lib/router.svelte';
   import { t } from '../lib/strings';
+  import { rt } from './review.strings';
   import Brand from '../lib/ui/Brand.svelte';
   import Card from '../lib/ui/Card.svelte';
   import Icon from '../lib/ui/Icon.svelte';
@@ -60,9 +61,25 @@
     } as unknown as RoomClient;
   }
 
+  /** 有這台裝置的學員憑證就帶上（附上自己的作答） */
+  async function getReview(c: string): Promise<ReviewInfo> {
+    const tok = api.loadToken('participant', c)?.token;
+    let res: Response;
+    try {
+      res = await fetch(`/api/review?code=${encodeURIComponent(c)}`, {
+        headers: tok ? { authorization: `Bearer ${tok}` } : {},
+      });
+    } catch {
+      throw new api.ApiError(0, 'network');
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new api.ApiError(res.status, (data as { error?: string }).error ?? 'error');
+    return data as ReviewInfo;
+  }
+
   async function load() {
     try {
-      rv = await api.getReview(code);
+      rv = await getReview(code);
       prefs.useSession(rv.theme);
     } catch (e) {
       const c = e instanceof api.ApiError ? e.code : '';
@@ -115,29 +132,29 @@
   {#if err}
     <Card class="py-10 text-center">
       <p class="m-0 text-[length:var(--fs-h2)] font-semibold">
-        {err === 'closed' ? t.review.closed : err === 'notfound' ? t.notFound : t.joinPage.failed}
+        {err === 'closed' ? rt.closed : err === 'notfound' ? t.notFound : t.joinPage.failed}
       </p>
-      {#if err === 'closed'}<p class="mt-2 text-muted">{t.review.closedHint}</p>{/if}
+      {#if err === 'closed'}<p class="mt-2 text-muted">{rt.closedHint}</p>{/if}
       <a class="mt-4 inline-block text-primary-ink underline" href="/" use:link>{t.home}</a>
     </Card>
   {:else if !rv}
-    <p class="text-muted">{t.review.loading}</p>
+    <p class="text-muted">{rt.loading}</p>
   {:else}
     <section class="flex flex-col gap-1">
       <span class="chip tape self-start" style="--tc: var(--c-primary)"
-        ><Icon name="archive" /> {t.review.title}</span
+        ><Icon name="archive" /> {rt.title}</span
       >
       <h1 class="m-0 mt-1 break-words">{rv.title}</h1>
       {#if rv.until}<p class="m-0 text-[length:var(--fs-small)] text-muted">
-          {t.review.until(date(rv.until))}
+          {rt.until(date(rv.until))}
         </p>{/if}
       {#if rv.you}
-        <p class="m-0 mt-2 font-semibold">{t.review.hi(rv.you.name)}</p>
+        <p class="m-0 mt-2 font-semibold">{rt.hi(rv.you.name)}</p>
         {#if rv.you.cert}
           <a
             class="mt-2 flex min-h-[var(--tap)] items-center justify-center gap-2 self-start rounded-full bg-primary px-5 font-bold text-on-primary no-underline"
             href="/room/{code}"
-            use:link><Icon name="award" /> {t.review.cert}</a
+            use:link><Icon name="award" /> {rt.cert}</a
           >
         {/if}
       {/if}
@@ -146,18 +163,18 @@
     <section class="flex flex-col gap-2" aria-labelledby="rv-files">
       <h2 id="rv-files" class="m-0 flex items-center gap-2 text-[length:var(--fs-h2)]">
         <Icon name="clip" />
-        {t.review.files}
+        {rt.files}
       </h2>
       {#if rv.res.length}<ResList list={rv.res} />
-      {:else}<p class="m-0 text-muted">{t.review.noFiles}</p>{/if}
+      {:else}<p class="m-0 text-muted">{rt.noFiles}</p>{/if}
     </section>
 
     {#if mine.length}
       <section class="flex flex-col gap-2" aria-labelledby="rv-mine">
         <h2 id="rv-mine" class="m-0 flex items-center gap-2 text-[length:var(--fs-h2)]">
           <Icon name="pen" />
-          {t.review.mine}
-          <span class="text-[length:var(--fs-small)] font-normal text-muted">{t.review.mineHint}</span>
+          {rt.mine}
+          <span class="text-[length:var(--fs-small)] font-normal text-muted">{rt.mineHint}</span>
         </h2>
         <Card class="max-sm:p-4">
           <ul class="m-0 flex list-none flex-col gap-3 p-0">
@@ -179,7 +196,7 @@
       <section class="flex flex-col gap-3" aria-labelledby="rv-results">
         <h2 id="rv-results" class="m-0 flex items-center gap-2 text-[length:var(--fs-h2)]">
           <Icon name="poll" />
-          {t.review.results}
+          {rt.results}
         </h2>
         {#each pubs as a (a.info.id)}
           {@const act = info(a)}

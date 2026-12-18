@@ -15,6 +15,7 @@
   import * as api from '../api';
   import { ackMessage, type RoomClient } from '../room.svelte';
   import { t } from '../strings';
+  import { rs } from './strings.host';
   import { copyText } from '../util';
   import { qrSvg } from '../qr';
   import { fmtSize, fullUrl, resIcon, resSub } from './res';
@@ -45,8 +46,8 @@
     e.preventDefault();
     err = '';
     if (kind === 'link') {
-      if (!isHttpUrl(normalizeUrl(url))) return void (err = t.res.urlBad);
-    } else if (!file) return void (err = t.res.pick);
+      if (!isHttpUrl(normalizeUrl(url))) return void (err = rs.urlBad);
+    } else if (!file) return void (err = rs.pick);
     busy = true;
     try {
       let fid: string | undefined;
@@ -71,12 +72,12 @@
       const c = e2 instanceof api.ApiError ? e2.code : e2 instanceof Error ? e2.message : '';
       err =
         c === 'too_large'
-          ? t.res.tooBig
+          ? rs.tooBig
           : c === 'bad_type'
-            ? t.res.badType
+            ? rs.badType
             : c && !(e2 instanceof api.ApiError)
               ? c
-              : t.res.failed;
+              : rs.failed;
     } finally {
       busy = false;
     }
@@ -107,36 +108,36 @@
   const dateText = (n: number) => new Date(n).toLocaleDateString('zh-TW');
 </script>
 
-<Dialog bind:open title={t.res.title} wide>
+<Dialog bind:open title={rs.title} wide>
   <div class="flex flex-col gap-5">
-    <p class="m-0 text-muted">{t.res.intro}</p>
+    <p class="m-0 text-muted">{rs.intro}</p>
 
     <form class="addbox flex flex-col gap-3" onsubmit={add}>
       <Seg
-        label={t.res.title}
+        label={rs.title}
         bind:value={kind}
         options={[
-          { value: 'link', label: t.res.link },
-          { value: 'file', label: t.res.file },
+          { value: 'link', label: rs.link },
+          { value: 'file', label: rs.file },
         ]}
       />
       {#if kind === 'link'}
         <Field
-          label={t.res.url}
+          label={rs.url}
           bind:value={url}
-          placeholder={t.res.urlHint}
+          placeholder={rs.urlHint}
           inputmode="url"
           autocomplete="off"
           maxlength={2000}
         />
       {:else}
         <div class="flex flex-col gap-1.5">
-          <span class="font-semibold">{t.res.file}</span>
+          <span class="font-semibold">{rs.file}</span>
           <div class="flex flex-wrap items-center gap-2">
             <Button type="button" variant="secondary" onclick={() => input?.click()}
-              ><Icon name="file" /> {t.res.pick}</Button
+              ><Icon name="file" /> {rs.pick}</Button
             >
-            {#if file}<span class="min-w-0 break-all">{t.res.picked}{file.name}（{fmtSize(file.size)}）</span
+            {#if file}<span class="min-w-0 break-all">{rs.picked}{file.name}（{fmtSize(file.size)}）</span
               >{/if}
           </div>
           <input
@@ -147,37 +148,37 @@
             accept=".pdf,.docx,.pptx,.xlsx,image/png,image/jpeg,image/gif,image/webp"
             onchange={(e) => {
               file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
-              err = file && file.size > 10 * 1024 * 1024 ? t.res.tooBig : '';
+              err = file && file.size > 10 * 1024 * 1024 ? rs.tooBig : '';
             }}
           />
-          <span class="text-[length:var(--fs-small)] text-muted">{t.res.fileHint}</span>
+          <span class="text-[length:var(--fs-small)] text-muted">{rs.fileHint}</span>
         </div>
       {/if}
-      <Field label={t.res.name} bind:value={title} placeholder={t.res.nameHint} maxlength={80} />
+      <Field label={rs.name} bind:value={title} placeholder={rs.nameHint} maxlength={80} />
       <div class="flex flex-col gap-1.5">
-        <span class="font-semibold">{t.res.when}</span>
+        <span class="font-semibold">{rs.when}</span>
         <Seg
-          label={t.res.when}
+          label={rs.when}
           bind:value={when}
           options={[
-            { value: 'now', label: `${t.res.now}・${t.res.nowHint}` },
-            { value: 'after', label: `${t.res.after}・${t.res.afterHint}` },
+            { value: 'now', label: `${rs.now}・${rs.nowHint}` },
+            { value: 'after', label: `${rs.after}・${rs.afterHint}` },
           ]}
         />
       </div>
       {#if err}<p class="m-0 font-semibold text-danger" role="alert"><Icon name="warn" /> {err}</p>{/if}
       <div>
         <Button type="submit" disabled={busy} aria-busy={busy}
-          ><Icon name="plus" /> {busy ? t.res.uploading : t.res.add}</Button
+          ><Icon name="plus" /> {busy ? rs.uploading : rs.add}</Button
         >
       </div>
     </form>
 
-    <section class="flex flex-col gap-2" aria-label={t.res.title}>
+    <section class="flex flex-col gap-2" aria-label={rs.title}>
       {#if !list.length}
-        <p class="m-0 rounded-[var(--radius-lg)] bg-surface-2 px-4 py-3 text-muted">{t.res.empty}</p>
+        <p class="m-0 rounded-[var(--radius-lg)] bg-surface-2 px-4 py-3 text-muted">{rs.empty}</p>
       {:else}
-        <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.res.pushHint}</p>
+        <p class="m-0 text-[length:var(--fs-small)] text-muted">{rs.pushHint}</p>
       {/if}
       {#each list as r, i (r.id)}
         {@const pushing = push?.id === r.id}
@@ -197,27 +198,27 @@
                   ? 'text-ok'
                   : 'text-warn'}"
                 >{pushing
-                  ? '📣 ' + t.res.pushing
+                  ? '📣 ' + rs.pushing
                   : r.when === 'now' || ended
-                    ? t.res.visibleNow
-                    : t.res.visibleAfter}</span
+                    ? rs.visibleNow
+                    : rs.visibleAfter}</span
               >
             </div>
             <Button
               variant={pushing ? 'primary' : 'secondary'}
               onclick={() => act(r, pushing ? 'unpush' : 'push')}
-              ><Icon name="send" /> {pushing ? t.res.unpush : t.res.push}</Button
+              ><Icon name="send" /> {pushing ? rs.unpush : rs.push}</Button
             >
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5">
             <Seg
               small
-              label={t.res.when}
+              label={rs.when}
               value={r.when}
               onchange={(w) => setWhen(r, w)}
               options={[
-                { value: 'now', label: t.res.now },
-                { value: 'after', label: t.res.after },
+                { value: 'now', label: rs.now },
+                { value: 'after', label: rs.after },
               ]}
             />
             <span class="flex-1"></span>
@@ -228,19 +229,19 @@
             >
             <Button
               variant="ghost"
-              aria-label={t.res.copy}
-              onclick={async () => (await copyText(fullUrl(r.url))) && flash(t.res.copied)}
+              aria-label={rs.copy}
+              onclick={async () => (await copyText(fullUrl(r.url))) && flash(rs.copied)}
               ><Icon name="copy" /></Button
             >
             <Button
               variant="ghost"
-              aria-label={t.res.moveUp}
+              aria-label={rs.moveUp}
               disabled={i === 0}
               onclick={() => act(r, 'move', i - 1)}><Icon name="up" /></Button
             >
             <Button
               variant="ghost"
-              aria-label={t.res.remove}
+              aria-label={rs.remove}
               onclick={() => {
                 del = r;
                 delOpen = true;
@@ -256,30 +257,30 @@
     </section>
 
     <section class="review flex flex-col gap-3">
-      <h3 class="m-0 flex items-center gap-2"><Icon name="archive" /> {t.res.reviewTitle}</h3>
+      <h3 class="m-0 flex items-center gap-2"><Icon name="archive" /> {rs.reviewTitle}</h3>
       {#if review}
         <Toggle
-          label={t.res.reviewOn}
-          hint={t.res.reviewHint}
+          label={rs.reviewOn}
+          hint={rs.reviewHint}
           checked={review.on}
           onchange={(v) => setReview({ on: v })}
         />
         {#if review.on}
           <div class="flex flex-col gap-1.5">
-            <span class="font-semibold">{t.res.reviewDays}</span>
+            <span class="font-semibold">{rs.reviewDays}</span>
             <Seg
-              label={t.res.reviewDays}
+              label={rs.reviewDays}
               value={review.days}
               onchange={(d) => setReview({ days: d })}
-              options={REVIEW_DAYS.map((d) => ({ value: d, label: t.res.days(d) }))}
+              options={REVIEW_DAYS.map((d) => ({ value: d, label: rs.days(d) }))}
             />
             <span class="text-[length:var(--fs-small)] text-muted"
-              >{review.until ? t.res.reviewUntil(dateText(review.until)) : t.res.reviewPending}</span
+              >{review.until ? rs.reviewUntil(dateText(review.until)) : rs.reviewPending}</span
             >
           </div>
           <div class="flex flex-col gap-1.5">
-            <span class="font-semibold">{t.res.reviewActs}</span>
-            <span class="text-[length:var(--fs-small)] text-muted">{t.res.reviewActsHint}</span>
+            <span class="font-semibold">{rs.reviewActs}</span>
+            <span class="text-[length:var(--fs-small)] text-muted">{rs.reviewActsHint}</span>
             <div class="flex flex-col">
               {#each pickable as a (a.id)}
                 <label class="flex min-h-11 cursor-pointer items-center gap-3">
@@ -296,7 +297,7 @@
             </div>
           </div>
           <div class="text-[length:var(--fs-small)]">
-            {t.res.reviewLink}：<b class="break-all">{joinUrl}</b>
+            {rs.reviewLink}：<b class="break-all">{joinUrl}</b>
           </div>
         {/if}
       {/if}
@@ -306,8 +307,8 @@
 
 <Confirm
   bind:open={delOpen}
-  title={t.res.remove}
-  message={del ? t.res.removeConfirm(del.title) : ''}
+  title={rs.remove}
+  message={del ? rs.removeConfirm(del.title) : ''}
   onconfirm={async () => {
     if (del) await act(del, 'remove');
     del = null;

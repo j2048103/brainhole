@@ -111,3 +111,15 @@ export function wrapText(measure: (s: string) => number, text: string, maxW: num
   }
   return out;
 }
+
+/** 把產生好的檔案存到裝置（學員下載研習證明也用，所以放這裡，不必載入整份報告程式） */
+export function saveFile(data: Uint8Array, filename: string, type: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename.replace(/[\\/:*?"<>|\r\n]/g, '_');
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}

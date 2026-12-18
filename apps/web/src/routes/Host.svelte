@@ -258,7 +258,7 @@
         >
         <Button variant="secondary" aria-pressed={!!room.session?.push} onclick={() => (resing = true)}
           ><Icon name="clip" />
-          {t.res.open}{#if room.session?.res.length}<span
+          {t.host.resOpen}{#if room.session?.res.length}<span
               class="ml-1 rounded-full bg-primary px-2 text-[length:var(--fs-small)] text-on-primary"
               >{room.session.res.length}</span
             >{/if}</Button

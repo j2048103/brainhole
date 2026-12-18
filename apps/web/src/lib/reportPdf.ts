@@ -22,7 +22,8 @@ import {
 import mascot from '../assets/art/mascot.webp';
 import { boardDataUrl } from '../activities/board/png';
 import { hashIndex, layoutCloud } from './cloud';
-import { buildPdf, wrapText } from './pdf';
+import { buildPdf, saveFile, wrapText } from './pdf';
+export { saveFile };
 import { prefs } from './prefs.svelte';
 import { t } from './strings';
 
@@ -805,17 +806,6 @@ async function render(rep: Report, sid: string): Promise<Uint8Array> {
     jpgs.push(new Uint8Array(await blob.arrayBuffer()));
   }
   return buildPdf(jpgs, `${rep.title} · ${t.report.title}`);
-}
-
-export function saveFile(data: Uint8Array, filename: string, type: string) {
-  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename.replace(/[\\/:*?"<>|\r\n]/g, '_');
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 /** 抓報告資料、產生 PDF、下載 */
