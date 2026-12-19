@@ -58,6 +58,8 @@ const base = {
     titlePlaceholder: '例如：11/28 教師研習',
     option: (i: number) => `選項 ${i}`,
     item: (i: number) => `項目 ${i}`,
+    /** 名單、多個答案之間的分隔 */
+    listSep: '、',
     removeX: (x: string) => `刪除${x}`,
     decrease: '減少',
     increase: '增加',

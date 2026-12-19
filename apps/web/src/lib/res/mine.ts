@@ -1,4 +1,5 @@
 /** 課後複習頁「我的作答」：把自己的答案寫成一句話。 */
+import { t } from '../strings';
 import type {
   ActivityInfo,
   ActivityView,
@@ -16,7 +17,7 @@ export function mineText(info: ActivityInfo, view: ActivityView): string[] {
   switch (info.type) {
     case 'poll': {
       const c = info.config as PollConfig;
-      return m?.choices?.length ? [m.choices.map((i) => c.options[i] ?? '').join('、')] : [];
+      return m?.choices?.length ? [m.choices.map((i) => c.options[i] ?? '').join(t.misc.listSep)] : [];
     }
     case 'scale': {
       const c = info.config as ScaleConfig;
@@ -25,7 +26,7 @@ export function mineText(info: ActivityInfo, view: ActivityView): string[] {
         .filter(Boolean);
     }
     case 'wordcloud':
-      return m?.words?.length ? [m.words.map((w) => w.w).join('、')] : [];
+      return m?.words?.length ? [m.words.map((w) => w.w).join(t.misc.listSep)] : [];
     case 'ranking': {
       const c = info.config as RankingConfig;
       return m?.order?.length ? [m.order.map((i, k) => `${k + 1}. ${c.options[i] ?? ''}`).join('　')] : [];

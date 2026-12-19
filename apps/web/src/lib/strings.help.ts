@@ -19,10 +19,7 @@ export const helpTips = H.helpTips;
 export const helpFaq = H.helpFaq;
 export const quickSteps = H.quickSteps;
 
-/** 已經有英文介面截圖的圖（public/help/en/），其餘先用中文截圖 */
-const EN_IMGS = new Set<string>([]);
-/** 說明截圖的網址 */
-export const helpImg = (name: string) =>
-  lang === 'en' && EN_IMGS.has(name) ? `/help/en/${name}.webp` : `/help/${name}.webp`;
-/** 快速上手 PDF（英文版做好前先給中文版） */
-export const quickPdf = '/help/quickstart-v2.pdf';
+/** 說明截圖的網址：英文版用英文介面拍的截圖（public/help/en/，tools/shots/help-en.mjs 產生） */
+export const helpImg = (name: string) => (lang === 'en' ? `/help/en/${name}.webp` : `/help/${name}.webp`);
+/** 快速上手 PDF（內容改了就換新檔名，避免手機拿到舊快取） */
+export const quickPdf = lang === 'en' ? '/help/quickstart-en-v1.pdf' : '/help/quickstart-v2.pdf';

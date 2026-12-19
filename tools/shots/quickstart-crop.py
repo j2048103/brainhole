@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """「講師快速上手」：把 quickstart.mjs 的截圖裁切、拼成 4:3 的步驟圖 → apps/web/public/help/qs-*.webp
-用法：python3 tools/shots/quickstart-crop.py <截圖資料夾>"""
+用法：python3 tools/shots/quickstart-crop.py <截圖資料夾> [--en]（英文版 → apps/web/public/help/en/）"""
 import json
 import sys
 from PIL import Image, ImageDraw, ImageFilter
@@ -9,7 +9,8 @@ SRC = sys.argv[1]
 W, H = 1200, 900
 DESK = 2  # 桌機截圖 deviceScaleFactor
 STAGE = 1.5
-OUT = 'apps/web/public/help'
+EN = '--en' in sys.argv
+OUT = 'apps/web/public/help/en' if EN else 'apps/web/public/help'
 # 框起來的按鈕位置（quickstart.mjs 寫的），裁切跟著按鈕走，頁首高度改了也不會偏
 BOX = json.load(open(f'{SRC}/meta.json'))
 
@@ -88,7 +89,9 @@ save(c, 3)
 c = canvas(bg)
 stage = load('4-stage')
 c.paste(fit(stage, w=W), (0, 0))
-ins = fit(crop('4-present', BOX['4-present']['x'] - 9, BOX['4-present']['y'] - 10, 132, 125), w=250)
+pb = BOX['4-present']
+pw = max(132, pb['width'] + 24)  # 英文的「Present」按鈕比較寬
+ins = fit(crop('4-present', pb['x'] + pb['width'] / 2 - pw / 2, pb['y'] - 10, pw, 125), w=round(250 * pw / 132))
 paste_card(c, ins, 28, H - ins.height - 28)
 ph = phone('4-join', 500)
 paste_card(c, ph, W - ph.width - 24, H - ph.height - 24, radius=34, border=(40, 36, 34))
@@ -102,5 +105,6 @@ save(c, 5)
 
 # 6 結束研習：三步視窗
 c = canvas(bg)
-c.paste(fit(crop('6-dialog', 270, 105, 900, 675), W, H), (0, 0))
+# 英文的視窗比較高（四個步驟），整個框進來
+c.paste(fit(crop('6-dialog', *((150, 20, 1147, 860) if EN else (270, 105, 900, 675))), W, H), (0, 0))
 save(c, 6)
