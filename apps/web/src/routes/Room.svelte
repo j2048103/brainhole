@@ -80,7 +80,7 @@
       <button
         type="button"
         class="aa min-h-10 min-w-11 rounded-full border-2 border-border bg-surface px-2 font-bold text-text"
-        aria-label="{t.room.fontSize}：{sizes.find(([s]) => s === prefs.size)?.[1] ?? 'A'}"
+        aria-label="{t.room.fontSize}{t.misc.colon}{sizes.find(([s]) => s === prefs.size)?.[1] ?? 'A'}"
         onclick={() => {
           const i = sizes.findIndex(([s]) => s === prefs.size);
           prefs.set({ size: sizes[(i + 1) % sizes.length]![0] });

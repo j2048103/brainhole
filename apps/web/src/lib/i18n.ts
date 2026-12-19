@@ -21,11 +21,14 @@ function detect(): Lang {
 }
 
 export const lang: Lang = detect();
+/** 日期時間的地區格式 */
+export const locale = lang === 'en' ? 'en-US' : 'zh-TW';
 
-function assign(target: Record<string, unknown>, src: Record<string, unknown>) {
+export function assign(target: Record<string, unknown>, src: Record<string, unknown>) {
   for (const [k, v] of Object.entries(src)) {
     const cur = target[k];
-    if (v && typeof v === 'object' && cur && typeof cur === 'object')
+    // 陣列整個換掉（例如題型範本），物件才逐項合併
+    if (v && typeof v === 'object' && !Array.isArray(v) && cur && typeof cur === 'object')
       assign(cur as Record<string, unknown>, v as Record<string, unknown>);
     else if (v !== undefined) target[k] = v;
   }
@@ -37,6 +40,23 @@ export async function applyLang() {
   if (lang !== 'en') return;
   const { en } = await import('./strings.en');
   assign(t as unknown as Record<string, unknown>, en as Record<string, unknown>);
+}
+
+/** 講師端頁面載入前呼叫：補上講師、投影、報告用的字（中文一定載入；選英文再蓋上英文） */
+let hostReady: Promise<void> | null = null;
+export function applyHostLang(): Promise<void> {
+  return (hostReady ??= (async () => {
+    const T = t as unknown as Record<string, unknown>;
+    const { tHost } = await import('../routes/strings.zh.host');
+    assign(T, tHost as Record<string, unknown>);
+    if (lang !== 'en') return;
+    const [{ en }, { enHost }] = await Promise.all([
+      import('./strings.en'),
+      import('../routes/strings.en.host'),
+    ]);
+    assign(T, en as Record<string, unknown>);
+    assign(T, enHost as Record<string, unknown>);
+  })());
 }
 
 export function setLang(l: Lang) {

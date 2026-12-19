@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from '../lib/i18n';
   /**
    * 活動報告（規格第 5 節「PDF 報告」）：每個活動一頁，含題目、結果圖表與白板截圖。
    * 用瀏覽器列印「另存為 PDF」，不需要伺服器產生 PDF。
@@ -105,7 +106,7 @@
       busy = false;
     }
   }
-  const date = (n: number) => new Date(n).toLocaleString('zh-TW');
+  const date = (n: number) => new Date(n).toLocaleString(locale);
 </script>
 
 <main class="report mx-auto flex max-w-4xl flex-col gap-6 px-4 py-6">
@@ -140,7 +141,7 @@
       </p>
       <ol class="m-0 pl-6">
         {#each rep.activities as a (a.info.id)}
-          <li>{t.type[a.info.type]}：{activityHeadline(info(a)) || t.type[a.info.type]}</li>
+          <li>{t.type[a.info.type]}{t.misc.colon}{activityHeadline(info(a)) || t.type[a.info.type]}</li>
         {/each}
       </ol>
     </header>

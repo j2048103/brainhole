@@ -1,3 +1,4 @@
+import { lang } from '../../lib/i18n';
 /** 白板每頁匯出 PNG（在瀏覽器端畫，不經過伺服器）；報告頁也用同一套畫法。 */
 import { BOARD_H, BOARD_W, bgRegions, type BoardObj } from '@irs/shared';
 import { linkLine, noteFont } from './geom';
@@ -82,7 +83,7 @@ async function renderBoard(objs: BoardObj[], frame: FrameLike, sid: string, scal
     for (let x = 50; x < BOARD_W; x += 50) ctx.strokeRect(x, 0, 0, BOARD_H);
     for (let y = 50; y < BOARD_H; y += 50) ctx.strokeRect(0, y, BOARD_W, 0);
   } else if (bg !== 'blank') {
-    for (const r of bgRegions(bg)) {
+    for (const r of bgRegions(bg, lang)) {
       ctx.strokeRect(r.x, r.y, r.w, r.h);
       if (r.label) {
         ctx.fillStyle = css('--c-board-label', '#8a94a0');

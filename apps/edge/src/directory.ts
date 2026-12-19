@@ -6,7 +6,6 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import {
-  BUILTIN_TEMPLATES,
   randomJoinCode,
   type ActivityType,
   type Cohost,
@@ -15,6 +14,7 @@ import {
   type SessionStatus,
   type TemplateRow,
 } from '@irs/shared';
+import { builtinTemplates } from '@irs/shared/en';
 import { randomId } from './token';
 import type { Env } from './env';
 
@@ -186,7 +186,7 @@ export class DirectoryDO extends DurableObject<Env> {
 
   /* ---------- 議程範本 ---------- */
 
-  async listTemplates(teacherId: string): Promise<TemplateRow[]> {
+  async listTemplates(teacherId: string, lang: 'zh' | 'en' = 'zh'): Promise<TemplateRow[]> {
     const own = this.sql
       .exec<{ id: string; name: string; agenda: string; created_at: number }>(
         `SELECT id, name, agenda, created_at FROM templates WHERE teacher_id = ? ORDER BY created_at DESC`,
@@ -204,7 +204,7 @@ export class DirectoryDO extends DurableObject<Env> {
           createdAt: r.created_at,
         };
       });
-    const builtin = BUILTIN_TEMPLATES.map((b) => ({
+    const builtin = builtinTemplates(lang).map((b) => ({
       id: b.id,
       name: b.name,
       count: b.agenda.length,
@@ -215,8 +215,8 @@ export class DirectoryDO extends DurableObject<Env> {
     return [...own, ...builtin];
   }
 
-  async templateAgenda(teacherId: string, id: string): Promise<unknown[] | null> {
-    const b = BUILTIN_TEMPLATES.find((x) => x.id === id);
+  async templateAgenda(teacherId: string, id: string, lang: 'zh' | 'en' = 'zh'): Promise<unknown[] | null> {
+    const b = builtinTemplates(lang).find((x) => x.id === id);
     if (b) return b.agenda;
     const r = this.sql
       .exec<{ agenda: string }>(`SELECT agenda FROM templates WHERE id = ? AND teacher_id = ?`, id, teacherId)

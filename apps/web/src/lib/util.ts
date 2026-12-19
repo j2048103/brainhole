@@ -1,3 +1,4 @@
+import { locale } from './i18n';
 /** 小工具。 */
 export const uid = (n = 12) => {
   const a = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
@@ -62,7 +63,7 @@ export function hostOf(url: string): string {
 }
 
 export const fmtTime = (t: number) =>
-  new Date(t).toLocaleString('zh-TW', {
+  new Date(t).toLocaleString(locale, {
     month: 'numeric',
     day: 'numeric',
     hour: '2-digit',

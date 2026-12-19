@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 對話框：點背景空白處即可關閉，右上角 X 也保留（Winnie 的 PWA 固定設定）。 */
+  import { t } from '../strings';
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';
   let {
@@ -27,7 +28,7 @@
   <div class="body">
     <div class="mb-4 flex items-center justify-between gap-4">
       <h2 id="dlg-title">{title}</h2>
-      <button class="x" aria-label="關閉" onclick={() => (open = false)}><Icon name="x" /></button>
+      <button class="x" aria-label={t.close} onclick={() => (open = false)}><Icon name="x" /></button>
     </div>
     {@render children()}
   </div>

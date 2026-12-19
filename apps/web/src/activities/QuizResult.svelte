@@ -25,7 +25,7 @@
     <div>
       <div class="mb-1 flex items-baseline justify-between gap-3">
         <span class="font-semibold break-words {good ? 'text-ok' : ''}"
-          >{good ? '✓ ' : ''}{String.fromCharCode(65 + i)}. {o || `選項 ${i + 1}`}</span
+          >{good ? '✓ ' : ''}{String.fromCharCode(65 + i)}. {o || t.misc.option(i + 1)}</span
         >
         <b class="shrink-0 tabular-nums">{counts[i] ?? 0}</b>
       </div>

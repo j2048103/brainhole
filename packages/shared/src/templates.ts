@@ -29,12 +29,14 @@ export type AgendaDef = {
 /** 驗證並補齊一份議程；格式不對的活動略過 */
 export function normalizeAgenda(
   defs: unknown[],
+  /** 補齊設定用的預設值（英文介面傳 en.ts 的 defaultConfigFor） */
+  baseFor: (type: ActivityType) => AnyConfig = defaultConfig,
 ): { type: ActivityType; title: string; common: CommonSettings; config: AnyConfig }[] {
   const out: { type: ActivityType; title: string; common: CommonSettings; config: AnyConfig }[] = [];
   for (const raw of defs.slice(0, 100)) {
     const d = AgendaDef.safeParse(raw);
     if (!d.success) continue;
-    const base = defaultConfig(d.data.type) as object;
+    const base = baseFor(d.data.type) as object;
     const config = parseConfig(d.data.type, { ...base, ...(d.data.config as object) });
     if (!config) continue;
     out.push({

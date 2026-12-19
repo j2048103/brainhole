@@ -8,22 +8,28 @@
   import Room from './routes/Room.svelte';
   import NotFound from './routes/NotFound.svelte';
   import { t } from './lib/strings';
+  import { applyHostLang } from './lib/i18n';
   import './lib/prefs.svelte';
 
   const r = $derived(router.route);
   // 講師、舞台、管理頁另外載入，學員手機只下載需要的程式
+  /** 講師端頁面：選英文時先補上講師用的英文字串再載入頁面 */
+  const host =
+    <T,>(f: () => Promise<T>) =>
+    () =>
+      applyHostLang().then(f);
   const lazy = {
-    dashboard: () => import('./routes/Dashboard.svelte'),
-    host: () => import('./routes/Host.svelte'),
-    stage: () => import('./routes/Stage.svelte'),
-    admin: () => import('./routes/Admin.svelte'),
-    guide: () => import('./routes/Guide.svelte'),
-    design: () => import('./routes/Design.svelte'),
-    report: () => import('./routes/Report.svelte'),
-    invite: () => import('./routes/Invite.svelte'),
-    help: () => import('./routes/Help.svelte'),
-    quickstart: () => import('./routes/QuickStart.svelte'),
-    review: () => import('./routes/Review.svelte'),
+    dashboard: host(() => import('./routes/Dashboard.svelte')),
+    host: host(() => import('./routes/Host.svelte')),
+    stage: host(() => import('./routes/Stage.svelte')),
+    admin: host(() => import('./routes/Admin.svelte')),
+    guide: host(() => import('./routes/Guide.svelte')),
+    design: host(() => import('./routes/Design.svelte')),
+    report: host(() => import('./routes/Report.svelte')),
+    invite: host(() => import('./routes/Invite.svelte')),
+    help: host(() => import('./routes/Help.svelte')),
+    quickstart: host(() => import('./routes/QuickStart.svelte')),
+    review: host(() => import('./routes/Review.svelte')),
   };
 </script>
 
@@ -42,7 +48,7 @@
       {:else if r.name === 'review'}<C code={r.code} />
       {:else}<C />{/if}
     {:catch}
-      <p class="p-8 text-center text-danger">載入失敗，請重新整理</p>
+      <p class="p-8 text-center text-danger">{t.misc.loadFailed}</p>
     {/await}
   {/if}
 {/key}

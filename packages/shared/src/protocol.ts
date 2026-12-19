@@ -365,7 +365,9 @@ export const HostTimer = z.object({
   look: TimerLookPatch.optional(),
 });
 /** 下一步：截止目前活動、開放並投影議程的下一個；有預計時間就開始計時 */
-export const HostNext = z.object({ t: z.literal('host.next'), op });
+/** 講師介面語言：伺服器替講師產生的文字（分組名稱、計時標題）用這個語言 */
+const uiLang = z.enum(['zh', 'en']).optional();
+export const HostNext = z.object({ t: z.literal('host.next'), op, lang: uiLang });
 /** 學員取研習證明：name = 證明上的姓名（匿名場次要自己填） */
 export const CertGet = z.object({ t: z.literal('cert.get'), op, name: z.string().trim().max(30).optional() });
 
@@ -386,6 +388,7 @@ export const HostGroups = z.object({
   n: z.number().int().min(2).max(MAX_GROUPS).default(4),
   aid: aid.optional(),
   names: z.array(z.string().trim().min(1).max(20)).max(MAX_GROUPS).optional(),
+  lang: uiLang,
 });
 
 export const ClientMessage = z.discriminatedUnion('t', [
@@ -790,6 +793,8 @@ export const CreateSessionReq = z.object({
   theme: ThemeId.default('blue'),
   /** 從議程範本建立：內建範本是 "b:" 開頭，自己的範本是範本 id */
   template: z.string().max(40).optional(),
+  /** 講師介面語言：內建範本、預設題目用這個語言 */
+  lang: z.enum(['zh', 'en']).optional(),
 });
 export const UpdateSessionReq = z.object({
   title: z.string().trim().min(1).max(80).optional(),
@@ -811,6 +816,8 @@ export const JoinReq = z.object({
   name: z.string().trim().max(30).optional(),
   /** 同一台裝置重新加入：帶上舊憑證就沿用身分 */
   token: z.string().max(2048).optional(),
+  /** 學員介面語言：匿名代號用這個語言 */
+  lang: z.enum(['zh', 'en']).optional(),
 });
 export const JoinRes = z.object({ token: z.string(), pid: z.string(), name: z.string(), sid: z.string() });
 export const TicketRes = z.object({ token: z.string() });

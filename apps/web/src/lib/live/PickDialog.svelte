@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 講師：抽籤。從在線學員隨機抽一位，可排除已抽過的；結果同步到舞台與被抽到的學員。 */
+  import { locale } from '../i18n';
   import type { RoomClient } from '../room.svelte';
   import { ackMessage } from '../room.svelte';
   import { t } from '../strings';
@@ -14,7 +15,7 @@
   let last = $state<{ name: string; left: number } | null>(null);
   const history = $derived(room.session?.picks ?? []);
   const time = (at: number) =>
-    new Date(at).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    new Date(at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 
   async function pick() {
     busy = true;

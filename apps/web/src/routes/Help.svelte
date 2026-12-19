@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 使用說明（講師用）：圖文版，每一步一張截圖＋一兩句話。 */
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Card from '../lib/ui/Card.svelte';
   import { link } from '../lib/router.svelte';
@@ -7,6 +8,7 @@
   import {
     helpActivities,
     helpFaq,
+    helpImg,
     helpIntro,
     helpSteps,
     helpTips,
@@ -69,13 +71,13 @@
   <button
     type="button"
     onclick={() => show(p)}
-    aria-label="{t.help.zoom}：{p.alt}"
+    aria-label="{t.help.zoom}{t.misc.colon}{p.alt}"
     class="zoom block w-full cursor-zoom-in overflow-hidden rounded-xl border border-border bg-surface-2 p-0 {p.phone
       ? 'aspect-[4/3]'
       : 'aspect-video'}"
   >
     <img
-      src="/help/{p.img}.webp"
+      src={helpImg(p.img)}
       alt=""
       loading="lazy"
       decoding="async"
@@ -89,7 +91,10 @@
 <main class="help mx-auto flex min-h-dvh max-w-5xl flex-col gap-8 px-4 py-6">
   <header class="toolbar flex flex-wrap items-center justify-between gap-3">
     <a href="/" use:link class="no-underline"><Brand size={56} /></a>
-    <a href="/host" use:link class="font-semibold text-primary-ink underline">{t.host.mySessions}</a>
+    <span class="flex items-center gap-3"
+      ><a href="/host" use:link class="font-semibold text-primary-ink underline">{t.host.mySessions}</a
+      ><LangSwitch /></span
+    >
   </header>
   <div class="flex flex-col gap-3">
     <h1>{t.help.title}</h1>
@@ -224,7 +229,7 @@
       <div class="flex min-h-0 w-full max-w-6xl flex-1 items-center justify-center gap-2 sm:gap-4">
         <button type="button" class="nav side" aria-label={t.help.prev} onclick={() => go(-1)}>‹</button>
         <img
-          src="/help/{cur.img}.webp"
+          src={helpImg(cur.img)}
           alt={cur.alt}
           draggable="false"
           class="block max-h-full min-h-0 max-w-full min-w-0 rounded-xl object-contain shadow-[var(--shadow)]"

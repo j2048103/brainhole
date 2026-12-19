@@ -1,5 +1,7 @@
 /** 講師「課程資料」視窗的文字（只有講師控制台會載入，不算進學員手機的程式量）。 */
-export const rs = {
+import { lang } from '../i18n';
+
+const zh = {
   open: '課程資料',
   title: '課程資料',
   intro: '上課前、上課中、下課後都能加。貼網址會自動產生 QR 碼，也可以上傳檔案。',
@@ -56,3 +58,68 @@ export const rs = {
   reviewPending: '研習結束後開始計算',
   reviewClosed: '目前沒有開放',
 };
+
+const en: typeof zh = {
+  open: 'Files',
+  title: 'Files',
+  intro:
+    'Add anytime: before, during or after class. Links get a QR code automatically; you can also upload files.',
+  link: 'Link',
+  file: 'File',
+  url: 'URL',
+  urlHint: 'e.g. https://forms.gle/…',
+  urlBad: 'That doesn’t look right. Paste a link starting with http or https.',
+  name: 'Name (optional)',
+  nameHint: 'e.g. Feedback form',
+  note: 'Note (optional)',
+  pick: 'Choose file',
+  picked: 'Chosen: ',
+  fileHint:
+    'PDF, Word, PowerPoint, Excel or images, up to 10 MB. Put bigger files in the cloud and paste a link.',
+  tooBig: 'The file is over 10 MB. Put it in the cloud (e.g. Google Drive) and paste a link.',
+  badType: 'This file type can’t be uploaded. Please use a PDF or an image.',
+  uploading: 'Uploading…',
+  when: 'When participants get it',
+  now: 'Now',
+  after: 'After class',
+  nowHint: 'Visible right away',
+  afterHint: 'Appears after the session ends',
+  add: 'Add',
+  empty: 'Nothing yet. Try handouts, further reading or a feedback form.',
+  push: 'Push',
+  pushing: 'Pushing',
+  unpush: 'Stop pushing',
+  pushHint:
+    'Push shows a big QR code on screen and pops up on phones. After-class items become available now.',
+  remove: 'Delete',
+  removeConfirm: (x: string) => `Delete “${x}”? Participants won’t see it anymore.`,
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  edit: 'Edit',
+  nameEdit: 'Name',
+  noteHint: 'e.g. Homework is on page 3',
+  save: 'Save',
+  cancel: 'Cancel',
+  saved: 'Updated',
+  copy: 'Copy link',
+  copied: 'Copied',
+  visibleNow: 'Visible now',
+  visibleAfter: 'Hidden until after class',
+  count: (n: number) => `${n} item${n === 1 ? '' : 's'}`,
+  failed: 'That didn’t work. Please try again.',
+  reviewTitle: 'After-class review page',
+  reviewOn: 'Open the review page after the session ends',
+  reviewHint:
+    'Participants who open the same join link or QR code land on the review page to see files and downloads. Works on a new phone too.',
+  reviewDays: 'Open for',
+  days: (n: number) => (n >= 365 ? '1 year' : `${n} days`),
+  reviewActs: 'Class results to share (optional)',
+  reviewActsHint:
+    'Checked activities show whole-class results on the review page. Unchecked ones show only each person’s own answers.',
+  reviewLink: 'Review page link',
+  reviewUntil: (d: string) => `Open until ${d}`,
+  reviewPending: 'Starts counting when the session ends',
+  reviewClosed: 'Not open right now',
+};
+
+export const rs = lang === 'en' ? en : zh;

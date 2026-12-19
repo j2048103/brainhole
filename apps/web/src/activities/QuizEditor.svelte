@@ -19,7 +19,7 @@
         type="button"
         role="radio"
         aria-checked={config.correct === i}
-        aria-label="{t.quiz.markCorrect}：選項 {i + 1}"
+        aria-label="{t.quiz.markCorrect}: {t.misc.option(i + 1)}"
         title={t.quiz.markCorrect}
         class="grid h-[var(--tap)] w-[var(--tap)] shrink-0 place-items-center rounded-[var(--radius)] border-2 text-[length:var(--fs-button)] font-bold {config.correct ===
         i

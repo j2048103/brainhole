@@ -34,7 +34,7 @@
   {#each cfg.items as item, i (i)}
     <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
       <legend class="mb-2 text-[length:var(--fs-button)] font-semibold break-words"
-        >{item || `項目 ${i + 1}`}</legend
+        >{item || t.misc.item(i + 1)}</legend
       >
       <div
         class="grid gap-1.5 {cfg.max === 10 ? 'grid-cols-5' : 'grid-cols-5'}"

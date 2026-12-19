@@ -89,8 +89,8 @@
           type="button"
           role="radio"
           aria-checked={s.theme === th.id}
-          aria-label={th.name}
-          title={th.name}
+          aria-label={t.themes[th.id]}
+          title={t.themes[th.id]}
           class="h-11 w-11 rounded-full border-4 {s.theme === th.id ? 'border-text' : 'border-transparent'}"
           style="background:{th.color}"
           onclick={() => send({ theme: th.id })}

@@ -24,7 +24,7 @@
     const a = await room.send({ t: 'cert.get' });
     if (a.ok && a.cert) {
       name = a.cert.name || (room.session?.mode === 'named' ? (room.you?.name ?? '') : '');
-      if (!a.cert.ok) err = a.cert.why ?? '';
+      if (!a.cert.ok) err = t.serverMsg(a.cert.why ?? '');
     }
   }
 
@@ -47,7 +47,7 @@
     if (!a.cert?.ok) {
       busy = false;
       note = '';
-      err = a.cert?.why ?? '';
+      err = t.serverMsg(a.cert?.why ?? '');
       return;
     }
     try {

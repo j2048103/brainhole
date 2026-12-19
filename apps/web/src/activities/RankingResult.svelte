@@ -22,7 +22,7 @@
       <span class="text-[1.3em] font-bold text-primary-ink tabular-nums">{k + 1}</span>
       <div>
         <div class="mb-1 flex items-baseline justify-between gap-3">
-          <span class="font-semibold break-words">{r.o || `選項 ${r.i + 1}`}</span>
+          <span class="font-semibold break-words">{r.o || t.misc.option(r.i + 1)}</span>
           <span class="shrink-0 text-muted tabular-nums"
             >{t.ranking.avg} <b class="text-text">{r.avg?.toFixed(2) ?? '—'}</b></span
           >

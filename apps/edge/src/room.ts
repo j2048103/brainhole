@@ -3,6 +3,7 @@
  * 所有 WebSocket 連到這裡，依序處理訊息、寫入自己的 SQLite、再每 100 毫秒合併廣播。
  * 所有權限判斷都在這裡，前端只是提示。使用 WebSocket Hibernation：沒有訊息時可以休眠。
  */
+import { exportLabels, TYPE_EN } from './exportLabels';
 import { DurableObject } from 'cloudflare:workers';
 import {
   ACTIVITY_KIND,
@@ -487,8 +488,14 @@ export class RoomDO extends DurableObject<Env> {
 
   /* ---------- 匯出 ---------- */
 
+  /** 這次匯出的語言（講師介面選英文時，Excel／CSV 的標題用英文） */
+  private xlang: 'zh' | 'en' = 'zh';
+  private get L() {
+    return exportLabels(this.xlang);
+  }
+
   private displayName(pid: string): string {
-    if (pid.startsWith('host')) return '講師';
+    if (pid.startsWith('host')) return this.L('講師');
     return this.names.get(pid)?.name ?? '';
   }
 
@@ -501,7 +508,15 @@ export class RoomDO extends DurableObject<Env> {
     const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 19);
     if (a.type === 'board') {
       const cfg = a.config as BoardConfig;
-      head('頁', '類型', '文字', '顏色', '作者', '隱藏', '時間');
+      head(
+        this.L('頁'),
+        this.L('類型'),
+        this.L('文字'),
+        this.L('顏色'),
+        this.L('作者'),
+        this.L('隱藏'),
+        this.L('時間'),
+      );
       const objs = this.sql
         .exec<ObjRow & { created_at: number }>(
           `SELECT * FROM board_objects WHERE aid = ? AND kind IN ('note', 'text') ORDER BY frame, created_at`,
@@ -513,11 +528,11 @@ export class RoomDO extends DurableObject<Env> {
         const page = cfg.frames.findIndex((f) => f.id === o.frame) + 1;
         row(
           page,
-          o.kind === 'note' ? '便利貼' : '文字',
+          o.kind === 'note' ? this.L('便利貼') : this.L('文字'),
           d.text ?? '',
           d.color ?? '',
           this.displayName(o.pid),
-          o.hidden ? '是' : '',
+          o.hidden ? this.L('是') : '',
           fmt(o.created_at),
         );
       }
@@ -530,11 +545,11 @@ export class RoomDO extends DurableObject<Env> {
       const cfg = a.config as RankingConfig;
       const all = resp.map((r) => (JSON.parse(r.payload) as { order: number[] }).order);
       const agg = rankAgg(cfg, all);
-      head('選項', '平均名次', ...cfg.options.map((_, i) => `第 ${i + 1} 名人數`));
+      head(this.L('選項'), this.L('平均名次'), ...cfg.options.map((_, i) => this.L.rankCount(i + 1)));
       cfg.options.forEach((o, i) => row(o, agg.avg[i] ?? null, ...agg.dist[i]!));
-      row('作答人數', agg.n);
+      row(this.L('作答人數'), agg.n);
       row();
-      head('時間', '參與者', ...cfg.options.map((_, i) => `第 ${i + 1} 名`));
+      head(this.L('時間'), this.L('參與者'), ...cfg.options.map((_, i) => this.L.rank(i + 1)));
       resp.forEach((r, i) =>
         row(fmt(r.created_at), this.displayName(r.pid), ...all[i]!.map((o) => cfg.options[o] ?? '')),
       );
@@ -544,12 +559,12 @@ export class RoomDO extends DurableObject<Env> {
       if (pts.length) {
         const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
         const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-        head('', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`);
-        row('平均位置', Math.round(mx * 100), Math.round(my * 100));
-        row('作答人數', pts.length);
+        head('', this.L.axis(cfg.xLabel), this.L.axis(cfg.yLabel));
+        row(this.L('平均位置'), Math.round(mx * 100), Math.round(my * 100));
+        row(this.L('作答人數'), pts.length);
         row();
       }
-      head('時間', '參與者', `${cfg.xLabel}（0–100）`, `${cfg.yLabel}（0–100）`);
+      head(this.L('時間'), this.L('參與者'), this.L.axis(cfg.xLabel), this.L.axis(cfg.yLabel));
       resp.forEach((r, i) =>
         row(
           fmt(r.created_at),
@@ -562,19 +577,19 @@ export class RoomDO extends DurableObject<Env> {
       const cfg = a.config as QuizConfig;
       const ch = resp.map((r) => (JSON.parse(r.payload) as { choice: number }).choice);
       const agg = quizAgg(cfg, ch, true);
-      head('選項', '人數', '正確答案');
+      head(this.L('選項'), this.L('人數'), this.L('正確答案'));
       cfg.options.forEach((o, i) => row(o, agg.counts[i] ?? 0, i === cfg.correct ? '✓' : ''));
-      row('作答人數', agg.voters);
-      row('答對人數', agg.right ?? 0);
-      row('答對率', agg.voters ? `${Math.round(((agg.right ?? 0) / agg.voters) * 100)}%` : '—');
+      row(this.L('作答人數'), agg.voters);
+      row(this.L('答對人數'), agg.right ?? 0);
+      row(this.L('答對率'), agg.voters ? `${Math.round(((agg.right ?? 0) / agg.voters) * 100)}%` : '—');
       row();
-      head('時間', '參與者', '選擇', '答對');
+      head(this.L('時間'), this.L('參與者'), this.L('選擇'), this.L('答對'));
       resp.forEach((r, i) =>
         row(
           fmt(r.created_at),
           this.displayName(r.pid),
           cfg.options[ch[i]!] ?? '',
-          ch[i] === cfg.correct ? '是' : '',
+          ch[i] === cfg.correct ? this.L('是') : '',
         ),
       );
     } else if (a.type === 'poll') {
@@ -583,7 +598,7 @@ export class RoomDO extends DurableObject<Env> {
         cfg,
         resp.map((r) => (JSON.parse(r.payload) as { choices: number[] }).choices),
       );
-      head('選項', '票數', '比例');
+      head(this.L('選項'), this.L('票數'), this.L('比例'));
       cfg.options.forEach((o, i) =>
         row(
           o,
@@ -591,18 +606,27 @@ export class RoomDO extends DurableObject<Env> {
           agg.voters ? `${Math.round(((agg.counts[i] ?? 0) / agg.voters) * 100)}%` : '—',
         ),
       );
-      row('投票人數', agg.voters);
+      row(this.L('投票人數'), agg.voters);
       row();
-      head('時間', '參與者', '選擇');
+      head(this.L('時間'), this.L('參與者'), this.L('選擇'));
       for (const r of resp) {
         const ch = (JSON.parse(r.payload) as { choices: number[] }).choices
           .map((c) => cfg.options[c])
-          .join('、');
+          .join(this.L('、'));
         row(fmt(r.created_at), this.displayName(r.pid), ch);
       }
     } else if (a.type === 'gallery') {
       const rt = this.ratingsOf(a.id);
-      head('時間', '參與者', '說明', '平均星數', '評分人數', '圖片', '連結', '隱藏');
+      head(
+        this.L('時間'),
+        this.L('參與者'),
+        this.L('說明'),
+        this.L('平均星數'),
+        this.L('評分人數'),
+        this.L('圖片'),
+        this.L('連結'),
+        this.L('隱藏'),
+      );
       for (const r of resp) {
         const g = JSON.parse(r.payload) as { text: string; img?: string; url?: string };
         const m = [...(rt.get(r.id)?.values() ?? [])];
@@ -614,20 +638,25 @@ export class RoomDO extends DurableObject<Env> {
           m.length,
           g.img ? `/f/${this.meta!.id}/${g.img}` : '',
           g.url ?? '',
-          r.hidden ? '是' : '',
+          r.hidden ? this.L('是') : '',
         );
       }
     } else if (a.type === 'scale') {
       const cfg = a.config as ScaleConfig;
       const all = resp.map((r) => (JSON.parse(r.payload) as { ratings: (number | null)[] }).ratings);
       const agg = scaleAgg(cfg, all);
-      head('項目', '平均', '人數', ...Array.from({ length: cfg.max }, (_, i) => `${i + 1} 分`));
+      head(
+        this.L('項目'),
+        this.L('平均'),
+        this.L('人數'),
+        ...Array.from({ length: cfg.max }, (_, i) => this.L.points(i + 1)),
+      );
       cfg.items.forEach((it, i) => {
         const x = agg.items[i]!;
         row(it, x.avg, x.n, ...x.dist);
       });
       row();
-      head('時間', '參與者', ...cfg.items);
+      head(this.L('時間'), this.L('參與者'), ...cfg.items);
       resp.forEach((r, i) => row(fmt(r.created_at), this.displayName(r.pid), ...all[i]!));
     } else {
       const likes = new Map<string, number>();
@@ -652,22 +681,37 @@ export class RoomDO extends DurableObject<Env> {
           cur.n++;
           tally.set(key, cur);
         }
-        head('詞', '人數', '隱藏');
+        head(this.L('詞'), this.L('人數'), this.L('隱藏'));
         [...tally.entries()]
           .sort((x, y) => y[1].n - x[1].n)
-          .forEach(([k, v]) => row(v.w, v.n, hidden.has(k) ? '是' : ''));
+          .forEach(([k, v]) => row(v.w, v.n, hidden.has(k) ? this.L('是') : ''));
         row();
       }
       head(
         ...(a.type === 'wordcloud'
-          ? ['時間', '參與者', '詞', '隱藏']
+          ? [this.L('時間'), this.L('參與者'), this.L('詞'), this.L('隱藏')]
           : a.type === 'qa'
-            ? ['時間', '參與者', '問題', '贊同', '已回答', '置頂', '隱藏']
-            : ['時間', '參與者', '題目', '回覆', '讚', '隱藏']),
+            ? [
+                this.L('時間'),
+                this.L('參與者'),
+                this.L('問題'),
+                this.L('贊同'),
+                this.L('已回答'),
+                this.L('置頂'),
+                this.L('隱藏'),
+              ]
+            : [
+                this.L('時間'),
+                this.L('參與者'),
+                this.L('題目'),
+                this.L('回覆'),
+                this.L('讚'),
+                this.L('隱藏'),
+              ]),
       );
       for (const r of resp) {
         const p = JSON.parse(r.payload) as { text?: string; w?: string; prompt?: string };
-        const hid = r.hidden ? '是' : '';
+        const hid = r.hidden ? this.L('是') : '';
         if (a.type === 'wordcloud') row(fmt(r.created_at), this.displayName(r.pid), p.w ?? '', hid);
         else if (a.type === 'qa')
           row(
@@ -676,8 +720,8 @@ export class RoomDO extends DurableObject<Env> {
             (a.config as QaConfig).anonymous === true ? '' : this.displayName(r.pid),
             p.text ?? '',
             likes.get(r.id) ?? 0,
-            r.answered ? '是' : '',
-            r.pinned ? '是' : '',
+            r.answered ? this.L('是') : '',
+            r.pinned ? this.L('是') : '',
             hid,
           );
         else
@@ -695,14 +739,15 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** 每個活動一份 CSV；沒指定活動就整場合併成一份 */
-  async exportCsv(aid?: string): Promise<{ filename: string; csv: string } | null> {
+  async exportCsv(aid?: string, lang: 'zh' | 'en' = 'zh'): Promise<{ filename: string; csv: string } | null> {
     if (!this.meta) return null;
+    this.xlang = lang;
     const list = aid ? [this.acts.get(aid)].filter((a): a is ActRow => !!a) : this.sortedActs();
     if (aid && !list.length) return null;
     const rows: XCell[][] = [];
     list.forEach((a, i) => {
       if (i) rows.push([]);
-      rows.push([`#${i + 1} ${typeLabel(a.type)}`, activityHeadline(a)]);
+      rows.push([`#${i + 1} ${typeLabel(a.type, this.xlang)}`, activityHeadline(a)]);
       for (const r of this.activityRows(a)) rows.push(r.cells);
     });
     const base = aid ? `${this.meta.title}-${idx(list[0]!, this.sortedActs())}` : this.meta.title;
@@ -710,33 +755,45 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** 整場 Excel：第一頁總覽、第二頁參與者，之後每個活動一頁 */
-  async exportXlsx(): Promise<{ filename: string; data: Uint8Array } | null> {
+  async exportXlsx(lang: 'zh' | 'en' = 'zh'): Promise<{ filename: string; data: Uint8Array } | null> {
     if (!this.meta) return null;
+    this.xlang = lang;
     const fmt = (t: number) => new Date(t + 8 * 3600_000).toISOString().replace('T', ' ').slice(0, 16);
     const acts = this.sortedActs();
     const counts = this.counts();
     const status: Record<string, string> = {
-      draft: '草稿',
-      open: '開放作答',
-      closed: '已截止',
-      revealed: '已公布',
+      draft: this.L('草稿'),
+      open: this.L('開放作答'),
+      closed: this.L('已截止'),
+      revealed: this.L('已公布'),
     };
     const overview: XRow[] = [
       { cells: [this.meta.title], style: 'title' },
-      { cells: ['建立時間', fmt(this.meta.createdAt)] },
-      { cells: ['匯出時間', fmt(Date.now())] },
-      { cells: ['參與人數', this.names.size] },
-      { cells: ['身分', this.meta.mode === 'named' ? '實名' : '匿名'] },
+      { cells: [this.L('建立時間'), fmt(this.meta.createdAt)] },
+      { cells: [this.L('匯出時間'), fmt(Date.now())] },
+      { cells: [this.L('參與人數'), this.names.size] },
+      { cells: [this.L('身分'), this.meta.mode === 'named' ? this.L('實名') : this.L('匿名')] },
       { cells: [] },
-      { cells: ['#', '類型', '題目', '狀態', '參與／物件數', '工作表'], style: 'head' },
+      {
+        cells: [
+          '#',
+          this.L('類型'),
+          this.L('題目'),
+          this.L('狀態'),
+          this.L('參與／物件數'),
+          this.L('工作表'),
+        ],
+        style: 'head',
+      },
     ];
-    const sheetTitle = (a: ActRow, i: number) => `${i + 1} ${typeLabel(a.type)} ${activityHeadline(a)}`;
-    const names = sheetNames(['總覽', '參與者', ...acts.map(sheetTitle)]);
+    const sheetTitle = (a: ActRow, i: number) =>
+      `${i + 1} ${typeLabel(a.type, this.xlang)} ${activityHeadline(a)}`;
+    const names = sheetNames([this.L('總覽'), this.L.people, ...acts.map(sheetTitle)]);
     acts.forEach((a, i) =>
       overview.push({
         cells: [
           i + 1,
-          typeLabel(a.type),
+          typeLabel(a.type, this.xlang),
           activityHeadline(a),
           status[a.status] ?? a.status,
           counts.get(a.id) ?? 0,
@@ -754,15 +811,30 @@ export class RoomDO extends DurableObject<Env> {
     ))
       per.set(r.pid, (per.get(r.pid) ?? 0) + r.n);
     const people: XRow[] = [
-      { cells: ['參與者'], style: 'title' },
-      { cells: ['名稱', '加入時間', '最後活動', '作答與貼文數', '已封鎖'], style: 'head' },
+      { cells: [this.L.people], style: 'title' },
+      {
+        cells: [
+          this.L('名稱'),
+          this.L('加入時間'),
+          this.L('最後活動'),
+          this.L('作答與貼文數'),
+          this.L('已封鎖'),
+        ],
+        style: 'head',
+      },
       ...this.sql
         .exec<{ pid: string; name: string; blocked: number; first_at: number; last_at: number }>(
           `SELECT * FROM participants ORDER BY first_at`,
         )
         .toArray()
         .map((p) => ({
-          cells: [p.name, fmt(p.first_at), fmt(p.last_at), per.get(p.pid) ?? 0, p.blocked ? '是' : ''],
+          cells: [
+            p.name,
+            fmt(p.first_at),
+            fmt(p.last_at),
+            per.get(p.pid) ?? 0,
+            p.blocked ? this.L('是') : '',
+          ],
         })),
     ];
     const sheets: XSheet[] = [
@@ -772,7 +844,9 @@ export class RoomDO extends DurableObject<Env> {
         name: names[i + 2]!,
         rows: [
           {
-            cells: [`#${i + 1} ${typeLabel(a.type)}：${activityHeadline(a) || typeLabel(a.type)}`],
+            cells: [
+              `#${i + 1} ${typeLabel(a.type, this.xlang)}${this.L.colon}${activityHeadline(a) || typeLabel(a.type, this.xlang)}`,
+            ],
             style: 'title' as const,
           },
           { cells: [] },
@@ -1505,7 +1579,7 @@ export class RoomDO extends DurableObject<Env> {
       case 'host.timer':
         return this.onTimer(m);
       case 'host.next':
-        return this.onNext(att, m.op);
+        return this.onNext(att, m.op, m.lang);
       case 'cert.get':
         if (att.role !== 'participant') fail('forbidden');
         return { t: 'ack', op: m.op, cert: this.certFor(att.pid, m.name) };
@@ -2347,7 +2421,10 @@ export class RoomDO extends DurableObject<Env> {
     if (!m) this.editing.set(aid, (m = new Map()));
     for (const [k, e] of m) if (e.ws === ws) m.delete(k);
     if (id)
-      m.set(id, { name: att.role === 'host' ? '講師' : (this.names.get(att.pid)?.name ?? att.name), ws });
+      m.set(id, {
+        name: att.role === 'host' ? att.name || '講師' : (this.names.get(att.pid)?.name ?? att.name),
+        ws,
+      });
     this.editingDirty.add(aid);
     this.scheduleFlush();
   }
@@ -2512,7 +2589,7 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** 下一步：截止目前活動，開放並投影下一個；有預計時間就開始大計時器 */
-  private onNext(att: Attachment, op: string): ServerMessage {
+  private onNext(att: Attachment, op: string, lang?: 'zh' | 'en'): ServerMessage {
     const meta = this.meta!;
     const list = this.sortedActs();
     const i = meta.current ? list.findIndex((a) => a.id === meta.current) : -1;
@@ -2530,7 +2607,7 @@ export class RoomDO extends DurableObject<Env> {
     if (next.status === 'draft') this.setActStatus(next, 'open', att.pid);
     meta.current = next.id;
     if (next.common.plan > 0)
-      this.startTimer(next.common.plan * 60, activityHeadline(next) || typeLabel(next.type));
+      this.startTimer(next.common.plan * 60, activityHeadline(next) || typeLabel(next.type, lang));
     this.saveMeta();
     this.audit(att, 'next', next.id);
     this.markState();
@@ -2570,8 +2647,8 @@ export class RoomDO extends DurableObject<Env> {
       const r = makeGroups(online, m.n, m.by, answers);
       const names =
         m.by === 'answer' && r.keys.length
-          ? r.keys.map((k) => (options[k] ?? '').slice(0, 20) || `第 ${k + 1} 組`)
-          : Array.from({ length: r.n }, (_, i) => `第 ${i + 1} 組`);
+          ? r.keys.map((k) => (options[k] ?? '').slice(0, 20) || groupLabel(k, m.lang))
+          : Array.from({ length: r.n }, (_, i) => groupLabel(i, m.lang));
       meta.groups = { names, of: Object.fromEntries(r.of), show: meta.groups?.show ?? false, at: Date.now() };
     }
     if (meta.groups) meta.groups.at = Date.now();
@@ -3225,7 +3302,12 @@ export class RoomDO extends DurableObject<Env> {
   }
 }
 
-function typeLabel(t: ActivityType): string {
+/** 分組預設名稱 */
+function groupLabel(i: number, lang?: 'zh' | 'en'): string {
+  return lang === 'en' ? `Group ${i + 1}` : `第 ${i + 1} 組`;
+}
+function typeLabel(t: ActivityType, lang: 'zh' | 'en' = 'zh'): string {
+  if (lang === 'en') return TYPE_EN[t];
   return {
     poll: '投票',
     wordcloud: '文字雲',

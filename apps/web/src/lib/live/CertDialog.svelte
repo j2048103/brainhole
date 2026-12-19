@@ -19,8 +19,7 @@
 
   let { room, open = $bindable(false) }: { room: RoomClient; open?: boolean } = $props();
   const today = () => {
-    const d = new Date();
-    return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    return t.misc.date(new Date());
   };
   let f = $state<CertSettings>(CertSettings.parse({}));
   let uploading = $state(false);

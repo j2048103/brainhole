@@ -6,7 +6,7 @@
 
 <main class="grid min-h-dvh place-items-center p-8 text-center">
   <div class="flex flex-col items-center gap-4">
-    <h1>找不到這個頁面</h1>
+    <h1>{t.misc.pageNotFound}</h1>
     <Button onclick={() => router.go('/')}>{t.home}</Button>
   </div>
 </main>
