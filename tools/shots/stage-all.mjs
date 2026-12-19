@@ -166,7 +166,7 @@ for (const [type, config, ans] of ACTS) {
         : null;
     }),
   );
-  if (type === 'quiz') await host.op({ t: 'host.reveal', aid: a.id, reveal: true }).catch(() => {});
+  if (type === 'quiz') await host.op({ t: 'host.status', aid: a.id, status: 'revealed' }).catch(() => {});
   await sleep(1500);
   for (const [k, [name]] of sizes.entries())
     await pages[k].screenshot({ path: `${OUT}/${type}-${name}.png` });

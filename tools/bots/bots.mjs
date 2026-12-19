@@ -113,7 +113,10 @@ class Bot {
       const timer = setTimeout(() => reject(new Error(`${this.name} timeout`)), 15000);
       ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: V }));
       ws.onerror = () => {};
-      ws.onclose = () => clearTimeout(timer);
+      ws.onclose = (e) => {
+        clearTimeout(timer);
+        this.closeCode = e.code;
+      };
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
         const now = performance.now();
@@ -773,10 +776,17 @@ async function main() {
         cohosts.length === 1,
       `沒邀請不能登入 ${noInvite.status}；用邀請登入 ${login.status}；可以操作活動：${coCan ? '是' : '否'}；刪除場次 ${coDel.status}；自己開場次 ${coCreate.status}`,
     );
-    coHost.close();
     await api('DELETE', `/api/sessions/${s.id}/cohosts`, { id: cohosts[0]?.id });
     const afterRemove = await coApi('GET', '/api/sessions');
-    check('移除共同講師', afterRemove.status === 403, `移除後再呼叫 API：${afterRemove.status}`);
+    // 已開著的主控台也要立刻斷線，不能繼續操作
+    await waitFor(() => coHost.closeCode != null, 3000);
+    const coKicked = coHost.closeCode;
+    coHost.close();
+    check(
+      '移除共同講師',
+      afterRemove.status === 403 && coKicked === 4001,
+      `移除後再呼叫 API：${afterRemove.status}；已開著的主控台連線關閉碼：${coKicked ?? '沒斷線'}`,
+    );
 
     // 14b. 擁有者在白名單頁刪除講師與所有資料（講師自己不能刪帳號）
     const PURGE = 'purge-' + rid(6).toLowerCase() + '@example.com';
@@ -1426,6 +1436,24 @@ async function main() {
       rep2.cert?.org === '壓測主辦單位' &&
       afterEnd === 'ok',
     `未開放時：${early.cert?.why}；完成回饋 ${half.length} 人 → 可取 ${okN} 人；字號不重複 ${nos.size}/${N}；講師報告名單可取 ${repOk} 人；講師自己取：${/forbidden/.test(hostCert) ? '被拒絕' : hostCert}；場次結束後學員仍可取：${afterEnd}`,
+  );
+
+  // 封鎖：學員立刻被踢出；重新整理（拿原本的憑證重連）也收到「已封鎖」而不是一直重連
+  const blockee = bots[N - 1];
+  const blockeePid = blockee.state?.you?.pid;
+  await host.op({ t: 'host.block', pid: blockeePid, blocked: true }).catch(() => {});
+  await waitFor(() => blockee.closeCode != null, 3000);
+  const rejoin = await new Promise((resolve) => {
+    const ws = new WebSocket(`${WS_BASE}/ws?token=${encodeURIComponent(joins[N - 1].token)}`);
+    let bye = '';
+    ws.onmessage = (e) => (bye = JSON.parse(e.data).reason ?? bye);
+    ws.onclose = (e) => resolve(`${e.code}${bye ? ' ' + bye : ''}`);
+    setTimeout(() => resolve('timeout'), 5000);
+  });
+  check(
+    '封鎖學員',
+    blockee.closeCode === 4003 && rejoin === '4003 blocked',
+    `封鎖時連線關閉碼 ${blockee.closeCode ?? '沒斷線'}；重新整理後 ${rejoin}`,
   );
 
   bots.forEach((b) => b.close());
