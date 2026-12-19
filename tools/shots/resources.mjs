@@ -236,6 +236,15 @@ await hp
 await sleep(600);
 await snap(hp, 'host-res');
 const dlg = hp.locator('dialog[open] .body');
+// 資料清單：每則的推播、現在給／課後才給、QR、複製、修改、上下移、刪除
+await dlg.evaluate((el) => {
+  const sec = el.querySelector('section');
+  el.parentElement.scrollTop = sec.offsetTop - 40;
+});
+await hp.getByRole('button', { name: '修改', exact: true }).nth(1).click();
+await sleep(400);
+await snap(hp, 'host-res-list');
+await hp.getByRole('button', { name: '取消' }).click();
 await dlg.evaluate((el) => (el.parentElement.scrollTop = 99999));
 await sleep(300);
 await snap(hp, 'host-review');
