@@ -928,7 +928,7 @@
   });
 </script>
 
-<div class="board-wrap flex flex-col gap-2 {stage ? 'h-full' : ''}">
+<div class="board-wrap no-select flex flex-col gap-2 {stage ? 'h-full' : ''}">
   {#if !stage}
     <!-- 工具列 -->
     <div class="toolbar flex flex-wrap items-center gap-1" role="toolbar" aria-label="白板工具">
@@ -1201,7 +1201,7 @@
                 <path
                   d="M{ln.x1} {ln.y1}L{ln.x2} {ln.y2}{arrowHead(ln.x1, ln.y1, ln.x2, ln.y2)}"
                   fill="none"
-                  stroke={sel ? 'var(--c-focus)' : (l.color ?? 'var(--c-ink)')}
+                  style:stroke={sel ? 'var(--c-focus)' : (l.color ?? 'var(--c-ink)')}
                   stroke-width={sel ? 6 : 4}
                   stroke-linecap="round"
                 />
@@ -1258,7 +1258,7 @@
                 <path
                   d={pathD(o.points)}
                   fill="none"
-                  stroke={o.color ?? 'var(--c-ink)'}
+                  style:stroke={o.color ?? 'var(--c-ink)'}
                   stroke-width={o.sw ?? 5}
                   stroke-linecap="round"
                   stroke-linejoin="round"
@@ -1274,7 +1274,7 @@
                       L * Math.sin(a - 0.45)}M{p[2]} {p[3]}L{p[2]! - L * Math.cos(a + 0.45)} {p[3]! -
                       L * Math.sin(a + 0.45)}"
                     fill="none"
-                    stroke={o.color ?? 'var(--c-ink)'}
+                    style:stroke={o.color ?? 'var(--c-ink)'}
                     stroke-width={o.sw ?? 5}
                     stroke-linecap="round"
                     class="hit"
@@ -1287,7 +1287,7 @@
                   rx={Math.max(1, b.w / 2 - 3)}
                   ry={Math.max(1, b.h / 2 - 3)}
                   fill="none"
-                  stroke={o.color ?? 'var(--c-ink)'}
+                  style:stroke={o.color ?? 'var(--c-ink)'}
                   stroke-width={o.sw ?? 5}
                   class="hit"
                 />
@@ -1298,7 +1298,7 @@
                   width={Math.max(1, b.w - 5)}
                   height={Math.max(1, b.h - 5)}
                   fill="none"
-                  stroke={o.color ?? 'var(--c-ink)'}
+                  style:stroke={o.color ?? 'var(--c-ink)'}
                   stroke-width={o.sw ?? 5}
                   class="hit"
                 />
@@ -1320,7 +1320,7 @@
           <path
             d={pathD(drawPts)}
             fill="none"
-            stroke={ink}
+            style:stroke={ink}
             stroke-width={tool === 'hl' ? 24 : 5}
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -1346,7 +1346,7 @@
               y1={sb.y1}
               x2={sb.x2}
               y2={sb.y2}
-              stroke={ink}
+              style:stroke={ink}
               stroke-width="5"
               stroke-linecap="round"
             />
@@ -1357,7 +1357,7 @@
               rx={Math.abs(sb.x2 - sb.x1) / 2}
               ry={Math.abs(sb.y2 - sb.y1) / 2}
               fill="none"
-              stroke={ink}
+              style:stroke={ink}
               stroke-width="5"
             />
           {:else}
@@ -1367,7 +1367,7 @@
               width={Math.abs(sb.x2 - sb.x1)}
               height={Math.abs(sb.y2 - sb.y1)}
               fill="none"
-              stroke={ink}
+              style:stroke={ink}
               stroke-width="5"
             />
           {/if}

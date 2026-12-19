@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOARD_H,
+  GallerySubmit,
   BOARD_W,
   JOIN_ALPHABET,
   NOTE_TEXT_MAX,
@@ -252,5 +253,20 @@ describe('計時器樣式', () => {
     expect(TimerLook.parse({ style: 'city' }).style).toBe('city');
     expect(TimerLook.parse({}).style).toBe('ring');
     expect(TimerLookPatch.parse({}).style).toBeUndefined();
+  });
+});
+
+describe('作品牆送出（照片或連結）', () => {
+  const id = 'abcdefghijklmnop';
+  it('照片、連結、照片配連結都可以', () => {
+    expect(GallerySubmit.safeParse({ img: id, thumb: id }).success).toBe(true);
+    const l = GallerySubmit.safeParse({ url: 'padlet.com/x', text: '作品' });
+    expect(l.success && l.data.url).toBe('https://padlet.com/x');
+    expect(GallerySubmit.safeParse({ img: id, thumb: id, url: 'https://canva.com/a' }).success).toBe(true);
+  });
+  it('什麼都沒有、只有一半照片、壞網址都不行', () => {
+    expect(GallerySubmit.safeParse({ text: '空的' }).success).toBe(false);
+    expect(GallerySubmit.safeParse({ img: id, url: 'https://a.tw' }).success).toBe(false);
+    expect(GallerySubmit.safeParse({ url: 'javascript:alert(1)' }).success).toBe(false);
   });
 });

@@ -65,6 +65,10 @@ export const guideStages = [
     text: '研習證明與成果報告：學員完成回饋後自己下載證明，講師一次下載全班，報告附成果摘要',
   },
   { tag: '研習工具 5', text: '作品牆：學員拍照上傳學習單或作品，投影成作品牆，互相給星星' },
+  {
+    tag: '優化',
+    text: '圓環圖在 iPhone 也分色、講義可修改與排序、內容可複製、可改課程名稱、作品牆可貼連結',
+  },
 ];
 
 export const guideKeysIntro =

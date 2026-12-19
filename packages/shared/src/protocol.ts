@@ -15,6 +15,7 @@ import {
   ActivityType,
   CommonSettings,
   IdentityMode,
+  HttpUrl,
   ThemeId,
   fileId,
 } from './activities';
@@ -150,27 +151,6 @@ export const MAX_RES_FILE_BYTES = 10 * 1024 * 1024;
 /** 現在給 = 學員馬上看得到；課後才給 = 研習結束後才出現 */
 export const RES_WHEN = ['now', 'after'] as const;
 export const ResWhen = z.enum(RES_WHEN);
-/** 只接受 http(s) 網址（擋掉 javascript: 之類） */
-export function isHttpUrl(u: string): boolean {
-  if (!/^https?:\/\/\S+$/i.test(u)) return false;
-  try {
-    const x = new URL(u);
-    return (x.protocol === 'http:' || x.protocol === 'https:') && !!x.hostname;
-  } catch {
-    return false;
-  }
-}
-/** 講師貼的網址：沒打 https:// 就自動補上 */
-export function normalizeUrl(u: string): string {
-  const s = u.trim();
-  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s;
-}
-export const HttpUrl = z
-  .string()
-  .trim()
-  .max(2000)
-  .transform(normalizeUrl)
-  .refine(isHttpUrl, { message: 'url' });
 /**
  * 一則課程資料：連結或講師上傳的檔案。
  * url：連結是原網址；檔案是 /d/:sid/:fid 下載路徑（name 是原始檔名）。
@@ -482,6 +462,8 @@ export const SessionState = z.object({
       at: z.number(),
       /** 作品牆：放大的作品圖片 */
       img: z.string().optional(),
+      /** 作品牆：作品連結 */
+      url: z.string().optional(),
       name: z.string().optional(),
     })
     .nullable()
@@ -594,8 +576,9 @@ export const TextItem = z.object({
   pinned: z.boolean(),
   answered: z.boolean(),
   at: z.number(),
-  /** 作品牆：圖片網址（原圖、縮圖）、平均星數、評分人數、自己給的星數 */
+  /** 作品牆：圖片網址（原圖、縮圖）、作品連結、平均星數、評分人數、自己給的星數 */
   img: z.string().optional(),
+  url: z.string().optional(),
   thumb: z.string().optional(),
   stars: z.number().optional(),
   votes: z.number().int().optional(),

@@ -26,6 +26,7 @@ import { buildPdf, saveFile, wrapText } from './pdf';
 export { saveFile };
 import { prefs } from './prefs.svelte';
 import { t } from './strings';
+import { hostOf } from './util';
 
 /** A4 直式，150 dpi */
 const W = 1240;
@@ -436,19 +437,24 @@ function wordcloud(d: Doc, agg: WordAgg) {
 /** 作品牆：縮圖三欄，下面寫說明、作者與星星（依星星多到少） */
 async function gallery(d: Doc, items: TextItem[]) {
   const list = items
-    .filter((x) => !x.hidden && x.thumb)
+    .filter((x) => !x.hidden && (x.thumb || x.url))
     .sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || a.at - b.at);
   if (!list.length) return empty(d);
   const cols = 3;
   const gap = 28;
   const w = (CW - gap * (cols - 1)) / cols;
   const ih = Math.round((w * 3) / 4);
-  const imgs = await Promise.all(list.map((x) => loadImg(x.thumb!)));
+  const imgs = await Promise.all(list.map((x) => (x.thumb ? loadImg(x.thumb) : Promise.resolve(null))));
   const c = d.ctx;
   for (let i = 0; i < list.length; i += cols) {
     const row = list.slice(i, i + cols);
     const texts = row.map((it) => d.lines(it.text, 22, w - 8).slice(0, 2));
-    const h = ih + 16 + Math.max(...texts.map((x) => x.length)) * 32 + 36;
+    const h =
+      ih +
+      16 +
+      Math.max(...texts.map((x) => x.length)) * 32 +
+      36 +
+      (row.some((x) => x.url && x.thumb) ? 32 : 0);
     d.ensure(h + gap);
     row.forEach((it, j) => {
       const x = M + j * (w + gap);
@@ -465,6 +471,14 @@ async function gallery(d: Doc, items: TextItem[]) {
         d.ctx.clip();
         d.ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, d.y, w, ih);
         d.ctx.restore();
+      } else if (it.url) {
+        // 只有連結的作品：格子裡寫網域
+        d.round(x, d.y, w, ih, 14, d.v('--c-primary-soft'));
+        d.font(24, 700);
+        c.fillStyle = d.v('--c-on-primary-soft');
+        c.textAlign = 'center';
+        c.fillText('🔗 ' + hostOf(it.url), x + w / 2, d.y + ih / 2 + 8, w - 24);
+        c.textAlign = 'left';
       }
       let y = d.y + ih + 16;
       d.font(22, 700);
@@ -479,6 +493,7 @@ async function gallery(d: Doc, items: TextItem[]) {
         Boolean,
       );
       c.fillText(meta.join(' · '), x, y + 22, w);
+      if (it.url && it.thumb) c.fillText('🔗 ' + it.url, x, y + 54, w);
     });
     d.y += h + gap;
   }

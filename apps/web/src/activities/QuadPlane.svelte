@@ -35,24 +35,28 @@
   aria-label="{cfg.yLabel} × {cfg.xLabel}"
   onpointerdown={pick}
 >
-  <rect x="10" y="6" width={W} height="100" rx="2" fill="var(--c-surface-2)" />
-  <rect x={10 + W / 2} y="6" width={W / 2} height="50" fill="var(--c-primary-soft)" opacity="0.6" />
-  <line x1={10 + W / 2} y1="6" x2={10 + W / 2} y2="106" stroke="var(--c-border)" stroke-width="0.5" />
-  <line x1="10" y1="56" x2={10 + W} y2="56" stroke="var(--c-border)" stroke-width="0.5" />
-  <g font-size={big ? 5.4 : 4.6} fill="var(--c-text-muted)">
+  <rect x="10" y="6" width={W} height="100" rx="2" style:fill="var(--c-surface-2)" />
+  <rect x={10 + W / 2} y="6" width={W / 2} height="50" style:fill="var(--c-primary-soft)" opacity="0.6" />
+  <line x1={10 + W / 2} y1="6" x2={10 + W / 2} y2="106" style:stroke="var(--c-border)" stroke-width="0.5" />
+  <line x1="10" y1="56" x2={10 + W} y2="56" style:stroke="var(--c-border)" stroke-width="0.5" />
+  <g font-size={big ? 5.4 : 4.6} style:fill="var(--c-text-muted)">
     <text x="12" y={big ? 12 : 11}>{cfg.yMax}</text>
     <text x="12" y="104">{cfg.yMin}</text>
     <text x={10 + W} y={big ? 112.5 : 112} text-anchor="end">{cfg.xMax}</text>
     <text x="10" y={big ? 112.5 : 112}>{cfg.xMin}</text>
-    <text x={10 + W / 2} y={big ? 118.5 : 117} text-anchor="middle" font-weight="700" fill="var(--c-text)"
-      >{cfg.xLabel} →</text
+    <text
+      x={10 + W / 2}
+      y={big ? 118.5 : 117}
+      text-anchor="middle"
+      font-weight="700"
+      style:fill="var(--c-text)">{cfg.xLabel} →</text
     >
     <text
       x="5"
       y="56"
       text-anchor="middle"
       font-weight="700"
-      fill="var(--c-text)"
+      style:fill="var(--c-text)"
       transform="rotate(-90 5 56)">{cfg.yLabel} →</text
     >
   </g>

@@ -22,7 +22,7 @@
   <QuadPlane {cfg} {big}>
     {#snippet children(W: number)}
       {#each agg?.pts ?? [] as p, i (i)}
-        <circle cx={p[0] * W} cy={(1 - p[1]) * 100} r="2.2" fill="var(--c-primary)" opacity="0.55" />
+        <circle cx={p[0] * W} cy={(1 - p[1]) * 100} r="2.2" style:fill="var(--c-primary)" opacity="0.55" />
       {/each}
       {#if mine}
         <circle
@@ -30,15 +30,15 @@
           cy={(1 - mine[1]) * 100}
           r="3"
           fill="none"
-          stroke="var(--c-text)"
+          style:stroke="var(--c-text)"
           stroke-width="1"
         />
       {/if}
       {#if agg?.mean}
         {@const m = agg.mean}
         <g transform="translate({m[0] * W} {(1 - m[1]) * 100})">
-          <circle r="4.5" fill="var(--c-series-2)" stroke="var(--c-surface)" stroke-width="1.2" />
-          <path d="M-2 0h4M0 -2v4" stroke="var(--c-surface)" stroke-width="1" />
+          <circle r="4.5" style:fill="var(--c-series-2)" style:stroke="var(--c-surface)" stroke-width="1.2" />
+          <path d="M-2 0h4M0 -2v4" style:stroke="var(--c-surface)" stroke-width="1" />
         </g>
       {/if}
     {/snippet}

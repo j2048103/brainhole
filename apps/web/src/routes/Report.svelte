@@ -130,7 +130,7 @@
   {:else if !rep}
     <p class="text-muted">{t.loading}</p>
   {:else}
-    <header class="page flex flex-col gap-2 border-b border-border pb-4">
+    <header class="page copyable flex flex-col gap-2 border-b border-border pb-4">
       <Brand size={52} />
       <h1 class="m-0">{rep.title}</h1>
       <p class="m-0 text-muted">

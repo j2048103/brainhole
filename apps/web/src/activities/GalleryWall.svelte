@@ -1,10 +1,14 @@
 <script lang="ts">
-  /** 作品牆：縮圖格子＋說明＋星星。學員互評、講師隱藏／刪除／放大投影，舞台放大顯示。 */
+  /**
+   * 作品牆：縮圖格子＋說明＋星星。學員互評、講師隱藏／刪除／放大投影，舞台放大顯示。
+   * 作品可以是照片、連結，或照片配連結；只有連結的作品顯示網域（講師「放大投影」會出 QR 碼讓學員掃）。
+   */
   import type { ActivityInfo, GalleryConfig, TextItem } from '@irs/shared';
   import Dialog from '../lib/ui/Dialog.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import { ackMessage, type RoomClient } from '../lib/room.svelte';
   import { t } from '../lib/strings';
+  import { copyImage, hostOf } from '../lib/util';
 
   let {
     act,
@@ -36,7 +40,11 @@
     if (!a.ok) note = ackMessage(a);
   }
   const rate = (it: TextItem, v: number) => run(room.send({ t: 'rate', aid: act.id, id: it.id, v }));
-  const show = (it: TextItem) => ((view = it), (viewing = true));
+  const show = (it: TextItem) => ((view = it), (viewing = true), (copyNote = ''));
+  let copyNote = $state('');
+  async function copyImg(url: string) {
+    copyNote = (await copyImage(url)) ? t.gallery.copied : t.gallery.copyFailed;
+  }
 </script>
 
 {#if !big && items.length > 1}
@@ -72,24 +80,59 @@
           ? 'border-primary ring-4 ring-primary/30'
           : 'border-border'} {it.hidden ? 'opacity-50' : ''}"
       >
-        <button
-          type="button"
-          class="block aspect-[4/3] w-full overflow-hidden bg-surface-2 p-0"
-          disabled={role === 'stage'}
-          aria-label={it.text || t.type.gallery}
-          onclick={() => show(it)}
-        >
-          <img
-            src={it.thumb}
-            alt={it.text}
-            loading="lazy"
-            decoding="async"
-            draggable="false"
-            class="block h-full w-full object-cover"
-          />
-        </button>
+        {#if it.thumb}
+          <button
+            type="button"
+            class="block aspect-[4/3] w-full overflow-hidden bg-surface-2 p-0"
+            disabled={role === 'stage'}
+            aria-label={it.text || t.type.gallery}
+            onclick={() => show(it)}
+          >
+            <img
+              src={it.thumb}
+              alt={it.text}
+              loading="lazy"
+              decoding="async"
+              draggable="false"
+              class="block h-full w-full object-cover"
+            />
+          </button>
+        {:else if it.url && role === 'stage'}
+          <div class="linktile flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 p-3">
+            <span class="text-[64px] leading-none" aria-hidden="true">🔗</span>
+            <span class="max-w-full truncate font-semibold text-on-primary-soft">{hostOf(it.url)}</span>
+          </div>
+        {:else if it.url}
+          <a
+            class="linktile flex aspect-[4/3] w-full flex-col items-center justify-center gap-1 p-3 text-center no-underline"
+            href={it.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="{t.gallery.openLink}：{it.text || hostOf(it.url)}"
+          >
+            <span class="text-[40px] leading-none" aria-hidden="true">🔗</span>
+            <span class="max-w-full truncate font-semibold text-on-primary-soft">{hostOf(it.url)}</span>
+            <span class="text-[length:var(--fs-small)] font-semibold text-primary-ink underline"
+              >{t.gallery.openLink}</span
+            >
+          </a>
+        {/if}
         <div class="flex flex-1 flex-col gap-1 p-2.5 {big ? 'text-[length:var(--fs-h3)]' : ''}">
           {#if it.text}<p class="m-0 leading-snug font-semibold break-words">{it.text}</p>{/if}
+          {#if it.url && it.thumb}
+            {#if role === 'stage'}
+              <span class="truncate text-[length:var(--fs-small)] font-semibold text-primary-ink"
+                >🔗 {hostOf(it.url)}</span
+              >
+            {:else}
+              <a
+                class="truncate text-[length:var(--fs-small)] font-semibold text-primary-ink underline"
+                href={it.url}
+                target="_blank"
+                rel="noopener noreferrer">🔗 {hostOf(it.url)}</a
+              >
+            {/if}
+          {/if}
           <p class="m-0 flex flex-wrap items-center gap-x-2 text-[length:var(--fs-small)] text-muted">
             {#if it.own}<span class="font-bold text-primary-ink">{t.gallery.yours}</span>{/if}
             {#if it.name}<span>{it.name}</span>{/if}
@@ -160,13 +203,39 @@
 {#if role !== 'stage'}
   <Dialog bind:open={viewing} title={view?.text || t.type.gallery} wide>
     {#if view}
-      <img
-        src={view.img}
-        alt={view.text}
-        draggable="false"
-        class="mx-auto block max-h-[70dvh] w-auto max-w-full rounded-lg object-contain"
-      />
+      {#if view.img}
+        <img
+          src={view.img}
+          alt={view.text}
+          class="copyable mx-auto block max-h-[70dvh] w-auto max-w-full rounded-lg object-contain"
+        />
+      {/if}
       {#if view.name}<p class="mt-2 mb-0 text-center text-muted">{view.name}</p>{/if}
+      <div class="mt-3 flex flex-wrap justify-center gap-2">
+        {#if view.url}
+          <a
+            class="chip inline-flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 font-semibold text-on-primary no-underline"
+            href={view.url}
+            target="_blank"
+            rel="noopener noreferrer">🔗 {t.gallery.openLink}</a
+          >
+        {/if}
+        {#if view.img}
+          <button
+            type="button"
+            class="chip inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 font-semibold text-text"
+            onclick={() => copyImg(view!.img!)}><Icon name="copy" /> {t.gallery.copyImage}</button
+          >
+          <a
+            class="chip inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 font-semibold text-text no-underline"
+            href={view.img}
+            download={view.text || t.type.gallery}><Icon name="download" /> {t.gallery.saveImage}</a
+          >
+        {/if}
+      </div>
+      {#if copyNote}<p class="m-0 mt-2 text-center text-[length:var(--fs-small)] font-semibold" role="status">
+          {copyNote}
+        </p>{/if}
     {/if}
   </Dialog>
 {/if}
@@ -174,5 +243,8 @@
 <style>
   .photo img {
     -webkit-touch-callout: none;
+  }
+  .linktile {
+    background: var(--c-primary-soft);
   }
 </style>

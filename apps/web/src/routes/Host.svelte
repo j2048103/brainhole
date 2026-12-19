@@ -23,6 +23,7 @@
   import Agenda from './host/Agenda.svelte';
   import Settings from './host/Settings.svelte';
   import SessionPanel from './host/SessionPanel.svelte';
+  import RenameDialog from './host/RenameDialog.svelte';
   import People from './host/People.svelte';
   import PulseMeter from '../lib/live/PulseMeter.svelte';
   import PickDialog from '../lib/live/PickDialog.svelte';
@@ -43,6 +44,7 @@
   let timing = $state(false);
   let ending = $state(false);
   let resing = $state(false);
+  let renaming = $state(false);
   /** 場次設定預設收起（手機切到「場次」分頁時打開） */
   let sessionOpen = $state(false);
   /** 這個分頁全螢幕投影 */
@@ -165,7 +167,16 @@
         onclick={() => router.go('/host')}><Brand size={44} /></button
       >
       <div class="min-w-[min(100%,16rem)] flex-1">
-        <div class="truncate font-bold">{room.session?.title ?? ''}</div>
+        <div class="flex min-w-0 items-center gap-1">
+          <div class="truncate font-bold">{room.session?.title ?? ''}</div>
+          <button
+            type="button"
+            class="grid size-9 shrink-0 place-items-center rounded-full border-0 bg-transparent text-muted hover:bg-surface-2 hover:text-text"
+            aria-label={t.host.renameTitle}
+            title={t.host.renameTitle}
+            onclick={() => (renaming = true)}><Icon name="pen" size={18} /></button
+          >
+        </div>
         <div class="flex flex-wrap gap-x-3 text-[length:var(--fs-small)] text-muted">
           <span>{t.joinCode} <b class="tracking-[0.2em] text-text">{room.session?.code ?? ''}</b></span>
           <span>● {room.byRole.participant} {t.people}</span>
@@ -418,6 +429,14 @@
     <CertDialog {room} bind:open={certing} />
     <TimerDialog {room} bind:open={timing} />
     <ResDialog {room} {sid} bind:open={resing} />
+    <RenameDialog
+      bind:open={renaming}
+      value={room.session?.title ?? ''}
+      onsave={async (title) => {
+        const a = await room.send({ t: 'host.session', patch: { title } });
+        if (!a.ok) return ackMessage(a);
+      }}
+    />
     <EndDialog
       {room}
       {sid}

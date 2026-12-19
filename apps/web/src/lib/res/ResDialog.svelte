@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * 講師：課程資料。加連結（自動產生 QR 碼）或上傳檔案；每則可選「現在給／課後才給」；
-   * 按「推播」投影出大 QR 碼、學員手機跳出來。下方是課後複習頁的設定。
+   * 按「推播」投影出大 QR 碼、學員手機跳出來。每則可修改名稱／說明／網址、上下移動。
+   * 下方是課後複習頁的設定。
    * 權限與可見範圍都由 RoomDO 判斷，這裡只是介面。
    */
   import { REVIEW_DAYS, isHttpUrl, normalizeUrl, type Resource } from '@irs/shared';
@@ -30,6 +31,7 @@
   let kind = $state<'link' | 'file'>('link');
   let url = $state('');
   let title = $state('');
+  let addNote = $state('');
   let when = $state<'now' | 'after'>('now');
   let file = $state<File | null>(null);
   let busy = $state(false);
@@ -60,12 +62,14 @@
         action: 'add',
         kind,
         title: title.trim(),
+        note: addNote.trim(),
         when,
         ...(kind === 'link' ? { url: url.trim() } : { file: fid }),
       });
       if (!a.ok) throw new Error(ackMessage(a));
       url = '';
       title = '';
+      addNote = '';
       file = null;
       if (input) input.value = '';
     } catch (e2) {
@@ -87,6 +91,36 @@
     room.send({ t: 'host.res', action, id: r.id, to });
   const setWhen = (r: Resource, w: 'now' | 'after') =>
     room.send({ t: 'host.res', action: 'update', id: r.id, when: w });
+
+  // 修改一則：名稱、說明，連結還能改網址
+  let editId = $state<string | null>(null);
+  let eTitle = $state('');
+  let eNote = $state('');
+  let eUrl = $state('');
+  let eErr = $state('');
+  function startEdit(r: Resource) {
+    editId = r.id;
+    eTitle = r.title;
+    eNote = r.note;
+    eUrl = r.kind === 'link' ? r.url : '';
+    eErr = '';
+  }
+  async function saveEdit(e: SubmitEvent, r: Resource) {
+    e.preventDefault();
+    eErr = '';
+    if (r.kind === 'link' && !isHttpUrl(normalizeUrl(eUrl))) return void (eErr = rs.urlBad);
+    const a = await room.send({
+      t: 'host.res',
+      action: 'update',
+      id: r.id,
+      title: eTitle.trim(),
+      note: eNote.trim(),
+      ...(r.kind === 'link' ? { url: eUrl.trim() } : {}),
+    });
+    if (!a.ok) return void (eErr = ackMessage(a));
+    editId = null;
+    flash(rs.saved);
+  }
 
   let del = $state<Resource | null>(null);
   let delOpen = $state(false);
@@ -155,6 +189,7 @@
         </div>
       {/if}
       <Field label={rs.name} bind:value={title} placeholder={rs.nameHint} maxlength={80} />
+      <Field label={rs.note} bind:value={addNote} placeholder={rs.noteHint} maxlength={200} />
       <div class="flex flex-col gap-1.5">
         <span class="font-semibold">{rs.when}</span>
         <Seg
@@ -193,6 +228,7 @@
                 rel="noopener noreferrer">{r.title}</a
               >
               <span class="truncate text-[length:var(--fs-small)] text-muted">{resSub(r)}</span>
+              {#if r.note}<span class="text-[length:var(--fs-small)] break-words">{r.note}</span>{/if}
               <span
                 class="text-[length:var(--fs-small)] font-semibold {r.when === 'now' || ended
                   ? 'text-ok'
@@ -235,9 +271,21 @@
             >
             <Button
               variant="ghost"
+              aria-label={rs.edit}
+              aria-expanded={editId === r.id}
+              onclick={() => (editId === r.id ? (editId = null) : startEdit(r))}><Icon name="pen" /></Button
+            >
+            <Button
+              variant="ghost"
               aria-label={rs.moveUp}
               disabled={i === 0}
               onclick={() => act(r, 'move', i - 1)}><Icon name="up" /></Button
+            >
+            <Button
+              variant="ghost"
+              aria-label={rs.moveDown}
+              disabled={i === list.length - 1}
+              onclick={() => act(r, 'move', i + 1)}><Icon name="down" /></Button
             >
             <Button
               variant="ghost"
@@ -248,6 +296,23 @@
               }}><Icon name="trash" /></Button
             >
           </div>
+          {#if editId === r.id}
+            <form class="editbox mt-2 flex flex-col gap-3" onsubmit={(e) => saveEdit(e, r)}>
+              <Field label={rs.nameEdit} bind:value={eTitle} maxlength={80} />
+              {#if r.kind === 'link'}
+                <Field label={rs.url} bind:value={eUrl} inputmode="url" autocomplete="off" maxlength={2000} />
+              {/if}
+              <Field label={rs.note} bind:value={eNote} placeholder={rs.noteHint} maxlength={200} />
+              {#if eErr}<p class="m-0 font-semibold text-danger" role="alert">
+                  <Icon name="warn" />
+                  {eErr}
+                </p>{/if}
+              <div class="flex flex-wrap gap-2">
+                <Button type="submit">{rs.save}</Button>
+                <Button type="button" variant="ghost" onclick={() => (editId = null)}>{rs.cancel}</Button>
+              </div>
+            </form>
+          {/if}
           {#if qrFor === r.id}
             <div class="qr mt-2 bg-white">{@html qrSvg(fullUrl(r.url))}</div>
           {/if}
@@ -317,6 +382,7 @@
 
 <style>
   .addbox,
+  .editbox,
   .review {
     padding: 14px;
     border-radius: var(--radius-lg);

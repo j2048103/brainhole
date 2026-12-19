@@ -47,8 +47,8 @@
         cx={pt[0] * 100}
         cy={(1 - pt[1]) * 100}
         r="4"
-        fill="var(--c-primary)"
-        stroke="var(--c-surface)"
+        style:fill="var(--c-primary)"
+        style:stroke="var(--c-surface)"
         stroke-width="1.2"
       />
     {/if}

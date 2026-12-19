@@ -12,6 +12,7 @@
   import Dialog from '../lib/ui/Dialog.svelte';
   import ExportButtons from '../lib/ui/ExportButtons.svelte';
   import SessionList from './host/SessionList.svelte';
+  import RenameDialog from './host/RenameDialog.svelte';
   import * as api from '../lib/api';
   import { link, router } from '../lib/router.svelte';
   import { THEMES, type ThemeId } from '../lib/prefs.svelte';
@@ -62,6 +63,8 @@
       busy = false;
     }
   }
+  let renameFor = $state<SessionRow | null>(null);
+  let renameOpen = $state(false);
   async function act(fn: () => Promise<unknown>) {
     try {
       await fn();
@@ -277,9 +280,22 @@
         toDelete = s;
         delOpen = true;
       }}
+      onrename={(s) => {
+        renameFor = s;
+        renameOpen = true;
+      }}
     />
   {/if}
 </main>
+
+<RenameDialog
+  bind:open={renameOpen}
+  value={renameFor?.title ?? ''}
+  onsave={async (title) => {
+    await api.updateSession(renameFor!.id, { title });
+    sessions = await api.listSessions();
+  }}
+/>
 
 <Dialog bind:open={exportOpen} title={t.report.dialogTitle}>
   {#if exportFor}
