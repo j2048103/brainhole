@@ -186,6 +186,8 @@
   --c-on-primary: #fff;
   --c-primary-soft: #e1eaf5;
   --c-on-primary-soft: #1b3d68;
+  /* 統計圖第一色是主題色，和它撞色的那一色換掉 */
+  --c-series-2: #bd432c;
 }
 [data-theme='olive'] {
   --c-primary: #4d7a3a;
@@ -193,6 +195,8 @@
   --c-on-primary: #fff;
   --c-primary-soft: #e6efdc;
   --c-on-primary-soft: #2e4a22;
+  /* 統計圖第一色是主題色，和它撞色的那一色換掉 */
+  --c-series-3: #bd432c;
 }
 [data-theme='amber'] {
   --c-primary: #a85a12;
@@ -207,6 +211,8 @@
   --c-on-primary: #fff;
   --c-primary-soft: #eee6f6;
   --c-on-primary-soft: #462f63;
+  /* 統計圖第一色是主題色，和它撞色的那一色換掉 */
+  --c-series-5: #bd432c;
 }
 [data-theme='teal'] {
   --c-primary: #1f7372;
@@ -214,6 +220,8 @@
   --c-on-primary: #fff;
   --c-primary-soft: #dcefee;
   --c-on-primary-soft: #104544;
+  /* 統計圖第一色是主題色，和它撞色的那一色換掉 */
+  --c-series-6: #bd432c;
 }
 [data-theme='corn'] {
   --c-primary: #f0b429;
@@ -221,6 +229,8 @@
   --c-on-primary: #2a2100;
   --c-primary-soft: #fcf0cf;
   --c-on-primary-soft: #5c4600;
+  /* 統計圖第一色是主題色，和它撞色的那一色換掉 */
+  --c-series-4: #bd432c;
 }
 [data-theme='graphite'] {
   --c-primary: #4a4f57;
@@ -374,15 +384,22 @@
   cursor: pointer;
 }
 
-/* PWA：長按不選字／不跳拷貝選單（輸入框除外） */
+/*
+ * PWA：按鈕、操作列長按不選字／不跳拷貝選單（輸入框除外）。
+ * 內容文字（題目、作答、提問、課程資料、報告）可以長按選取複製，所以不再整張卡片擋掉。
+ */
 button,
 [role='button'],
+[role='radio'],
+[role='tab'],
+[role='menuitem'],
+label,
+summary,
 nav,
 header,
 .toolbar,
 .dock,
 canvas,
-.card,
 .chip,
 .no-select {
   -webkit-user-select: none;
@@ -392,9 +409,13 @@ canvas,
 }
 input,
 textarea,
-[contenteditable] {
+[contenteditable],
+.copyable {
   -webkit-user-select: text;
   user-select: text;
+}
+.copyable {
+  -webkit-touch-callout: default;
 }
 
 /* 系統開了「減少動態效果」就把動畫關掉；投影倒數（.motion-ok）例外，那是講師自己選的動畫 */

@@ -41,12 +41,12 @@
         aria-label={cfg.question}
       >
         {#if total === 0}
-          <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c-surface-2)" stroke-width="18" />
+          <circle cx="50" cy="50" r="36" fill="none" style:stroke="var(--c-surface-2)" stroke-width="18" />
         {/if}
         {#each arcs as a (a.i)}
-          {#if a.c > 0}<path d={arc(a.start, a.end)} fill={seriesColor(a.i)} />{/if}
+          {#if a.c > 0}<path d={arc(a.start, a.end)} style:fill={seriesColor(a.i)} />{/if}
         {/each}
-        <text x="50" y="54" text-anchor="middle" font-size="12" font-weight="700" fill="var(--c-text)"
+        <text x="50" y="54" text-anchor="middle" font-size="12" font-weight="700" style:fill="var(--c-text)"
           >{agg?.voters ?? 0}</text
         >
       </svg>
@@ -55,8 +55,8 @@
           <li class="flex items-center gap-3">
             <span class="h-5 w-5 shrink-0 rounded" style="background:{seriesColor(i)}"></span>
             <span class="flex-1 break-words">{o}</span>
-            <b class="tabular-nums">{counts[i]}</b><span class="w-14 text-right text-muted tabular-nums"
-              >{pct(counts[i] ?? 0)}%</span
+            <b class="tabular-nums">{counts[i]}</b><span
+              class="min-w-[3.2em] text-right text-muted tabular-nums">{pct(counts[i] ?? 0)}%</span
             >
           </li>
         {/each}

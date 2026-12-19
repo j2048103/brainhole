@@ -23,6 +23,7 @@
     onexport,
     onstatus,
     ondelete,
+    onrename,
   }: {
     sessions: SessionRow[];
     canCreate: boolean;
@@ -31,6 +32,7 @@
     onexport: (s: SessionRow) => void;
     onstatus: (s: SessionRow, status: SessionRow['status']) => void;
     ondelete: (s: SessionRow) => void;
+    onrename: (s: SessionRow) => void;
   } = $props();
 
   const PREF = 'irs.sessionList';
@@ -219,6 +221,9 @@
               >
               {#if menuFor === s.id}
                 <div class="menu" role="menu" aria-label="{t.host.list.more}：{s.title}" use:menuMount>
+                  <button role="menuitem" onclick={() => pick(() => onrename(s))}
+                    ><Icon name="pen" /> {t.host.rename}</button
+                  >
                   {#if canCreate}
                     <button role="menuitem" onclick={() => pick(() => onduplicate(s))}
                       ><Icon name="copy" /> {t.host.duplicate}</button

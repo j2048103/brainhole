@@ -592,9 +592,9 @@ export class RoomDO extends DurableObject<Env> {
       }
     } else if (a.type === 'gallery') {
       const rt = this.ratingsOf(a.id);
-      head('時間', '參與者', '說明', '平均星數', '評分人數', '圖片', '隱藏');
+      head('時間', '參與者', '說明', '平均星數', '評分人數', '圖片', '連結', '隱藏');
       for (const r of resp) {
-        const g = JSON.parse(r.payload) as { text: string; img: string };
+        const g = JSON.parse(r.payload) as { text: string; img?: string; url?: string };
         const m = [...(rt.get(r.id)?.values() ?? [])];
         row(
           fmt(r.created_at),
@@ -602,7 +602,8 @@ export class RoomDO extends DurableObject<Env> {
           g.text,
           m.length ? Math.round((m.reduce((x, y) => x + y, 0) / m.length) * 10) / 10 : '',
           m.length,
-          `/f/${this.meta!.id}/${g.img}`,
+          g.img ? `/f/${this.meta!.id}/${g.img}` : '',
+          g.url ?? '',
           r.hidden ? '是' : '',
         );
       }
@@ -1779,12 +1780,16 @@ export class RoomDO extends DurableObject<Env> {
       }
       case 'gallery': {
         const d = GallerySubmit.safeParse(data);
-        if (!d.success) fail('invalid');
+        if (!d.success)
+          fail(
+            'invalid',
+            d.error!.issues.some((x) => x.message === 'url') ? '網址看起來不對' : '請放照片或連結',
+          );
         const cfg = a.config as GalleryConfig;
         if (att.role !== 'host' && this.countOwn(a.id, att.pid) >= cfg.perPerson)
           fail('limit', `每人最多 ${cfg.perPerson} 件作品`);
         // 圖片要是自己剛剛傳到這個活動的
-        for (const f of [d.data!.img, d.data!.thumb])
+        for (const f of [d.data!.img, d.data!.thumb].filter((x): x is string => !!x))
           if (
             !this.sql
               .exec(`SELECT 1 FROM files WHERE id = ? AND aid = ? AND pid = ?`, f, a.id, att.pid)
@@ -1939,8 +1944,9 @@ export class RoomDO extends DurableObject<Env> {
   /** 刪掉作品時，圖片與星星一起刪（省空間） */
   private dropGallery(a: ActRow, r: RespRow) {
     if (a.type !== 'gallery') return;
-    const g = JSON.parse(r.payload) as { img: string; thumb: string };
-    this.sql.exec(`DELETE FROM files WHERE aid = ? AND id IN (?, ?)`, a.id, g.img, g.thumb);
+    const g = JSON.parse(r.payload) as { img?: string; thumb?: string };
+    if (g.img && g.thumb)
+      this.sql.exec(`DELETE FROM files WHERE aid = ? AND id IN (?, ?)`, a.id, g.img, g.thumb);
     this.sql.exec(`DELETE FROM ratings WHERE aid = ? AND target = ?`, a.id, r.id);
   }
 
@@ -2657,7 +2663,7 @@ export class RoomDO extends DurableObject<Env> {
       .toArray()[0];
     const a = this.acts.get(sp.aid);
     if (!r || !a) return null;
-    const p = JSON.parse(r.payload) as { text: string; img?: string };
+    const p = JSON.parse(r.payload) as { text: string; img?: string; url?: string };
     const gallery = a.type === 'gallery';
     const likes = this.sql
       .exec<{ n: number }>(
@@ -2673,6 +2679,7 @@ export class RoomDO extends DurableObject<Env> {
       likes,
       at: sp.at,
       img: gallery && p.img ? `/f/${this.meta!.id}/${p.img}` : undefined,
+      url: gallery ? p.url : undefined,
       name:
         gallery && this.showName(a, { pid: '', role: 'stage', name: '', watch: null })
           ? this.displayName(r.pid)
@@ -2847,14 +2854,14 @@ export class RoomDO extends DurableObject<Env> {
       answered: !!r.answered,
       at: r.created_at,
       ...(a.type === 'gallery'
-        ? this.galleryBits(r, p as unknown as { img: string; thumb: string }, att, rt)
+        ? this.galleryBits(r, p as unknown as { img?: string; thumb?: string; url?: string }, att, rt)
         : {}),
     };
   }
 
   private galleryBits(
     r: RespRow,
-    g: { img: string; thumb: string },
+    g: { img?: string; thumb?: string; url?: string },
     att: Attachment,
     rt?: Map<string, Map<string, number>>,
   ): Partial<TextItem> {
@@ -2863,8 +2870,9 @@ export class RoomDO extends DurableObject<Env> {
     for (const v of m?.values() ?? []) sum += v;
     const n = m?.size ?? 0;
     return {
-      img: `/f/${this.meta!.id}/${g.img}`,
-      thumb: `/f/${this.meta!.id}/${g.thumb}`,
+      img: g.img ? `/f/${this.meta!.id}/${g.img}` : undefined,
+      thumb: g.thumb ? `/f/${this.meta!.id}/${g.thumb}` : undefined,
+      url: g.url,
       stars: n ? Math.round((sum / n) * 10) / 10 : 0,
       votes: n,
       mystar: m?.get(att.pid),

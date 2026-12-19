@@ -243,7 +243,40 @@ export const GalleryConfig = z.object({
   rate: z.boolean().default(true),
 });
 export type GalleryConfig = z.infer<typeof GalleryConfig>;
-export const GallerySubmit = z.object({ img: fileId, thumb: fileId, text: line(120).default('') });
+/** 只接受 http(s) 網址（擋掉 javascript: 之類） */
+export function isHttpUrl(u: string): boolean {
+  if (!/^https?:\/\/\S+$/i.test(u)) return false;
+  try {
+    const x = new URL(u);
+    return (x.protocol === 'http:' || x.protocol === 'https:') && !!x.hostname;
+  } catch {
+    return false;
+  }
+}
+/** 講師貼的網址：沒打 https:// 就自動補上 */
+export function normalizeUrl(u: string): string {
+  const s = u.trim();
+  return /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s;
+}
+export const HttpUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform(normalizeUrl)
+  .refine(isHttpUrl, { message: 'url' });
+/**
+ * 作品牆送出：照片（原圖＋縮圖）或連結，至少要有一個；也可以照片配連結。
+ * 連結適合放線上作品（簡報、Padlet、Canva、影片…）。
+ */
+export const GallerySubmit = z
+  .object({
+    img: fileId.optional(),
+    thumb: fileId.optional(),
+    url: HttpUrl.optional(),
+    text: line(120).default(''),
+  })
+  .refine((d) => (!!d.img && !!d.thumb) || (!d.img && !d.thumb && !!d.url), { message: 'empty' });
+export type GallerySubmit = z.infer<typeof GallerySubmit>;
 export const GALLERY_FULL_PX = 1600;
 export const GALLERY_THUMB_PX = 480;
 
