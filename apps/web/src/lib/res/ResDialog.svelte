@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { locale } from '../i18n';
   /**
    * 講師：課程資料。加連結（自動產生 QR 碼）或上傳檔案；每則可選「現在給／課後才給」；
    * 按「推播」投影出大 QR 碼、學員手機跳出來。每則可修改名稱／說明／網址、上下移動。
@@ -139,7 +140,7 @@
     setReview({ acts: [...s] });
   }
   const joinUrl = $derived(room.session ? `${location.origin}/j/${room.session.code}` : '');
-  const dateText = (n: number) => new Date(n).toLocaleDateString('zh-TW');
+  const dateText = (n: number) => new Date(n).toLocaleDateString(locale);
 </script>
 
 <Dialog bind:open title={rs.title} wide>
@@ -362,7 +363,7 @@
             </div>
           </div>
           <div class="text-[length:var(--fs-small)]">
-            {rs.reviewLink}：<b class="break-all">{joinUrl}</b>
+            {rs.reviewLink}{t.misc.colon}<b class="break-all">{joinUrl}</b>
           </div>
         {/if}
       {/if}

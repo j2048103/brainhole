@@ -15,6 +15,27 @@ const ANIMALS = [
   '浣熊',
 ];
 
-export function randomAlias(rand: (n: number) => number = (n) => Math.floor(Math.random() * n)): string {
+const COLORS_EN = ['Red', 'Orange', 'Gold', 'Green', 'Cyan', 'Blue', 'Purple', 'Pink', 'Silver', 'Rainbow'];
+const ANIMALS_EN = [
+  'Fox',
+  'Owl',
+  'Dolphin',
+  'Panda',
+  'Penguin',
+  'Squirrel',
+  'Hedgehog',
+  'Whale',
+  'Otter',
+  'Rabbit',
+  'Deer',
+  'Raccoon',
+];
+
+/** 學員選英文介面時給英文代號，例如 Blue Fox */
+export function randomAlias(
+  rand: (n: number) => number = (n) => Math.floor(Math.random() * n),
+  lang: 'zh' | 'en' = 'zh',
+): string {
+  if (lang === 'en') return `${COLORS_EN[rand(COLORS_EN.length)]!} ${ANIMALS_EN[rand(ANIMALS_EN.length)]!}`;
   return COLORS[rand(COLORS.length)]! + ANIMALS[rand(ANIMALS.length)]!;
 }

@@ -12,6 +12,7 @@
   import NumberField from '../ui/NumberField.svelte';
   import { ackMessage, type RoomClient } from '../room.svelte';
   import { t } from '../strings';
+  import { lang } from '../i18n';
 
   let { room, open = $bindable(false) }: { room: RoomClient; open?: boolean } = $props();
   const g = $derived(room.session?.groups ?? null);
@@ -43,7 +44,14 @@
     if (!a.ok) err = ackMessage(a);
   }
   const make = () =>
-    run({ t: 'host.groups', action: 'make', by, n, aid: by === 'random' ? undefined : aid || undefined });
+    run({
+      t: 'host.groups',
+      action: 'make',
+      by,
+      n,
+      aid: by === 'random' ? undefined : aid || undefined,
+      lang,
+    });
   async function makeBoard() {
     if (!g) return;
     await run({

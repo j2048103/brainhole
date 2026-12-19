@@ -41,6 +41,7 @@ import {
   type Me,
   MAX_RES_FILE_BYTES,
 } from '@irs/shared';
+import { defaultConfigFor } from '@irs/shared/en';
 import {
   clearSession,
   clearStateCookie,
@@ -269,7 +270,7 @@ export default {
         }
         let name = reuse ? prev.n : (parsed.data.name ?? '').replace(/\s+/g, ' ').trim();
         if (!reuse && meta.mode === 'named' && !name) return json({ error: 'name_required' }, 400);
-        if (meta.mode === 'anonymous' && !reuse) name = randomAlias();
+        if (meta.mode === 'anonymous' && !reuse) name = randomAlias(undefined, parsed.data.lang);
         const pid = reuse ? prev.p : 'p-' + randomId(9);
         const reg = await r.register(pid, name);
         if (!reg.ok) return json({ error: 'blocked' }, 403);
@@ -411,6 +412,8 @@ async function acceptInvite(
 /* ================= 講師 API（已登入、在白名單內或是共同講師） ================= */
 
 async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): Promise<Response> {
+  /** 講師介面語言（?lang=en）：內建範本、Excel 標題、複製場次的名稱 */
+  const lang = url.searchParams.get('lang') === 'en' ? 'en' : 'zh';
   const path = url.pathname;
   const m = req.method;
   const d = dir(env);
@@ -453,7 +456,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
       if (!(await canCreate(env, s))) return json({ error: 'not_allowed' }, 403);
       const p = CreateSessionReq.safeParse(await readJson(req));
       if (!p.success) return json({ error: 'bad_request' }, 400);
-      const agenda = p.data.template ? await d.templateAgenda(s.sub, p.data.template) : null;
+      const tlang = p.data.lang ?? lang;
+      const agenda = p.data.template ? await d.templateAgenda(s.sub, p.data.template, tlang) : null;
       if (p.data.template && !agenda) return json({ error: 'not_found' }, 404);
       const id = 's' + randomId(9).replace(/[-_]/g, 'x');
       const code = await d.createSession({ id, teacherId: s.sub, title: p.data.title, mode: p.data.mode });
@@ -466,16 +470,16 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         theme: p.data.theme,
         ownerId: s.sub,
       });
-      if (agenda) await nr.importAgenda(normalizeAgenda(agenda));
+      if (agenda) await nr.importAgenda(normalizeAgenda(agenda, (ty) => defaultConfigFor(ty, tlang)));
       return json({ id, code });
     }
   }
 
-  if (path === '/api/templates' && m === 'GET') return json(await d.listTemplates(s.sub));
+  if (path === '/api/templates' && m === 'GET') return json(await d.listTemplates(s.sub, lang));
   const tm = path.match(/^\/api\/templates\/(t[A-Za-z0-9]{8,20})$/);
   if (tm && m === 'DELETE') {
     await d.deleteTemplate(s.sub, tm[1]!);
-    return json(await d.listTemplates(s.sub));
+    return json(await d.listTemplates(s.sub, lang));
   }
 
   if (path === '/api/invite/accept' && m === 'POST') {
@@ -527,7 +531,13 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   if (rest === '/ticket' && m === 'POST') {
     // 講師連線票券：短效，每次連線前重新拿，cookie 失效就連不上
     const token = await signToken(
-      { r: sid, p: 'host-' + s.sub.slice(0, 20), role: 'host', n: '講師', exp: Date.now() + 2 * 60 * 1000 },
+      {
+        r: sid,
+        p: 'host-' + s.sub.slice(0, 20),
+        role: 'host',
+        n: lang === 'en' ? 'Host' : '講師',
+        exp: Date.now() + 2 * 60 * 1000,
+      },
       env.TOKEN_SECRET,
     );
     return json({ token });
@@ -561,7 +571,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     const defs = await r.agendaDefs();
     const meta = await r.info();
     const id = 's' + randomId(9).replace(/[-_]/g, 'x');
-    const title = (row.title + '（複製）').slice(0, 80);
+    const title = (row.title + (lang === 'en' ? ' (copy)' : '（複製）')).slice(0, 80);
     const code = await d.createSession({ id, teacherId: s.sub, title, mode: row.mode });
     const nr = room(env, id);
     await nr.init({ id, code, title, mode: row.mode, theme: meta?.theme ?? 'blue', ownerId: s.sub });
@@ -632,7 +642,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     });
   }
   if (rest === '/export.xlsx' && m === 'GET') {
-    const out = await r.exportXlsx();
+    const out = await r.exportXlsx(lang);
     if (!out) return json({ error: 'not_found' }, 404);
     return new Response(out.data, {
       headers: {
@@ -644,7 +654,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   }
   const em = rest.match(/^\/export(?:\/([A-Za-z0-9_-]{1,24}))?\.csv$/);
   if (em && m === 'GET') {
-    const out = await r.exportCsv(em[1]);
+    const out = await r.exportCsv(em[1], lang);
     if (!out) return json({ error: 'not_found' }, 404);
     return new Response(out.csv, {
       headers: {

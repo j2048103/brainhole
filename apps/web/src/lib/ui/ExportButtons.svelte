@@ -43,7 +43,7 @@
         router.go(`/host/${sid}/report`);
       }}><Icon name="print" size={16} /> {t.report.preview}</button
     >
-    <span class="text-muted">{t.report.more}：</span>
+    <span class="text-muted">{t.report.more}{t.misc.colon}</span>
     <button type="button" class="link" onclick={() => api.download(api.exportUrl(sid))}
       >{t.host.exportAll}</button
     >

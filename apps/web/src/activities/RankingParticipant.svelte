@@ -97,19 +97,19 @@
           onpointercancel={up}>{i + 1}</span
         >
         <span class="min-w-0 flex-1 py-2 text-[length:var(--fs-button)] font-semibold break-words"
-          >{cfg.options[opt] || `選項 ${opt + 1}`}</span
+          >{cfg.options[opt] || t.misc.option(opt + 1)}</span
         >
         <button
           type="button"
           class="arrow"
-          aria-label="{t.ranking.moveUp}：{cfg.options[opt]}"
+          aria-label="{t.ranking.moveUp}{t.misc.colon}{cfg.options[opt]}"
           disabled={i === 0 || !open || locked}
           onclick={() => move(i, i - 1)}>▲</button
         >
         <button
           type="button"
           class="arrow"
-          aria-label="{t.ranking.moveDown}：{cfg.options[opt]}"
+          aria-label="{t.ranking.moveDown}{t.misc.colon}{cfg.options[opt]}"
           disabled={i === order.length - 1 || !open || locked}
           onclick={() => move(i, i + 1)}>▼</button
         >

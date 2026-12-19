@@ -75,7 +75,7 @@
             ? 'border-primary bg-primary text-on-primary'
             : 'border-border'}">{good ? '✓' : String.fromCharCode(65 + i)}</span
         >
-        <span class="break-words">{o || `選項 ${i + 1}`}</span>
+        <span class="break-words">{o || t.misc.option(i + 1)}</span>
       </button>
     {/each}
   </div>

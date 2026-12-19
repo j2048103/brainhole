@@ -123,7 +123,7 @@
     </div>
     <!-- 讀屏用：依人數排序的清單 -->
     <ul class="sr-only" aria-live="polite">
-      {#each words.slice(0, 20) as w (w.w)}<li>{w.w}：{w.n}</li>{/each}
+      {#each words.slice(0, 20) as w (w.w)}<li>{w.w}{t.misc.colon}{w.n}</li>{/each}
     </ul>
     <figcaption class="text-center text-muted {big ? 'text-[length:calc(var(--fs-stage-body)*0.6)]' : ''}">
       {agg?.people ?? 0}

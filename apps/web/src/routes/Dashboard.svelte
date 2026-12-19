@@ -2,6 +2,7 @@
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
   import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -58,7 +59,7 @@
       const r = await api.createSession(title.trim(), mode, theme, template || undefined);
       router.go(`/host/${r.id}`);
     } catch {
-      note = '建立失敗，請再試一次';
+      note = t.misc.createFailed;
     } finally {
       busy = false;
     }
@@ -70,7 +71,7 @@
       await fn();
       sessions = await api.listSessions();
     } catch {
-      note = '操作失敗，請再試一次';
+      note = t.misc.actionFailed;
     }
   }
   async function devLogin(e: SubmitEvent) {
@@ -92,12 +93,14 @@
 <main class="mx-auto flex min-h-dvh max-w-4xl flex-col gap-6 px-4 py-6">
   <header class="toolbar flex flex-wrap items-center justify-between gap-3">
     <a href="/" use:link class="no-underline"><Brand size={56} /></a>
+    {#if !me}<span class="flex gap-2"><ModeSwitch /><LangSwitch /></span>{/if}
     {#if me}
       <h1 class="sr-only">{t.host.mySessions}</h1>
       <div class="flex flex-wrap items-center gap-2">
         <a href="/help/start" use:link class="font-semibold text-primary-ink underline">{t.quick.link}</a>
         <a href="/help" use:link class="font-semibold text-primary-ink underline">{t.help.link}</a>
         <ModeSwitch />
+        <LangSwitch />
         <span class="text-muted">{me.name}</span>
         {#if me.admin}<Button variant="ghost" onclick={() => router.go('/admin')}>{t.host.admin}</Button>{/if}
         <Button
@@ -174,7 +177,7 @@
             bind:value={title}
             maxlength={80}
             required
-            placeholder="例如：11/28 教師研習"
+            placeholder={t.misc.titlePlaceholder}
           />
           <div>
             <div class="mb-1 font-semibold">
@@ -203,7 +206,7 @@
                     ? 'border-text'
                     : 'border-border'} bg-surface text-text"
                 >
-                  <span class="h-6 w-6 rounded-full" style="background:{th.color}"></span>{th.name}
+                  <span class="h-6 w-6 rounded-full" style="background:{th.color}"></span>{t.themes[th.id]}
                 </button>
               {/each}
             </div>
@@ -237,7 +240,7 @@
                   {#if tp.id && !tp.builtin}
                     <Button
                       variant="ghost"
-                      aria-label="{t.templates.remove}：{tp.name}"
+                      aria-label="{t.templates.remove}{t.misc.colon}{tp.name}"
                       onclick={() => {
                         tplDel = tp;
                         tplDelOpen = true;

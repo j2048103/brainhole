@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { POLL_TEMPLATES, type PollConfig } from '@irs/shared';
+  import type { PollConfig } from '@irs/shared';
   import Field from '../lib/ui/Field.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Toggle from '../lib/ui/Toggle.svelte';
@@ -18,11 +18,11 @@
       <div class="flex items-center gap-2">
         <span class="w-5 shrink-0 text-center font-bold text-muted" aria-hidden="true">{i + 1}</span>
         <div class="min-w-0 flex-1">
-          <Field label="選項 {i + 1}" srLabel bind:value={config.options[i]} maxlength={80} />
+          <Field label={t.misc.option(i + 1)} srLabel bind:value={config.options[i]} maxlength={80} />
         </div>
         <Button
           variant="ghost"
-          aria-label="刪除選項 {i + 1}"
+          aria-label={t.misc.removeX(t.misc.option(i + 1))}
           disabled={config.options.length <= 2}
           onclick={() => (config.options = config.options.filter((__, j) => j !== i))}>✕</Button
         >
@@ -39,7 +39,7 @@
   <div>
     <div class="mb-1 font-semibold">{t.poll.templates}</div>
     <div class="flex flex-wrap gap-2">
-      {#each POLL_TEMPLATES as tp (tp.name)}
+      {#each t.poll.presets as tp (tp.name)}
         <Button variant="secondary" onclick={() => (config.options = [...tp.options])}>{tp.name}</Button>
       {/each}
     </div>

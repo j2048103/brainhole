@@ -2,6 +2,7 @@
  * 房間連線（規格第 6 節）：一條 WebSocket；連線或重連時拿完整現狀，之後套用合併廣播。
  * 指數退避加隨機延遲重連；已送出但未確認的寫入排隊，重連後用同一個 op 重送（不會重複計算）。
  */
+import { t } from './strings';
 import {
   parseServerMessage,
   PROTOCOL_VERSION,
@@ -370,23 +371,9 @@ export class RoomClient {
   }
 }
 
-/** 給使用者看的錯誤文字 */
+/** 給使用者看的錯誤文字（伺服器回中文說明；選英文時由 t.serverMsg 翻成英文） */
 export function ackMessage(a: Ack): string {
   if (a.ok) return '';
-  if (a.msg && a.code !== 'invalid') return a.msg;
-  return (
-    (
-      {
-        timeout: '網路不穩，還沒送出，內容已保留',
-        closed: '這個活動已截止',
-        rate_limited: '太快了，請稍等一下',
-        forbidden: '沒有權限',
-        limit: '已達上限',
-        not_found: '找不到內容',
-        invalid: a.msg || '格式不正確',
-        too_large: '內容太長',
-        bad_message: '格式不正確',
-      } as Record<string, string>
-    )[a.code] ?? '送出失敗，請再試一次'
-  );
+  if (a.msg) return t.serverMsg(a.msg);
+  return t.errors[a.code] ?? t.errors.fallback!;
 }

@@ -48,7 +48,7 @@
 </script>
 
 {#if !big && items.length > 1}
-  <div class="mb-1 flex gap-2" role="radiogroup" aria-label="排序">
+  <div class="mb-1 flex gap-2" role="radiogroup" aria-label={t.misc.sort}>
     {#each [['new', t.gallery.sortNew], ['top', t.gallery.sortTop]] as const as [k, label] (k)}
       <button
         type="button"
@@ -108,7 +108,7 @@
             href={it.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="{t.gallery.openLink}：{it.text || hostOf(it.url)}"
+            aria-label="{t.gallery.openLink}{t.misc.colon}{it.text || hostOf(it.url)}"
           >
             <span class="text-[40px] leading-none" aria-hidden="true">🔗</span>
             <span class="max-w-full truncate font-semibold text-on-primary-soft">{hostOf(it.url)}</span>

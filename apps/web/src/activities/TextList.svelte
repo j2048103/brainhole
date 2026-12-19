@@ -70,7 +70,7 @@
 </script>
 
 {#if qa && role !== 'stage' && list.length > 1}
-  <div class="mb-2 flex gap-2" role="radiogroup" aria-label="排序">
+  <div class="mb-2 flex gap-2" role="radiogroup" aria-label={t.misc.sort}>
     {#each [['top', t.qa.sortTop], ['new', t.qa.sortNew]] as [k, label] (k)}
       <button
         type="button"

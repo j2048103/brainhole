@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../strings';
   let {
     label,
     value = $bindable(0),
@@ -27,7 +28,7 @@
     <button
       type="button"
       class="stepper"
-      aria-label="減少"
+      aria-label={t.misc.decrease}
       onclick={() => set(value - step)}
       disabled={value <= min}>−</button
     >
@@ -45,7 +46,7 @@
     <button
       type="button"
       class="stepper"
-      aria-label="增加"
+      aria-label={t.misc.increase}
       onclick={() => set(value + step)}
       disabled={value >= max}>＋</button
     >

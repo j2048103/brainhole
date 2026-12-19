@@ -1,10 +1,11 @@
 <script lang="ts">
   /** 講師快速上手：一頁看完的六步圖解，可以列印成一張 A4（橫式）或下載 PDF 傳給其他講師。 */
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Icon from '../lib/ui/Icon.svelte';
   import { link } from '../lib/router.svelte';
   import { t } from '../lib/strings';
-  import { quickSteps } from '../lib/strings.help';
+  import { helpImg, quickPdf, quickSteps } from '../lib/strings.help';
 
   /** 把「按鈕名稱」切出來，畫成按鈕的樣子 */
   function parts(s: string) {
@@ -18,6 +19,7 @@
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <a href="/help" use:link class="font-semibold text-primary-ink underline">{t.quick.full}</a>
       <a href="/host" use:link class="font-semibold text-primary-ink underline">{t.host.mySessions}</a>
+      <LangSwitch />
     </div>
   </header>
 
@@ -31,7 +33,7 @@
       <button type="button" class="act act-primary" onclick={() => print()}
         ><Icon name="print" /> {t.quick.print}</button
       >
-      <a class="act act-secondary" href="/help/quickstart-v2.pdf" download={t.quick.pdfName}
+      <a class="act act-secondary" href={quickPdf} download={t.quick.pdfName}
         ><Icon name="download" /> {t.quick.pdf}</a
       >
     </div>
@@ -43,7 +45,7 @@
         class="step flex flex-col overflow-hidden rounded-[var(--radius-lg)] border border-border bg-surface"
       >
         <img
-          src="/help/{s.img}.webp"
+          src={helpImg(s.img)}
           alt={s.alt}
           width="1200"
           height="900"

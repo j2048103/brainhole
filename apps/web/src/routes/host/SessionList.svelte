@@ -197,7 +197,7 @@
             </div>
             <div class="meta">
               <span>{t.joinCode} <b class="code">{s.code}</b></span>
-              <span>{s.mode === 'named' ? '實名' : '匿名'}</span>
+              <span>{s.mode === 'named' ? t.misc.named : t.misc.anonymous}</span>
               <span>{s.participants} {t.host.participants}</span>
               <span>{fmtTime(sort === 'created' ? s.createdAt : s.updatedAt)}</span>
               {#if s.role === 'cohost'}<span class="shared"
@@ -214,13 +214,18 @@
               <button
                 type="button"
                 class="more"
-                aria-label="{t.host.list.more}：{s.title}"
+                aria-label="{t.host.list.more}{t.misc.colon}{s.title}"
                 aria-haspopup="menu"
                 aria-expanded={menuFor === s.id}
                 onclick={(e) => toggleMenu(s.id, e)}><Icon name="more" size={22} /></button
               >
               {#if menuFor === s.id}
-                <div class="menu" role="menu" aria-label="{t.host.list.more}：{s.title}" use:menuMount>
+                <div
+                  class="menu"
+                  role="menu"
+                  aria-label="{t.host.list.more}{t.misc.colon}{s.title}"
+                  use:menuMount
+                >
                   <button role="menuitem" onclick={() => pick(() => onrename(s))}
                     ><Icon name="pen" /> {t.host.rename}</button
                   >

@@ -15,7 +15,7 @@
     class="chip inline-flex items-center gap-1 rounded-full px-3 py-1 font-bold tabular-nums {left <= 10
       ? 'bg-danger-soft text-danger'
       : 'bg-warn-soft text-warn'} {big ? 'text-[length:var(--fs-stage-body)]' : ''}"
-    aria-label="{t.room.timeLeft} {left} 秒"
+    aria-label="{t.room.timeLeft} {t.misc.seconds(left)}"
   >
     ⏱ {mm}
   </span>

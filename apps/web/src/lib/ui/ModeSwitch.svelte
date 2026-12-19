@@ -15,7 +15,7 @@
 <button
   type="button"
   class="no-select flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-full border-2 border-border bg-surface px-2 text-text"
-  aria-label="{t.mode.label}：{label}"
-  title="{t.mode.label}：{label}"
+  aria-label="{t.mode.label}{t.misc.colon}{label}"
+  title="{t.mode.label}{t.misc.colon}{label}"
   onclick={next}><Icon name={icon[prefs.mode]} size="1.25em" /></button
 >

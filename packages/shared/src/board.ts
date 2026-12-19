@@ -124,7 +124,9 @@ export interface BgRegion {
   h: number;
   label?: string;
 }
-export function bgRegions(bg: string): BgRegion[] {
+/** 背景範本的區塊；lang = 'en' 時標籤用英文 */
+export function bgRegions(bg: string, lang: 'zh' | 'en' = 'zh'): BgRegion[] {
+  const en = lang === 'en';
   const W = BOARD_W;
   const H = BOARD_H;
   const cols = (labels: string[]) =>
@@ -135,15 +137,19 @@ export function bgRegions(bg: string): BgRegion[] {
     case 'cols3':
       return cols(['', '', '']);
     case 'kwl':
-      return cols(['K 已經知道', 'W 想要知道', 'L 學到了']);
+      return cols(
+        en
+          ? ['K  What I know', 'W  What I want to know', 'L  What I learned']
+          : ['K 已經知道', 'W 想要知道', 'L 學到了'],
+      );
     case 'proscons':
-      return cols(['優點', '缺點']);
+      return cols(en ? ['Pros', 'Cons'] : ['優點', '缺點']);
     case 'quad':
       return [
-        { x: 0, y: 0, w: W / 2, h: H / 2, label: '重要且緊急' },
-        { x: W / 2, y: 0, w: W / 2, h: H / 2, label: '重要不緊急' },
-        { x: 0, y: H / 2, w: W / 2, h: H / 2, label: '緊急不重要' },
-        { x: W / 2, y: H / 2, w: W / 2, h: H / 2, label: '不重要不緊急' },
+        { x: 0, y: 0, w: W / 2, h: H / 2, label: en ? 'Important & urgent' : '重要且緊急' },
+        { x: W / 2, y: 0, w: W / 2, h: H / 2, label: en ? 'Important, not urgent' : '重要不緊急' },
+        { x: 0, y: H / 2, w: W / 2, h: H / 2, label: en ? 'Urgent, not important' : '緊急不重要' },
+        { x: W / 2, y: H / 2, w: W / 2, h: H / 2, label: en ? 'Neither' : '不重要不緊急' },
       ];
     default:
       return [{ x: 0, y: 0, w: W, h: H }];

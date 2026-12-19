@@ -20,7 +20,7 @@
         <span class="text-muted"> / {cfg.max}</span>
       </div>
       <!-- 分布：每個分數一根長條，下方標分數（之前長條容器沒有高度，長條全部變成一條線） -->
-      <div class="flex h-[3.6em] gap-[3px]" role="img" aria-label="{item} 分布">
+      <div class="flex h-[3.6em] gap-[3px]" role="img" aria-label={t.misc.distribution(item)}>
         {#each x?.dist ?? Array(cfg.max).fill(0) as d, k (k)}
           <div class="flex h-full flex-1 flex-col items-center gap-0.5">
             <div class="relative w-full min-h-0 flex-1">

@@ -1,3 +1,4 @@
+import { lang } from './i18n';
 import {
   AllowEntry,
   Cohost,
@@ -49,33 +50,39 @@ export const devLogin = async (email: string, invite?: string) =>
   (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
 export const logout = () => call('POST', '/api/auth/logout', {});
 
+/** 講師介面語言：英文時，內建範本、匯出檔標題、複製場次名稱用英文 */
+const LQ = lang === 'en' ? '?lang=en' : '';
+
 export const listSessions = async () => SessionRow.array().parse(await call('GET', '/api/sessions'));
 export const getSession = async (id: string) => SessionRow.parse(await call('GET', `/api/sessions/${id}`));
 export const createSession = async (title: string, mode: IdentityMode, theme: ThemeId, template?: string) =>
-  (await call('POST', '/api/sessions', { title, mode, theme, template })) as { id: string; code: string };
+  (await call('POST', '/api/sessions', { title, mode, theme, template, lang })) as {
+    id: string;
+    code: string;
+  };
 export const updateSession = (id: string, patch: { title?: string; status?: SessionStatus }) =>
   call('PATCH', `/api/sessions/${id}`, patch);
 export const deleteSession = (id: string, confirm: string) =>
   call('DELETE', `/api/sessions/${id}`, { confirm });
 export const duplicateSession = async (id: string) =>
-  (await call('POST', `/api/sessions/${id}/duplicate`, {})) as { id: string; code: string };
+  (await call('POST', `/api/sessions/${id}/duplicate${LQ}`, {})) as { id: string; code: string };
 export const hostTicket = async (id: string) =>
-  ((await call('POST', `/api/sessions/${id}/ticket`, {})) as { token: string }).token;
+  ((await call('POST', `/api/sessions/${id}/ticket${LQ}`, {})) as { token: string }).token;
 export const stageToken = async (id: string, reset = false) =>
   ((await call('POST', `/api/sessions/${id}/stage`, { reset })) as { token: string }).token;
 export const newJoinCode = async (id: string) =>
   ((await call('POST', `/api/sessions/${id}/code`, {})) as { code: string }).code;
 export const exportUrl = (id: string, aid?: string) =>
-  aid ? `/api/sessions/${id}/export/${aid}.csv` : `/api/sessions/${id}/export.csv`;
+  (aid ? `/api/sessions/${id}/export/${aid}.csv` : `/api/sessions/${id}/export.csv`) + LQ;
 export const exportJsonUrl = (id: string) => `/api/sessions/${id}/export.json`;
-export const exportXlsxUrl = (id: string) => `/api/sessions/${id}/export.xlsx`;
+export const exportXlsxUrl = (id: string) => `/api/sessions/${id}/export.xlsx${LQ}`;
 
 /* ---------- 第 2 階段：議程範本、共同講師、報告 ---------- */
-export const listTemplates = async () => TemplateRow.array().parse(await call('GET', '/api/templates'));
+export const listTemplates = async () => TemplateRow.array().parse(await call('GET', `/api/templates${LQ}`));
 export const saveTemplate = async (sid: string, name: string) =>
   (await call('POST', `/api/sessions/${sid}/template`, { name })) as { id: string };
 export const deleteTemplate = async (id: string) =>
-  TemplateRow.array().parse(await call('DELETE', `/api/templates/${id}`));
+  TemplateRow.array().parse(await call('DELETE', `/api/templates/${id}${LQ}`));
 export const getReport = async (sid: string) =>
   Report.parse(await call('GET', `/api/sessions/${sid}/report.json`));
 export const listCohosts = async (sid: string) =>
@@ -100,7 +107,7 @@ export const joinInfo = async (code: string) =>
   JoinInfo.parse(await call('GET', `/api/join-info?code=${encodeURIComponent(normalizeJoinCode(code))}`));
 
 export async function joinRoom(code: string, name?: string, token?: string) {
-  return JoinRes.parse(await call('POST', '/api/join', { code: normalizeJoinCode(code), name, token }));
+  return JoinRes.parse(await call('POST', '/api/join', { code: normalizeJoinCode(code), name, token, lang }));
 }
 
 /** 講師上傳課程資料的檔案（PDF、Office、圖片，10 MB 內） */

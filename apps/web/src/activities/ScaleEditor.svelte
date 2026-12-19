@@ -16,11 +16,11 @@
       <div class="flex items-center gap-2">
         <span class="w-5 shrink-0 text-center font-bold text-muted" aria-hidden="true">{i + 1}</span>
         <div class="min-w-0 flex-1">
-          <Field label="項目 {i + 1}" srLabel bind:value={config.items[i]} maxlength={80} />
+          <Field label={t.misc.item(i + 1)} srLabel bind:value={config.items[i]} maxlength={80} />
         </div>
         <Button
           variant="ghost"
-          aria-label="刪除項目 {i + 1}"
+          aria-label={t.misc.removeX(t.misc.item(i + 1))}
           disabled={config.items.length <= 1}
           onclick={() => (config.items = config.items.filter((__, j) => j !== i))}>✕</Button
         >

@@ -6,6 +6,7 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { activityHeadline, type ActivityStatus } from '@irs/shared';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import LogoMark from '../lib/ui/LogoMark.svelte';
@@ -18,6 +19,7 @@
   import { router } from '../lib/router.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { t, statusTone } from '../lib/strings';
+  import { lang } from '../lib/i18n';
   import { copyText } from '../lib/util';
   import Result from '../activities/Result.svelte';
   import Agenda from './host/Agenda.svelte';
@@ -60,7 +62,7 @@
   let nextErr = $state('');
   async function next() {
     nextErr = '';
-    const a = await room.send({ t: 'host.next' });
+    const a = await room.send({ t: 'host.next', lang });
     if (!a.ok) nextErr = ackMessage(a);
     else if (a.id) select(a.id);
   }
@@ -148,8 +150,8 @@
 {#if room.status === 'unauthorized'}
   <main class="mx-auto max-w-md px-4 py-10">
     <Card>
-      <h2>沒有這個場次的講師權限</h2>
-      <p class="text-muted">請先登入，或確認這是你建立的場次。</p>
+      <h2>{t.misc.noHostAccess}</h2>
+      <p class="text-muted">{t.misc.noHostAccessHint}</p>
       <Button onclick={() => router.go('/host')}>{t.host.mySessions}</Button>
     </Card>
   </main>
@@ -188,6 +190,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <ModeSwitch />
+        <LangSwitch />
         <span class="contents max-lg:hidden"
           ><Button onclick={() => (presenting = true)}><Icon name="present" /> {t.present.go}</Button></span
         >
@@ -357,7 +360,8 @@
             <div class="flex flex-wrap gap-2">
               {#if room.session?.current !== act.id}
                 <Button size="lg" onclick={act.status === 'draft' ? go : present}
-                  ><Icon name="present" /> {act.status === 'draft' ? '開放並投影' : t.host.present}</Button
+                  ><Icon name="present" />
+                  {act.status === 'draft' ? t.misc.openAndPresent : t.host.present}</Button
                 >
               {/if}
               {#each act.type === 'segment' ? [] : nextStatus[act.status] as s (s)}

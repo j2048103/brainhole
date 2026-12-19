@@ -1,6 +1,7 @@
 <script lang="ts">
   /** 白名單管理（擁有者）：只有名單內的 Email 可以登入成為講師。 */
   import type { AllowEntry } from '@irs/shared';
+  import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Button from '../lib/ui/Button.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -39,7 +40,9 @@
 <main class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 px-4 py-6">
   <header class="toolbar flex items-center justify-between gap-3">
     <Brand size={52} />
-    <Button variant="ghost" onclick={() => router.go('/host')}>{t.back}</Button>
+    <span class="flex items-center gap-2"
+      ><LangSwitch /><Button variant="ghost" onclick={() => router.go('/host')}>{t.back}</Button></span
+    >
   </header>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="m-0">{t.admin.title}</h1>

@@ -2,6 +2,9 @@
   /** 議程：活動列表、切換投影、調整順序、新增活動。 */
   import Icon from '../../lib/ui/Icon.svelte';
   import { activityHeadline, type ActivityType } from '@irs/shared';
+  // 英文預設內容另外一個檔：學員手機的程式不會帶到
+  import { defaultConfigFor } from '@irs/shared/en';
+  import { lang } from '../../lib/i18n';
   import type { RoomClient } from '../../lib/room.svelte';
   import { t, statusTone } from '../../lib/strings';
   import Button from '../../lib/ui/Button.svelte';
@@ -13,7 +16,14 @@
   let adding = $state(false);
 
   async function add(type: ActivityType) {
-    const a = await room.send({ t: 'host.add', type, title: '', after: sel ?? undefined });
+    const a = await room.send({
+      t: 'host.add',
+      type,
+      title: '',
+      // 英文介面：預設題庫與標籤用英文
+      config: lang === 'en' ? defaultConfigFor(type, 'en') : undefined,
+      after: sel ?? undefined,
+    });
     if (a.ok && a.id) onselect(a.id);
   }
   const move = (aid: string, to: number) => room.send({ t: 'host.move', aid, to });

@@ -167,7 +167,10 @@
             {t.wall.stageHint}
           </div>
         {/if}
-        <div class="text-[length:var(--fs-small)] text-muted">{t.tagline} · {t.taglineEn}</div>
+        <div class="text-[length:var(--fs-small)] text-muted">
+          {t.tagline}{#if t.taglineEn}
+            · {t.taglineEn}{/if}
+        </div>
         <img src={waitingArt} alt="" draggable="false" class="block h-[24vh] w-auto self-start" />
       </div>
       <div class="lg:col-span-2"><Footer compact /></div>

@@ -3,6 +3,7 @@
  * 不用列印視窗，手機也能直接存檔；字由瀏覽器畫，中文一定正確。
  * 顏色一律讀 app.css 的設計變數（報告固定用淺色主題）。
  */
+import { locale } from './i18n';
 import {
   activityHeadline,
   type ActivityInfo,
@@ -48,7 +49,7 @@ const loadImg = (src: string) =>
   });
 
 const date = (n: number) =>
-  new Date(n).toLocaleString('zh-TW', { dateStyle: 'medium', timeStyle: 'short', hour12: false });
+  new Date(n).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', hour12: false });
 
 class Doc {
   pages: HTMLCanvasElement[] = [];

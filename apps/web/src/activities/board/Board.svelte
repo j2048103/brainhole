@@ -28,6 +28,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { ackMessage, type RoomClient } from '../../lib/room.svelte';
   import { t } from '../../lib/strings';
+  import { lang } from '../../lib/i18n';
   import { uid } from '../../lib/util';
   import Dialog from '../../lib/ui/Dialog.svelte';
   import Button from '../../lib/ui/Button.svelte';
@@ -900,10 +901,10 @@
   const arrange = (by: 'color' | 'region') =>
     room.send({ t: 'host.arrange', aid: act.id, frame: frame.id, by });
   function png() {
-    void exportPng(objs, frame, sid, `白板-第${pageIdx + 1}頁.png`);
+    void exportPng(objs, frame, sid, t.misc.boardPng(pageIdx + 1));
   }
 
-  const regions = $derived(bgRegions(frame.bg));
+  const regions = $derived(bgRegions(frame.bg, lang));
   onDestroy(() => {
     if (dlgOpen && dlg.id) room.transient({ t: 'board.editing', aid: act.id, id: null });
   });
@@ -931,7 +932,7 @@
 <div class="board-wrap no-select flex flex-col gap-2 {stage ? 'h-full' : ''}">
   {#if !stage}
     <!-- 工具列 -->
-    <div class="toolbar flex flex-wrap items-center gap-1" role="toolbar" aria-label="白板工具">
+    <div class="toolbar flex flex-wrap items-center gap-1" role="toolbar" aria-label={t.misc.boardTools}>
       <div class="flex max-w-full min-w-0 flex-[1_1_9rem] gap-1 overflow-x-auto pb-1">
         {#each tools as tl (tl.k)}
           <button
@@ -1029,7 +1030,7 @@
     {#if selObjs.length}
       <div
         class="toolbar flex flex-wrap items-center gap-1 rounded-[var(--radius)] bg-surface-2 p-1"
-        aria-label="選取的物件"
+        aria-label={t.misc.boardSelected}
       >
         {#if selEditable.some((o) => o.kind === 'note')}
           {#each NOTE_COLORS as c (c)}
@@ -1081,7 +1082,7 @@
         {/if}
         {#if selObjs.length === 1 && selObjs[0]!.name}
           <span class="px-2 text-[length:var(--fs-small)] text-muted"
-            >{t.board.author}：{selObjs[0]!.name}</span
+            >{t.board.author}{t.misc.colon}{selObjs[0]!.name}</span
           >
         {/if}
       </div>
@@ -1129,7 +1130,7 @@
         ? 'h-[72dvh] min-h-80'
         : 'aspect-video'} tool-{tool}"
     role="application"
-    aria-label="白板 {t.board.page(pageIdx + 1, cfg.frames.length)}"
+    aria-label="{t.misc.boardLabel} {t.board.page(pageIdx + 1, cfg.frames.length)}"
     tabindex={stage ? -1 : 0}
     onpointerdown={onDown}
     onpointermove={onMove}
