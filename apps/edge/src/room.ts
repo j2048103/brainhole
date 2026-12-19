@@ -433,6 +433,16 @@ export class RoomDO extends DurableObject<Env> {
     return this.meta.stageKey;
   }
 
+  /** 共同講師被移除：已開著的主控台連線立即切斷（之後拿不到新票券，不會再連回來） */
+  async kickHost(pid: string): Promise<void> {
+    for (const ws of this.ctx.getWebSockets('host')) {
+      if ((ws.deserializeAttachment() as Attachment).pid !== pid) continue;
+      try {
+        ws.close(4001, 'removed');
+      } catch {}
+    }
+  }
+
   /** 議程（複製場次用，不帶學員資料） */
   async agendaDefs(): Promise<
     { type: ActivityType; title: string; common: CommonSettings; config: AnyConfig }[]
@@ -1095,10 +1105,12 @@ export class RoomDO extends DurableObject<Env> {
       watch: null,
       k: req.headers.get('X-IRS-Key') ?? undefined,
     };
+    // 舊舞台連結、被封鎖的學員：先接起來再用關閉碼說明原因。直接回 403 的話瀏覽器只看到 1006，
+    // 會以為是網路斷線而一直顯示「正在重新連線」。
     if (att.role === 'stage' && att.k !== this.meta.stageKey)
-      return new Response('stage reset', { status: 403 });
+      return refuseSocket({ t: 'bye', reason: 'stage_reset' }, 4001, 'stage reset');
     if (att.role === 'participant' && this.names.get(att.pid)?.blocked)
-      return new Response('blocked', { status: 403 });
+      return refuseSocket({ t: 'bye', reason: 'blocked' }, 4003, 'blocked');
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server, [att.role]);
@@ -3230,4 +3242,14 @@ function typeLabel(t: ActivityType): string {
 }
 function idx(a: ActRow, list: ActRow[]): number {
   return list.findIndex((x) => x.id === a.id) + 1;
+}
+
+/** 不收這條連線：接起來、送出原因、用指定關閉碼關掉，讓客戶端停止重連 */
+function refuseSocket(bye: ServerMessage, code: number, reason: string): Response {
+  const pair = new WebSocketPair();
+  const server = pair[1];
+  server.accept();
+  server.send(JSON.stringify(bye));
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: pair[0] });
 }

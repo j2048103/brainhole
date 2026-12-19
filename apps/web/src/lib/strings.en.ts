@@ -106,6 +106,8 @@ export const en: DeepPartial<typeof t> = {
     segment: 'Agenda step',
     gallery: 'Gallery',
   },
+  // 學員在問答卡上也看得到的標記
+  host: { pin: 'Pinned', answered: 'Answered', hidden: 'Hidden' },
   status: { draft: 'Draft', open: 'Open', closed: 'Closed', revealed: 'Revealed' },
   poll: {
     pickOne: 'Pick one',

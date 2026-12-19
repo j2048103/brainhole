@@ -602,7 +602,12 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     if (m === 'DELETE') {
       if (!owner) return json({ error: 'forbidden' }, 403);
       const body = (await readJson(req)) as { id?: string } | null;
-      if (body?.id) await d.removeCohost(sid, String(body.id));
+      if (body?.id) {
+        const id = String(body.id);
+        await d.removeCohost(sid, id);
+        // 主控台的連線 pid 與 /ticket 一致
+        await r.kickHost('host-' + id.slice(0, 20));
+      }
       return json(await d.listCohosts(sid));
     }
   }
