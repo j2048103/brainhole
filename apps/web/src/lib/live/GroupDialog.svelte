@@ -143,7 +143,7 @@
               <span class="text-[length:var(--fs-small)] text-muted">{t.groups.people(g.sizes[i] ?? 0)}</span>
             </div>
             <p class="m-0 mt-1 text-[length:var(--fs-small)] break-words">
-              {(g.members?.[i] ?? []).join('、')}
+              {(g.members?.[i] ?? []).join(t.misc.listSep)}
             </p>
           </li>
         {/each}

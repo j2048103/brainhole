@@ -36,7 +36,7 @@
     </p>
     <h3 class="mt-4 mb-1 text-[length:var(--fs-body)]">{t.groups.mates}</h3>
     <p class="m-0 text-[length:var(--fs-h2)] break-words">
-      {g.mates.length ? g.mates.join('、') : t.groups.alone}
+      {g.mates.length ? g.mates.join(t.misc.listSep) : t.groups.alone}
     </p>
     <div class="mt-6 flex justify-end">
       <Button size="lg" onclick={() => (open = false)}>{t.pick.ok}</Button>

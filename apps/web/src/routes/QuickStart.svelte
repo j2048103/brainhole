@@ -222,5 +222,14 @@
     .more {
       font-size: 9.5pt;
     }
+    /* 英文說明比較長：字小一點、行距緊一點，才印得進一頁 */
+    :global(html[lang='en']) .step p {
+      font-size: 8pt;
+      line-height: 1.3;
+      letter-spacing: 0;
+    }
+    :global(html[lang='en']) .steps {
+      width: 196mm;
+    }
   }
 </style>

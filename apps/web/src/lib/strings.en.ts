@@ -90,7 +90,7 @@ export const en = {
   joinCodeHint: 'Enter the 6-character code from your host',
   joinCodeBad: 'The join code is 6 letters or digits',
   yourName: 'Your name',
-  waiting: 'The host will start soon',
+  waiting: 'Starting soon',
   online: 'online',
   people: '',
   connecting: 'Connecting…',
@@ -114,6 +114,7 @@ export const en = {
   misc: {
     option: (i: number) => `Option ${i}`,
     item: (i: number) => `Item ${i}`,
+    listSep: ', ',
     removeX: (x: string) => `Delete ${x}`,
     decrease: 'Decrease',
     increase: 'Increase',

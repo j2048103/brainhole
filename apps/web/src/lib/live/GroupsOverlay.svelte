@@ -32,7 +32,7 @@
             <span class="text-[clamp(14px,1.3vw,28px)] opacity-70">{t.groups.people(g.sizes[i] ?? 0)}</span>
           </div>
           <p class="m-0 mt-[1vh] text-[clamp(16px,1.6vw,34px)] leading-snug break-words">
-            {(g.members?.[i] ?? []).join('、')}
+            {(g.members?.[i] ?? []).join(t.misc.listSep)}
           </p>
         </li>
       {/each}
