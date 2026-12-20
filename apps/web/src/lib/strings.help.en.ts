@@ -39,7 +39,7 @@ export const helpSteps: HelpStep[] = [
     phone: true,
     alt: 'Join screen on a phone, entering a name',
     title: 'Participants scan to join',
-    text: 'Scan the QR code, type a name, and they’re in.',
+    text: 'Scan the QR code, type a name, and they’re in. Teaching online or sending it ahead? Press “🔗 Share join link” in the console and paste it into LINE or email; participants just tap it to join.',
   },
   {
     img: 'phone-poll',
@@ -359,6 +359,7 @@ export const helpTips: HelpTip[] = [
       'Click the QR code on the stage to fill the screen.',
       'Controlling from your phone? Press “📱 Big QR” in the console.',
       'Click again to close.',
+      'Can’t scan? Under the console preview there’s a “Join link”: press “Copy link” or “Share join link” to send it.',
     ],
   },
   {

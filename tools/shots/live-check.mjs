@@ -173,6 +173,16 @@ if (cfg.trial) {
     /\/host\/s/.test(demo.url()) && (await demo.getByText(/體驗模式/).count()) > 0,
     demo.url(),
   );
+  // 講師控制台要看得到「加入連結」（學員點了直接加入），也有「分享加入連結」按鈕
+  const jl = await demo
+    .locator('.join input')
+    .inputValue({ timeout: 5000 })
+    .catch(() => '');
+  check(
+    '控制台有加入連結可分享',
+    jl.startsWith(BASE + '/j/') && (await demo.getByRole('button', { name: /分享加入連結/ }).count()) > 0,
+    jl,
+  );
 } else console.log('⏭️  體驗入口已關閉，略過');
 
 const help = await page(desk, '/help');

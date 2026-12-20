@@ -126,11 +126,32 @@
       note = t.present.failed;
     }
   }
-  async function invite() {
+  /** 分享加入連結（Winnie 上課時找不到）：手機叫出系統分享（LINE 等），電腦複製邀請文字 */
+  async function invite(here = false) {
     if (!room.session) return;
-    const ok = await copyText(t.host.inviteText(room.session.title, joinUrl, room.session.code));
-    note = ok ? t.host.inviteCopied : joinUrl;
-    setTimeout(() => (note = ''), 2500);
+    const text = t.host.inviteText(room.session.title, joinUrl, room.session.code);
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: room.session.title, text });
+        return;
+      } catch (e) {
+        if ((e as Error)?.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyText(text);
+    flash(ok ? t.host.inviteCopied : joinUrl, here);
+  }
+  async function copyLink() {
+    flash((await copyText(joinUrl)) ? t.host.linkCopied : joinUrl, true);
+  }
+  /** 按哪裡就在哪裡顯示「已複製」：上方工具列用 note，加入連結區塊用 joinNote */
+  let joinNote = $state('');
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  function flash(msg: string, here: boolean) {
+    if (here) joinNote = msg;
+    else note = msg;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => (note = joinNote = ''), 4000);
   }
   const setStatus = (status: ActivityStatus) => act && room.send({ t: 'host.status', aid: act.id, status });
   const present = () => act && room.send({ t: 'host.current', aid: act.id });
@@ -254,7 +275,7 @@
             >
           </div>
         {/if}
-        <Button variant="secondary" onclick={invite}>{t.host.copyInvite}</Button>
+        <Button variant="secondary" onclick={() => invite()}><Icon name="link" /> {t.host.copyInvite}</Button>
         <Button variant="secondary" onclick={() => (walling = true)}
           ><Icon name="qa" />
           {t.wall.title}{#if room.session?.wall && wallTodo}<span
@@ -339,6 +360,28 @@
             onnext={canNext ? next : undefined}
             nextLabel={nextAct ? t.flow.nextTo(headline(nextAct)) : t.flow.end}
           />
+          {#if joinUrl}
+            <div class="join mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <span class="font-bold"><Icon name="link" /> {t.host.joinLink}</span>
+              <input
+                class="min-w-0 flex-1 basis-48 rounded-[var(--radius)] border border-border bg-surface-2 px-2 py-1 font-mono text-[length:var(--fs-small)]"
+                readonly
+                value={joinUrl}
+                aria-label={t.host.joinLink}
+                onfocus={(e) => e.currentTarget.select()}
+              />
+              <Button variant="secondary" onclick={copyLink}><Icon name="copy" /> {t.host.copyLink}</Button>
+              <Button variant="secondary" onclick={() => invite(true)}>{t.host.copyInvite}</Button>
+              {#if joinNote}<p
+                  class="m-0 w-full text-[length:var(--fs-small)] font-semibold text-ok"
+                  role="status"
+                >
+                  {joinNote}
+                </p>{:else}<p class="m-0 w-full text-[length:var(--fs-small)] text-muted">
+                  {t.host.joinLinkHint}
+                </p>{/if}
+            </div>
+          {/if}
         </div>
         {#if act}
           <div class="mb-3 flex flex-col gap-2">
