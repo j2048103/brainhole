@@ -54,7 +54,7 @@ export const helpSteps: HelpStep[] = [
     phone: true,
     alt: '學員手機的加入畫面，輸入名字',
     title: '學員掃 QR 加入',
-    text: '手機掃 QR code，輸入名字就進來了。',
+    text: '手機掃 QR code，輸入名字就進來了。線上課或要先發給學員，就按控制台的「🔗 分享加入連結」，貼到 LINE 或 Email，學員點連結就能加入。',
   },
   {
     img: 'phone-poll',
@@ -340,6 +340,7 @@ export const helpTips: HelpTip[] = [
       '點舞台上的 QR code，就會全螢幕放大。',
       '用手機遙控時，在控制台按「📱 大 QR」也可以。',
       '再點一下就收起來。',
+      '不方便掃碼？控制台預覽下方有「加入連結」，按「複製連結」或「分享加入連結」傳給學員。',
     ],
   },
   {
