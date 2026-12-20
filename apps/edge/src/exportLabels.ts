@@ -72,7 +72,7 @@ export const TYPE_EN: Record<ActivityType, string> = {
   opentext: 'Open question',
   scale: 'Rating scale',
   qa: 'Q&A',
-  board: 'Board',
+  board: 'Sticky-note board',
   ranking: 'Ranking',
   quadrant: 'Quadrant',
   quiz: 'Quiz',

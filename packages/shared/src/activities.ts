@@ -248,7 +248,12 @@ export function isHttpUrl(u: string): boolean {
   if (!/^https?:\/\/\S+$/i.test(u)) return false;
   try {
     const x = new URL(u);
-    return (x.protocol === 'http:' || x.protocol === 'https:') && !!x.hostname;
+    // 網域要有點（forms.gle、canva.com…）：學員把說明打進連結欄（「我的作品」）時不能被當成網址
+    const host = x.hostname.replace(/^\[|\]$/g, '');
+    return (
+      (x.protocol === 'http:' || x.protocol === 'https:') &&
+      (/\.[a-z0-9-]{2,}$/i.test(host) || host === 'localhost' || /^[\d.]+$|:/.test(host))
+    );
   } catch {
     return false;
   }

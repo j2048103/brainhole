@@ -1478,10 +1478,9 @@
               >
                 <b class="tabular-nums">{o.dots}</b> · {o.text || '…'}
                 {#if cfg.frames.length > 1}<span class="text-muted"
-                    >（{t.board.page(
-                      cfg.frames.findIndex((f) => f.id === o.frame) + 1,
-                      cfg.frames.length,
-                    )}）</span
+                    >{t.misc.paren(
+                      t.board.page(cfg.frames.findIndex((f) => f.id === o.frame) + 1, cfg.frames.length),
+                    )}</span
                   >{/if}
               </button>
             </li>

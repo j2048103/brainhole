@@ -26,7 +26,7 @@ import { hashIndex, layoutCloud } from './cloud';
 import { buildPdf, saveFile, wrapText } from './pdf';
 export { saveFile };
 import { prefs } from './prefs.svelte';
-import { t } from './strings';
+import { t, headline } from './strings';
 import { hostOf } from './util';
 
 /** A4 直式，150 dpi */
@@ -620,7 +620,7 @@ async function cover(d: Doc, rep: Report) {
   d.y += 8;
   rep.activities.forEach((a, i) => {
     const act = a.info as unknown as ActivityInfo;
-    const head = activityHeadline(act) || t.type[act.type];
+    const head = headline(act);
     const lines = d.lines(head, 28, CW - 330);
     d.ensure(lines.length * 40 + 24);
     const y0 = d.y;
@@ -745,7 +745,7 @@ function activityHeader(d: Doc, act: ActivityInfo, i: number) {
     d.y + 28,
   );
   d.y += 60;
-  const head = activityHeadline(act) || t.type[act.type];
+  const head = headline(act);
   d.text(head, { size: 48, weight: 700, display: true, lh: 66 });
   const sub = act.title ? activityHeadline({ ...act, title: '' }) : '';
   if (sub) d.text(sub, { size: 30, color: d.v('--c-text-muted') });

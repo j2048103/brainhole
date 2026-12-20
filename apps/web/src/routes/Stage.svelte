@@ -2,7 +2,6 @@
   /** 舞台畫面（投影端，唯讀）：等待頁顯示 QR code 與加入碼；活動中顯示即時結果。深色、超大字。 */
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { activityHeadline } from '@irs/shared';
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import Brand from '../lib/ui/Brand.svelte';
@@ -12,7 +11,7 @@
   import { RoomClient } from '../lib/room.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { qrSvg } from '../lib/qr';
-  import { t } from '../lib/strings';
+  import { t, headline } from '../lib/strings';
   import Result from '../activities/Result.svelte';
   import EmoteLayer from '../lib/live/EmoteLayer.svelte';
   import PickOverlay from '../lib/live/PickOverlay.svelte';
@@ -191,7 +190,7 @@
             {/if}
           </div>
           <h1 class="text-[length:var(--fs-stage-title)] leading-tight break-words">
-            {activityHeadline(act) || t.type[act.type]}
+            {headline(act)}
           </h1>
         </div>
         <div class="flex shrink-0 items-center gap-[1.5vw]">

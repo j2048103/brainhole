@@ -105,7 +105,7 @@
                 role="button"
                 tabindex="0"
                 aria-pressed={!!w.hidden}
-                aria-label="{w.w}（{w.n}）{w.hidden ? t.host.unhide : t.host.hide}"
+                aria-label="{w.w}{t.misc.paren(w.n)} {w.hidden ? t.host.unhide : t.host.hide}"
                 onclick={() => toggle(w)}
                 onkeydown={(e) => key(e, w)}><title>{w.w} · {w.n}</title>{w.w}</text
               >

@@ -130,6 +130,7 @@ export const en = {
     boardLabel: 'Board',
     boardPng: (i: number) => `board-page-${i}.png`,
     colon: ': ',
+    paren: (s: string | number) => ` (${s})`,
   },
   errors: {
     timeout: 'The network is unstable. Not sent yet; your text is kept.',
@@ -174,7 +175,7 @@ export const en = {
     markAnswered: 'Mark answered',
   },
   stage: {
-    responses: 'responses',
+    responses: 'answered',
   },
   type: {
     poll: 'Poll',
@@ -208,7 +209,7 @@ export const en = {
     pickOne: 'Pick one',
     pickUpTo: (n: number) => `Pick up to ${n}`,
     change: 'Change',
-    voters: 'voters',
+    voters: 'voted',
   },
   wordcloud: {
     question: 'Question',
@@ -236,7 +237,7 @@ export const en = {
     max: 'Scale',
     minLabel: 'Lowest label',
     maxLabel: 'Highest label',
-    n: 'responses',
+    n: 'answered',
   },
   qa: {
     prompt: 'Prompt (optional)',
@@ -458,7 +459,7 @@ export const en = {
     moveUp: 'Move up',
     moveDown: 'Move down',
     avg: 'Average rank',
-    n: 'responses',
+    n: 'answered',
   },
   quadrant: {
     question: 'Question',
@@ -470,7 +471,7 @@ export const en = {
     yMax: 'Y-axis top',
     hint: 'Tap the plane to place yourself. Tap again to move.',
     pick: 'Tap the plane first',
-    n: 'responses',
+    n: 'answered',
     mean: 'Average',
     you: 'You',
   },
@@ -487,7 +488,7 @@ export const en = {
     answerIs: (s: string) => `Answer: ${s}`,
     rate: 'Correct rate',
     waitReveal: 'Waiting for the host to reveal the answer',
-    voters: 'responses',
+    voters: 'answered',
   },
   pulse: {
     title: 'Pace check',

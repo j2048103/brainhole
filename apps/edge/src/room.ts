@@ -746,7 +746,7 @@ export class RoomDO extends DurableObject<Env> {
     const rows: XCell[][] = [];
     list.forEach((a, i) => {
       if (i) rows.push([]);
-      rows.push([`#${i + 1} ${typeLabel(a.type, this.xlang)}`, activityHeadline(a)]);
+      rows.push([`#${i + 1} ${typeLabel(a.type, this.xlang)}`, headOf(a, this.xlang)]);
       for (const r of this.activityRows(a)) rows.push(r.cells);
     });
     const base = aid ? `${this.meta.title}-${idx(list[0]!, this.sortedActs())}` : this.meta.title;
@@ -786,14 +786,14 @@ export class RoomDO extends DurableObject<Env> {
       },
     ];
     const sheetTitle = (a: ActRow, i: number) =>
-      `${i + 1} ${typeLabel(a.type, this.xlang)} ${activityHeadline(a)}`;
+      `${i + 1} ${typeLabel(a.type, this.xlang)} ${headOf(a, this.xlang)}`;
     const names = sheetNames([this.L('總覽'), this.L.people, ...acts.map(sheetTitle)]);
     acts.forEach((a, i) =>
       overview.push({
         cells: [
           i + 1,
           typeLabel(a.type, this.xlang),
-          activityHeadline(a),
+          headOf(a, this.xlang),
           status[a.status] ?? a.status,
           counts.get(a.id) ?? 0,
           names[i + 2],
@@ -844,7 +844,7 @@ export class RoomDO extends DurableObject<Env> {
         rows: [
           {
             cells: [
-              `#${i + 1} ${typeLabel(a.type, this.xlang)}${this.L.colon}${activityHeadline(a) || typeLabel(a.type, this.xlang)}`,
+              `#${i + 1} ${typeLabel(a.type, this.xlang)}${headOf(a, this.xlang) ? this.L.colon + headOf(a, this.xlang) : ''}`,
             ],
             style: 'title' as const,
           },
@@ -1296,6 +1296,9 @@ export class RoomDO extends DurableObject<Env> {
       // 場次結束後仍可下載研習證明
       if (this.meta!.status !== 'live' && m.t !== 'cert.get') fail('closed', '場次已結束');
     }
+    // 研習結束後，講師不能再把活動推回投影或開始新的互動（要先「重新開放」）；看結果、公布、改設定都可以
+    if (att.role === 'host' && this.meta!.status !== 'live' && reopensLive(m))
+      fail('closed', '研習已結束，要繼續請先按「重新開放」');
     if (!this.writeLimiter.allow(att.pid)) fail('rate_limited', '太快了，請稍等一下');
 
     const res = this.handleOp(att, m);
@@ -2606,7 +2609,7 @@ export class RoomDO extends DurableObject<Env> {
     if (next.status === 'draft') this.setActStatus(next, 'open', att.pid);
     meta.current = next.id;
     if (next.common.plan > 0)
-      this.startTimer(next.common.plan * 60, activityHeadline(next) || typeLabel(next.type, lang));
+      this.startTimer(next.common.plan * 60, headOf(next, lang) || typeLabel(next.type, lang));
     this.saveMeta();
     this.audit(att, 'next', next.id);
     this.markState();
@@ -3309,9 +3312,40 @@ export class RoomDO extends DurableObject<Env> {
   }
 }
 
+/** 研習結束後不能做的講師操作：會讓投影離開「研習結束」畫面，或開始學員已無法參與的互動 */
+function reopensLive(m: ClientOpMessage): boolean {
+  switch (m.t) {
+    case 'host.next':
+    case 'host.pick':
+      return true;
+    case 'host.current':
+      return m.aid != null;
+    case 'host.status':
+      return m.status === 'open';
+    case 'host.groups':
+      return m.action === 'make' || m.action === 'fill';
+    case 'host.timer':
+      return m.action === 'start' || m.action === 'resume' || m.action === 'add' || m.action === 'reset';
+    default:
+      return false;
+  }
+}
+
 /** 分組預設名稱 */
 function groupLabel(i: number, lang?: 'zh' | 'en'): string {
   return lang === 'en' ? `Group ${i + 1}` : `第 ${i + 1} 組`;
+}
+/** 活動標題；流程說明沒填標題時用所選類型（講解、小組討論、休息） */
+function headOf(a: { title: string; type: ActivityType; config: unknown }, lang: 'zh' | 'en' = 'zh'): string {
+  const h = activityHeadline(a);
+  if (h || a.type !== 'segment') return h;
+  const k = (a.config as { kind?: string } | null)?.kind ?? '';
+  const kinds: Record<string, [string, string]> = {
+    talk: ['講解', 'Talk'],
+    discuss: ['小組討論', 'Group discussion'],
+    break: ['休息', 'Break'],
+  };
+  return kinds[k]?.[lang === 'en' ? 1 : 0] ?? '';
 }
 function typeLabel(t: ActivityType, lang: 'zh' | 'en' = 'zh'): string {
   if (lang === 'en') return TYPE_EN[t];
@@ -3321,7 +3355,7 @@ function typeLabel(t: ActivityType, lang: 'zh' | 'en' = 'zh'): string {
     opentext: '開放問答卡',
     scale: '量表',
     qa: 'QA 提問',
-    board: '協作白板',
+    board: '便利貼白板',
     ranking: '排序',
     quadrant: '象限矩陣',
     quiz: '小測驗',

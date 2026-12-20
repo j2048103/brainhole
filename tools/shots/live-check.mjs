@@ -227,6 +227,20 @@ const gr = await hop({ t: 'host.groups', action: 'make', by: 'random', n: 2 }).t
 await sleep(1500);
 check('學員看到自己的組別', gr === 'ok' && (await stu.getByText(/你在第/).count()) > 0, gr);
 await shot(stu, 'phone-tools');
+// 分組名單投影在大螢幕時開計時器：角落的倒數要在名單上面看得到（2026-12-20 總檢修正）
+await hop({ t: 'host.session', patch: { showGroups: true } });
+await hop({ t: 'host.timer', action: 'start', secs: 120 });
+await sleep(1500);
+const timerOnTop = await st.evaluate(() => {
+  const el = [...document.querySelectorAll('.card.fixed')].find((e) => /\d:\d\d/.test(e.textContent));
+  if (!el) return '找不到計時器';
+  const r = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) ? 'ok' : '被蓋住';
+});
+await shot(st, 'stage-groups-timer');
+check('分組名單投影時看得到計時器', timerOnTop === 'ok', timerOnTop);
+await hop({ t: 'host.session', patch: { showGroups: false } });
+await hop({ t: 'host.timer', action: 'hide' });
 await hop({ t: 'host.add', type: 'segment', title: '休息', common: { plan: 5 }, config: { kind: 'break' } });
 await hop({ t: 'host.current', aid: wc.id });
 const nx = await hop({ t: 'host.next' }).then(
@@ -273,6 +287,20 @@ check(
   '研習證明可以下載',
   cg === 'ok' && (await stu.getByRole('button', { name: /研習證明/ }).count()) > 0,
   cg,
+);
+
+// 結束研習後：講師按「下一步」會被擋下，投影停在「研習結束」畫面
+await api('PATCH', `/api/sessions/${s.id}`, { status: 'ended' });
+const nextAfterEnd = await hop({ t: 'host.next', lang: 'zh' }).then(
+  () => 'ok',
+  (e) => String(e),
+);
+await sleep(1500);
+await shot(st, 'stage-ended');
+check(
+  '結束後不會被推回活動',
+  /closed/.test(nextAfterEnd) && (await st.getByText(/研習結束/).count()) > 0,
+  nextAfterEnd,
 );
 
 check('頁面沒有錯誤', !errors.length, errors.slice(0, 5).join(' | '));

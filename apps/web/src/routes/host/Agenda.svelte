@@ -1,12 +1,12 @@
 <script lang="ts">
   /** 議程：活動列表、切換投影、調整順序、新增活動。 */
   import Icon from '../../lib/ui/Icon.svelte';
-  import { activityHeadline, type ActivityType } from '@irs/shared';
+  import { type ActivityType } from '@irs/shared';
   // 英文預設內容另外一個檔：學員手機的程式不會帶到
   import { defaultConfigFor } from '@irs/shared/en';
   import { lang } from '../../lib/i18n';
   import type { RoomClient } from '../../lib/room.svelte';
-  import { t, statusTone } from '../../lib/strings';
+  import { t, statusTone, headline } from '../../lib/strings';
   import Button from '../../lib/ui/Button.svelte';
   import ActivityPicker from './ActivityPicker.svelte';
   import TypeBadge from '../../lib/ui/TypeBadge.svelte';
@@ -57,9 +57,7 @@
           >
             <span class="flex w-full items-center gap-2">
               <TypeBadge type={a.type} size={28} />
-              <span class="min-w-0 flex-1 truncate font-semibold"
-                >{activityHeadline(a) || t.type[a.type]}</span
-              >
+              <span class="min-w-0 flex-1 truncate font-semibold">{headline(a)}</span>
             </span>
             <span class="flex flex-wrap gap-1.5 text-[length:var(--fs-small)]">
               {#if a.type !== 'segment'}

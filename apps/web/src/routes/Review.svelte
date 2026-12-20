@@ -5,7 +5,6 @@
    */
   import { untrack } from 'svelte';
   import {
-    activityHeadline,
     type ActivityInfo,
     type BoardConfig,
     type BoardObj,
@@ -22,7 +21,7 @@
   import type { RoomClient } from '../lib/room.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { link, router } from '../lib/router.svelte';
-  import { t } from '../lib/strings';
+  import { t, headline } from '../lib/strings';
   import { rt } from './review.strings';
   import Brand from '../lib/ui/Brand.svelte';
   import Card from '../lib/ui/Card.svelte';
@@ -182,7 +181,7 @@
               <li class="flex flex-col gap-0.5">
                 <span class="text-[length:var(--fs-small)] text-muted"
                   ><Icon name={m.a.info.type} />
-                  {activityHeadline(info(m.a)) || t.type[m.a.info.type]}</span
+                  {headline(info(m.a))}</span
                 >
                 {#each m.lines as l, k (k)}<b class="break-words">{l}</b>{/each}
               </li>
@@ -206,7 +205,7 @@
               <Icon name={act.type} />
               {t.type[act.type]}
             </div>
-            <h3 class="m-0 mb-3 break-words">{activityHeadline(act) || t.type[act.type]}</h3>
+            <h3 class="m-0 mb-3 break-words">{headline(act)}</h3>
             {#if act.type === 'poll'}<PollResult {act} agg={agg as PollAgg} />
             {:else if act.type === 'scale'}<ScaleResult {act} agg={agg as ScaleAgg} />
             {:else if act.type === 'wordcloud'}<WordResult {act} agg={agg as WordAgg} />

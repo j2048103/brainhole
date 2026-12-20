@@ -29,6 +29,9 @@
  *     分組白板只能寫自己組那一頁；學員不能分組
  *   - 大計時器與流程：下一步依序開放並投影、截止上一個、有預計時間就自動計時；暫停／繼續／加時同步到每台；
  *     學員不能操作
+ * 總檢（2026-12-20）：
+ *   - 研習結束後講師不能按下一步／投影活動／開放／抽籤／分組／計時（投影不會離開結束畫面），公布與收回投影可以；重新開放後照常
+ *   - 作品牆連結欄打中文或沒有點的字會被擋下，真的網址可以
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 
@@ -1537,6 +1540,63 @@ async function main() {
       rep2.cert?.org === '壓測主辦單位' &&
       afterEnd === 'ok',
     `未開放時：${early.cert?.why}；完成回饋 ${half.length} 人 → 可取 ${okN} 人；字號不重複 ${nos.size}/${N}；講師報告名單可取 ${repOk} 人；講師自己取：${/forbidden/.test(hostCert) ? '被拒絕' : hostCert}；場次結束後學員仍可取：${afterEnd}`,
+  );
+
+  // 研習結束後：講師不能再按「下一步」、把活動推上投影、開放活動、抽籤、分組、開計時器（投影會離開「研習結束」畫面）；
+  // 公布結果、改設定、收回投影都還可以。重新開放後一切照常。
+  const tryOp = (m) =>
+    host.op(m).then(
+      () => 'ok',
+      (e) => (/closed/.test(String(e)) ? '擋下' : String(e)),
+    );
+  const endedOps = {
+    下一步: await tryOp({ t: 'host.next', lang: 'zh' }),
+    投影活動: await tryOp({ t: 'host.current', aid: fb.id }),
+    開放活動: await tryOp({ t: 'host.status', aid: fb.id, status: 'open' }),
+    抽籤: await tryOp({ t: 'host.pick', fresh: true }),
+    分組: await tryOp({ t: 'host.groups', action: 'make', by: 'random', n: 2, lang: 'zh' }),
+    計時: await tryOp({ t: 'host.timer', action: 'start', secs: 60 }),
+  };
+  const endedOk = {
+    公布: await tryOp({ t: 'host.status', aid: fb.id, status: 'revealed' }),
+    收回投影: await tryOp({ t: 'host.current', aid: null }),
+  };
+  const curAfter = host.state?.session?.current ?? null;
+  await api('PATCH', `/api/sessions/${s.id}`, { status: 'live' });
+  await waitFor(() => host.state?.session?.status === 'live', 3000);
+  const reopenNext = await tryOp({ t: 'host.current', aid: fb.id });
+  check(
+    '研習結束後不會被推回活動',
+    Object.values(endedOps).every((v) => v === '擋下') &&
+      Object.values(endedOk).every((v) => v === 'ok') &&
+      curAfter == null &&
+      reopenNext === 'ok',
+    `結束後 ${Object.entries(endedOps)
+      .map(([k, v]) => `${k}：${v}`)
+      .join('、')}；${Object.entries(endedOk)
+      .map(([k, v]) => `${k}：${v}`)
+      .join('、')}；投影停在${curAfter ? '活動（錯）' : '結束畫面'}；重新開放後投影活動：${reopenNext}`,
+  );
+
+  // 作品牆連結欄：打中文或沒有點的字（學員把說明打錯欄）不能被當成網址
+  const gw = await host.op({ t: 'host.add', type: 'gallery', title: '', config: { prompt: '連結測試' } });
+  await host.op({ t: 'host.status', aid: gw.id, status: 'open' });
+  const sendUrl = (b, url) =>
+    b.op({ t: 'submit', aid: gw.id, data: { url, text: '' } }).then(
+      () => 'ok',
+      (e) => (/invalid/.test(String(e)) ? '擋下' : String(e)),
+    );
+  const urlRes = {
+    我的作品: await sendUrl(bots[0], '我的作品'),
+    mywork: await sendUrl(bots[1], 'mywork'),
+    'canva.com/design/abc': await sendUrl(bots[2], 'canva.com/design/abc'),
+  };
+  check(
+    '作品牆連結要像網址',
+    urlRes['我的作品'] === '擋下' && urlRes.mywork === '擋下' && urlRes['canva.com/design/abc'] === 'ok',
+    Object.entries(urlRes)
+      .map(([k, v]) => `「${k}」${v}`)
+      .join('、'),
   );
 
   // 封鎖：學員立刻被踢出；重新整理（拿原本的憑證重連）也收到「已封鎖」而不是一直重連
