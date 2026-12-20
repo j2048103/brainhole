@@ -814,6 +814,80 @@ async function main() {
     );
   }
 
+  // 14c. 體驗入口：免登入的示範講師，資料隔離、有上限；擁有者可關閉與清除
+  if (!LOADTEST_KEY) {
+    let dc = '';
+    const dApi = async (method, path, body) => {
+      const r = await fetch(BASE + path, {
+        method,
+        headers: { 'content-type': 'application/json', ...(dc ? { cookie: dc } : {}) },
+        body: body == null ? undefined : JSON.stringify(body),
+      });
+      for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) dc = c.split(';')[0];
+      return { status: r.status, data: await r.json().catch(() => null) };
+    };
+    await api('POST', '/api/admin/demo', { enabled: true, purge: true });
+    const cfg = await dApi('GET', '/api/auth/config');
+    const dl = await dApi('POST', '/api/auth/demo', { lang: 'zh' });
+    const again = await dApi('POST', '/api/auth/demo', { lang: 'zh' });
+    const me = await dApi('GET', '/api/me');
+    const list = await dApi('GET', '/api/sessions');
+    const dsid = list.data?.[0]?.id;
+    const dInfo = await dApi('GET', `/api/sessions/${dsid}`);
+    const djoin = await fetch(`${BASE}/api/join-info?code=${dInfo.data?.code}`).then((r) => r.status);
+    const dRep = await dApi('GET', `/api/sessions/${dsid}/report.json`);
+    const mk = () => dApi('POST', '/api/sessions', { title: '體驗', mode: 'anonymous', theme: 'blue' });
+    const c2 = await mk();
+    const c3 = await mk();
+    const c4 = await mk();
+    const dInvite = await dApi('POST', `/api/sessions/${dsid}/invite`, {});
+    const dAdmin = await dApi('GET', '/api/admin/demo');
+    const dAllow = await dApi('GET', '/api/admin/allow');
+    const peek = await dApi('GET', `/api/sessions/${s.id}`);
+    check(
+      '體驗入口',
+      cfg.data?.trial === true &&
+        dl.status === 200 &&
+        /^\/host\/s/.test(dl.data?.to ?? '') &&
+        again.data?.to === dl.data?.to &&
+        me.data?.demo === true &&
+        me.data?.admin === false &&
+        list.data?.length === 1 &&
+        djoin === 200 &&
+        dRep.data?.activities?.length >= 6 &&
+        c2.status === 200 &&
+        c3.status === 200 &&
+        c4.status === 403 &&
+        c4.data?.error === 'demo_limit' &&
+        dInvite.status === 403 &&
+        dAdmin.status === 403 &&
+        dAllow.status === 403 &&
+        peek.status === 404,
+      `入口 ${cfg.data?.trial}；開始 ${dl.status}（再按一次回同一場：${again.data?.to === dl.data?.to}）；示範場次 ${dRep.data?.activities?.length} 個活動；第 4 場 ${c4.status} ${c4.data?.error}；邀請 ${dInvite.status}；管理 ${dAdmin.status}/${dAllow.status}；看別人的場次 ${peek.status}`,
+    );
+    const st = await api('GET', '/api/admin/demo');
+    const off = await api('POST', '/api/admin/demo', { enabled: false });
+    const cfgOff = await dApi('GET', '/api/auth/config');
+    const afterOff = await dApi('GET', '/api/sessions');
+    dc = '';
+    const loginOff = await dApi('POST', '/api/auth/demo', {});
+    const on = await api('POST', '/api/admin/demo', { enabled: true, purge: true });
+    const goneJoin = await fetch(`${BASE}/api/join-info?code=${dInfo.data?.code}`).then((r) => r.status);
+    check(
+      '體驗入口開關與清除',
+      st.teachers === 1 &&
+        st.sessions === 3 &&
+        off.enabled === false &&
+        cfgOff.data?.trial === false &&
+        afterOff.status === 403 &&
+        loginOff.status === 404 &&
+        on.enabled === true &&
+        on.teachers === 0 &&
+        goneJoin === 404,
+      `清除前 ${st.teachers} 位 ${st.sessions} 場；關閉後入口 ${cfgOff.data?.trial}、示範講師 API ${afterOff.status}、再開始 ${loginOff.status}；清除後 ${on.teachers} 位、加入碼 ${goneJoin}`,
+    );
+  }
+
   // 15. 報告（列印／PDF 用的資料）
   const rep = await api('GET', `/api/sessions/${s.id}/report.json`);
   const rq = rep.activities.find((a) => a.info.id === quiz.id);

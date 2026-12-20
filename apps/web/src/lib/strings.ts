@@ -103,6 +103,8 @@ const base = {
     joining: '加入中…',
     failed: '加入失敗，請再試一次',
     teacherLink: '我是講師',
+    trial: '體驗入口',
+    trialHint: '老師想先試試？不用登入',
   },
   room: {
     youAre: '你是',

@@ -5,7 +5,7 @@
    */
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { activityHeadline, type ActivityStatus } from '@irs/shared';
+  import { activityHeadline, DEMO_TTL_HOURS, type ActivityStatus } from '@irs/shared';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
@@ -76,6 +76,12 @@
 
   // 擁有者還是共同講師（共同講師不能刪除場次、不能邀請別人）
   let owner = $state(true);
+  /** 體驗入口進來的示範講師：顯示提示、不能邀請共同講師 */
+  let demo = $state(false);
+  void api.getMe().then(
+    (m) => (demo = m.demo),
+    () => {},
+  );
   void api.getSession(sid).then(
     (r) => (owner = r.role === 'owner'),
     () => {},
@@ -305,6 +311,15 @@
           {note}
         </p>{/if}
     </header>
+    {#if demo && room.session}
+      <p
+        class="m-0 border-b border-border bg-warn-soft px-4 py-2 text-[length:var(--fs-small)] text-warn"
+        role="note"
+      >
+        <strong>{t.demo.banner(DEMO_TTL_HOURS)}</strong>
+        {t.demo.bannerTip(room.session.code)}
+      </p>
+    {/if}
 
     <!-- 手機：底部分頁；桌面：三欄 -->
     <main class="grid flex-1 gap-4 p-4 pb-24 lg:grid-cols-[280px_minmax(0,1fr)_340px] lg:pb-4">
@@ -419,7 +434,7 @@
                 </span>
                 <span class="chev ml-auto" aria-hidden="true">▾</span>
               </summary>
-              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} onstage={openStage} /></div>
+              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} {demo} onstage={openStage} /></div>
             </details>
           {/if}
         </div>

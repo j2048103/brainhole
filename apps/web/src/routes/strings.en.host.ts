@@ -132,7 +132,7 @@ export const enHost = {
     deleteConfirm: 'All data will be permanently deleted. Type the session name to confirm:',
     deleteMismatch: 'Name doesn’t match',
     status: { live: 'Live', ended: 'Ended', archived: 'Archived' },
-    admin: 'Approved hosts',
+    admin: 'Admin',
     participants: 'participants',
     agenda: 'Agenda',
     addActivity: 'Add activity',
@@ -179,8 +179,43 @@ export const enHost = {
     offline: 'Offline',
     remote: 'Remote',
   },
+  demo: {
+    title: 'Try it now',
+    lead: 'No sign-in, no install. Try a full session as a demo host.',
+    steps: [
+      'A demo session is ready for you: poll, word cloud, quiz, sticky-note board, ranking and feedback scale',
+      'Press “Present” for the big screen, then “Open & present” to run an activity',
+      'Scan the QR code with your phone (or open another window and type the join code) to join as a participant',
+    ],
+    start: 'Start the demo',
+    starting: 'Getting ready…',
+    note: (h: number, n: number) =>
+      `Only you can see your demo data. It is deleted after ${h} hours; up to ${n} sessions per visitor.`,
+    off: 'The demo is not available right now.',
+    busy: 'Too many people are trying the demo. Please try again later.',
+    limited: 'Too many demo starts. Please try again in an hour.',
+    failed: 'Could not start the demo. Please try again.',
+    banner: (h: number) => `🎈 Demo mode: this is a demo account; its data is deleted after ${h} hours.`,
+    bannerTip: (code: string) =>
+      `Want to be a participant? Scan the QR code on the big screen, or open a private window and type join code ${code} on the home page.`,
+    limit: (n: number) => `Demo accounts can create up to ${n} sessions. Delete an old one to make room.`,
+    login: 'Just want to look around?',
+    exit: 'End demo',
+    max: (n: number) => `Demo accounts can have up to ${n} sessions.`,
+    adminTitle: 'Try-it-now entry',
+    adminHint:
+      'When on, the home page and the host sign-in page show a “Try it now” button so anyone can try the host side as a demo host without signing in. Each visitor gets separate data, cannot see your sessions, and everything is deleted after 24 hours.',
+    adminToggle: 'Show the try-it-now entry',
+    adminStats: (teachers: number, sessions: number) =>
+      `${teachers} visitor${teachers === 1 ? '' : 's'} trying it, ${sessions} demo session${sessions === 1 ? '' : 's'}`,
+    adminPurge: 'Delete demo data now',
+    adminPurgeConfirm:
+      'This deletes all demo accounts’ sessions and responses. Real hosts’ data is not affected.',
+    adminOpen: 'Open the demo page',
+  },
   admin: {
     title: 'Approved hosts',
+    pageTitle: 'Admin',
     hint: 'Only these emails can sign in with Google as hosts.',
     add: 'Add',
     email: 'Email',
@@ -198,7 +233,7 @@ export const enHost = {
   },
   guide: {
     title: 'How Brainhole is built and deployed',
-    back: '← Back to approved hosts',
+    back: '← Back to Admin',
   },
   stage: {
     invalid: 'This stage link is invalid. Please reopen it from the host console.',

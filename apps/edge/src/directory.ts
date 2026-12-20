@@ -133,6 +133,57 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec(`DELETE FROM allow WHERE email = ?`, email.toLowerCase());
   }
 
+  /* ---------- 體驗入口 ---------- */
+
+  /** 擁有者在管理頁開關；從沒設定過時預設開啟 */
+  async demoEnabled(): Promise<boolean> {
+    const row = this.sql.exec<{ v: string }>(`SELECT v FROM config WHERE k = 'demo'`).toArray()[0];
+    return !row || row.v === '1';
+  }
+
+  async setDemo(on: boolean): Promise<void> {
+    this.sql.exec(`INSERT OR REPLACE INTO config (k, v) VALUES ('demo', ?)`, on ? '1' : '0');
+  }
+
+  /** 這位示範講師還能用嗎：入口開著、帳號還在、沒超過保留時間 */
+  async demoAlive(id: string, ttlMs: number): Promise<boolean> {
+    if (!id.startsWith('demo:') || !(await this.demoEnabled())) return false;
+    const r = this.sql
+      .exec<{ created_at: number }>(`SELECT created_at FROM teachers WHERE id = ?`, id)
+      .toArray()[0];
+    return !!r && Date.now() - r.created_at < ttlMs;
+  }
+
+  async demoStats(): Promise<{ enabled: boolean; teachers: number; sessions: number }> {
+    const teachers = this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM teachers WHERE id LIKE 'demo:%'`)
+      .one().n;
+    const sessions = this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sessions WHERE teacher_id LIKE 'demo:%'`)
+      .one().n;
+    return { enabled: await this.demoEnabled(), teachers, sessions };
+  }
+
+  /** 刪除過期（olderThanMs = 0 時全部）的示範講師與資料，回傳要清除的場次 id */
+  async purgeDemo(olderThanMs: number): Promise<string[]> {
+    const ids = this.sql
+      .exec<{ id: string }>(
+        `SELECT id FROM teachers WHERE id LIKE 'demo:%' AND created_at <= ?`,
+        Date.now() - olderThanMs,
+      )
+      .toArray()
+      .map((r) => r.id);
+    const sids: string[] = [];
+    for (const id of ids) sids.push(...(await this.deleteTeacher(id)));
+    return sids;
+  }
+
+  async countSessions(teacherId: string): Promise<number> {
+    return this.sql
+      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sessions WHERE teacher_id = ?`, teacherId)
+      .one().n;
+  }
+
   /* ---------- 講師 ---------- */
 
   async upsertTeacher(t: Teacher): Promise<void> {

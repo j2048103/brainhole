@@ -20,7 +20,15 @@
     sid,
     onstage,
     owner = true,
-  }: { room: RoomClient; sid: string; onstage: (reset: boolean) => void; owner?: boolean } = $props();
+    demo = false,
+  }: {
+    room: RoomClient;
+    sid: string;
+    onstage: (reset: boolean) => void;
+    owner?: boolean;
+    /** 示範講師不能邀請共同講師 */
+    demo?: boolean;
+  } = $props();
   const s = $derived(room.session!);
   let ignore = $state(untrack(() => (room.session?.ignoreWords ?? []).join('、')));
   let title = $state(untrack(() => room.session?.title ?? ''));
@@ -128,7 +136,7 @@
     </form>
     {#if tplNote}<span class="text-[length:var(--fs-small)] font-semibold" role="status">{tplNote}</span>{/if}
   </div>
-  {#if owner}
+  {#if owner && !demo}
     <div class="flex flex-col gap-2 border-t border-border pt-3">
       <h3 class="m-0 font-bold">{t.cohost.title}</h3>
       <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.cohost.hint}</p>

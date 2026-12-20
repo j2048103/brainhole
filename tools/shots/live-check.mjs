@@ -158,6 +158,23 @@ check(
 const footer = await home.evaluate(() => document.body.innerText);
 check('頁尾兩行', footer.includes('Winnie EdTech Lab') && footer.includes('專業讓你稱職 熱情使你傑出'));
 
+// 體驗入口（擁有者在管理頁開著時）：首頁有入口，按「開始體驗」進到示範場次（資料 24 小時後自動刪除）
+const cfg = await fetch(BASE + '/api/auth/config').then((r) => r.json());
+if (cfg.trial) {
+  check('首頁有體驗入口', (await home.locator('a[href="/demo"]').count()) > 0);
+  const demo = await page(desk, '/demo');
+  await demo.getByRole('button', { name: '開始體驗' }).click();
+  await demo.waitForURL(/\/host\/s/, { timeout: 15000 }).catch(() => {});
+  await demo.waitForSelector('[role="note"]', { timeout: 15000 }).catch(() => {});
+  await sleep(1500);
+  await shot(demo, 'desk-demo-host');
+  check(
+    '體驗入口進到示範場次',
+    /\/host\/s/.test(demo.url()) && (await demo.getByText(/體驗模式/).count()) > 0,
+    demo.url(),
+  );
+} else console.log('⏭️  體驗入口已關閉，略過');
+
 const help = await page(desk, '/help');
 await shot(help, 'desk-help');
 await help.evaluate(() => window.scrollTo(0, 900));

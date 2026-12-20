@@ -14,6 +14,7 @@ export type Route =
   | { name: 'design' }
   | { name: 'help' }
   | { name: 'quickstart' }
+  | { name: 'demo' }
   | { name: 'notfound' };
 
 export function match(path: string): Route {
@@ -24,6 +25,7 @@ export function match(path: string): Route {
   if (p === '/help') return { name: 'help' };
   if (p === '/help/start') return { name: 'quickstart' };
   if (p === '/host') return { name: 'dashboard' };
+  if (p === '/demo') return { name: 'demo' };
   if (p === '/admin') return { name: 'admin' };
   if (p === '/admin/guide') return { name: 'guide' };
   let m = p.match(/^\/r\/([A-Za-z0-9]{4,12})$/);

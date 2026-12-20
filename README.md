@@ -6,8 +6,11 @@
 
 <p align="center">
   大家的點子，一起開 —— 給研習講師用的即時互動教學工具<br>
-  <b>正式網站：<a href="https://irs.winnie.tw">irs.winnie.tw</a></b>　·　使用說明：<a href="https://irs.winnie.tw/help">irs.winnie.tw/help</a>
+  <b>正式網站：<a href="https://irs.winnie.tw">irs.winnie.tw</a></b>　·　免登入體驗：<a href="https://irs.winnie.tw/demo">irs.winnie.tw/demo</a>　·　使用說明：<a href="https://irs.winnie.tw/help">irs.winnie.tw/help</a>
 </p>
+
+> 🎈 **免登入體驗**：開 [irs.winnie.tw/demo](https://irs.winnie.tw/demo) 按「開始體驗」，就能以示範講師身分操作一場準備好的研習，
+> 再用手機掃投影畫面的 QR code 當學員。每位訪客資料各自獨立、24 小時後自動刪除；擁有者可在管理頁關閉這個入口。
 
 > © 2026 Winnie Lab，保留一切權利。本倉庫公開僅供閱讀與評審，**不是開放原始碼**，詳見 [LICENSE](LICENSE)。
 
@@ -38,6 +41,8 @@
 **研習工具**：匿名提問牆、分組、計時器與流程（多種倒數畫面、時間到自動截止）、抽籤點名、
 節奏回饋（跟得上／有點快）與表情、作品牆（學員拍照或貼作品連結）、課程資料推播（可修改與排序）、課後複習頁、
 研習證明（學員自己下載 PDF）、成果報告（PDF、Excel）。
+
+**體驗入口**：不用登入就能用示範講師身分試一整場；每位訪客資料獨立、24 小時自動刪除、有次數上限，擁有者在管理頁一鍵開關。
 
 | 大螢幕：投票結果                                   | 大螢幕：協作白板                                         |
 | -------------------------------------------------- | -------------------------------------------------------- |
