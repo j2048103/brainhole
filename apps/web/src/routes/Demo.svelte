@@ -18,12 +18,11 @@
   /** 已用 Google 登入的正式講師：開始體驗前先問，不默默換掉帳號 */
   let signedIn = $state('');
   api.authConfig().then(
-    (c) => (open = !!c.trial),
+    (c) => {
+      open = !!c.trial;
+      signedIn = c.signedIn ?? '';
+    },
     () => (open = false),
-  );
-  api.getMe().then(
-    (m) => (signedIn = m.demo ? '' : m.name || m.email),
-    () => {},
   );
 
   async function start(force = false) {
