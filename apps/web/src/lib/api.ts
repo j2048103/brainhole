@@ -46,7 +46,12 @@ async function call(method: string, path: string, body?: unknown): Promise<unkno
 /* ---------- 講師 ---------- */
 export const getMe = async () => Me.parse(await call('GET', '/api/me'));
 export const authConfig = async () =>
-  (await call('GET', '/api/auth/config')) as { google: boolean; dev: boolean; trial?: boolean };
+  (await call('GET', '/api/auth/config')) as {
+    google: boolean;
+    dev: boolean;
+    trial?: boolean;
+    signedIn?: string;
+  };
 /** 體驗入口：免登入的示範講師，回傳要前往的頁面 */
 export const demoLogin = async (force = false) =>
   (await call('POST', '/api/auth/demo', { lang, force })) as { ok: boolean; to: string };

@@ -362,12 +362,16 @@ export default {
       if (path === '/api/auth/demo' && req.method === 'POST') return demoLogin(req, env);
       if (path === '/api/auth/logout' && req.method === 'POST')
         return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
-      if (path === '/api/auth/config')
+      if (path === '/api/auth/config') {
+        // signedIn：已登入的正式講師名字（體驗入口頁用來先提醒，不用另外呼叫 /api/me 而在主控台留下 401）
+        const cur = await readSession(req, env);
         return json({
           google: googleConfigured(env),
           dev: env.DEV_LOGIN === '1',
           trial: await dir(env).demoEnabled(),
+          ...(cur && !isDemo(cur.sub) ? { signedIn: cur.name || cur.email } : {}),
         });
+      }
 
       if (path.startsWith('/api/')) {
         const s = await readSession(req, env);
