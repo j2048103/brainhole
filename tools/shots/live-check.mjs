@@ -195,6 +195,22 @@ await shot(help, 'desk-help-2');
 bad = await imgsOk(help);
 check('說明頁截圖都載入', !bad.length, bad.join(' '));
 
+// 網址有 # 時按語言切換也要換（Winnie 回報：說明頁點過目錄後按「中」沒反應）
+await help.goto(BASE + '/help#bigqr');
+await sleep(800);
+const flip = async () => {
+  await help
+    .getByRole('button', { name: /語言|Language/ })
+    .first()
+    .click();
+  await help.waitForLoadState('load');
+  await sleep(1200);
+  return help.evaluate(() => document.documentElement.lang);
+};
+const toEn = await flip();
+const toZh = await flip();
+check('網址有 # 也能切換中英文', toEn === 'en' && toZh === 'zh-Hant', `${toEn} → ${toZh}`);
+
 const st = await page(proj, `/stage/${s.id}#t=${encodeURIComponent(stageTok)}`);
 await shot(st, 'stage-wait');
 bad = await imgsOk(st);

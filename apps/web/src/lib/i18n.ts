@@ -65,5 +65,8 @@ export function setLang(l: Lang) {
   } catch {}
   const u = new URL(location.href);
   u.searchParams.delete('lang');
-  location.replace(u.toString());
+  // 網址有 #（例如說明頁點過目錄 /help#bigqr）時，location.replace 同一個網址只會捲動、不會重新載入，
+  // 按了像沒反應（Winnie 回報）。改成先換網址再 reload，一定會重新載入。
+  history.replaceState(history.state, '', u);
+  location.reload();
 }
