@@ -177,3 +177,103 @@ export const BUILTIN_TEMPLATES_EN: BuiltinTemplate[] = [
 /** 依介面語言的內建範本 */
 export const builtinTemplates = (lang: UiLang = 'zh') =>
   lang === 'en' ? BUILTIN_TEMPLATES_EN : BUILTIN_TEMPLATES;
+
+/** 體驗入口的示範場次：一次看到最常用的活動 */
+export const demoSession = (lang: UiLang = 'zh'): { title: string; agenda: BuiltinTemplate['agenda'] } =>
+  lang === 'en'
+    ? {
+        title: 'Demo session',
+        agenda: [
+          {
+            type: 'poll',
+            title: '',
+            config: {
+              question: 'How do you usually check understanding in class?',
+              options: ['Show of hands', 'Paper quiz', 'Online form', 'I just ask'],
+            },
+          },
+          {
+            type: 'wordcloud',
+            title: '',
+            config: { question: 'One word for your ideal classroom', perPerson: 3 },
+          },
+          {
+            type: 'quiz',
+            title: '',
+            config: {
+              question: 'How do students join Brainhole?',
+              options: [
+                'Scan the QR code or type the join code',
+                'Download an app',
+                'Create an account',
+                'Sign in with Google',
+              ],
+              correct: 0,
+            },
+          },
+          {
+            type: 'board',
+            title: 'Brainstorm',
+            config: { prompt: 'Post your ideas as sticky notes', frames: [{ id: 'f1', bg: 'blank' }] },
+          },
+          {
+            type: 'ranking',
+            title: '',
+            config: {
+              question: 'Which feature would you use first?',
+              options: ['Live poll', 'Word cloud', 'Sticky-note board', 'Quiz'],
+            },
+          },
+          {
+            type: 'scale',
+            title: 'Feedback',
+            config: {
+              question: 'This demo',
+              items: ['Easy to use', 'Clear on screen', 'I would use it in class'],
+            },
+          },
+          { type: 'qa', title: '', config: { prompt: 'Any questions?' } },
+        ],
+      }
+    : {
+        title: '示範研習',
+        agenda: [
+          {
+            type: 'poll',
+            title: '',
+            config: {
+              question: '你平常怎麼確認學生聽懂了？',
+              options: ['舉手', '紙本小考', '線上表單', '直接問'],
+            },
+          },
+          { type: 'wordcloud', title: '', config: { question: '用一個詞形容你理想中的課堂', perPerson: 3 } },
+          {
+            type: 'quiz',
+            title: '',
+            config: {
+              question: '學員要怎麼加入腦洞？',
+              options: ['掃 QR code 或輸入加入碼', '先下載 App', '要註冊帳號', '要用 Google 登入'],
+              correct: 0,
+            },
+          },
+          {
+            type: 'board',
+            title: '腦力激盪',
+            config: { prompt: '把想法寫成便利貼', frames: [{ id: 'f1', bg: 'blank' }] },
+          },
+          {
+            type: 'ranking',
+            title: '',
+            config: {
+              question: '你最想先用哪個功能？',
+              options: ['即時投票', '文字雲', '便利貼白板', '隨堂測驗'],
+            },
+          },
+          {
+            type: 'scale',
+            title: '體驗回饋',
+            config: { question: '這次體驗', items: ['操作容易', '畫面清楚', '想在課堂上使用'] },
+          },
+          { type: 'qa', title: '', config: { prompt: '有什麼想問的？' } },
+        ],
+      };

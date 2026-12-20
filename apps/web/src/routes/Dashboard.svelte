@@ -1,6 +1,13 @@
 <script lang="ts">
   /** 講師首頁：Google 登入、場次清單、建立場次。 */
-  import type { IdentityMode, Me, SessionRow, TemplateRow } from '@irs/shared';
+  import {
+    DEMO_MAX_SESSIONS,
+    DEMO_TTL_HOURS,
+    type IdentityMode,
+    type Me,
+    type SessionRow,
+    type TemplateRow,
+  } from '@irs/shared';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
@@ -21,7 +28,7 @@
 
   let me = $state<Me | null>(null);
   let checked = $state(false);
-  let cfg = $state<{ google: boolean; dev: boolean }>({ google: false, dev: false });
+  let cfg = $state<{ google: boolean; dev: boolean; trial?: boolean }>({ google: false, dev: false });
   let sessions = $state<SessionRow[]>([]);
   let templates = $state<TemplateRow[]>([]);
   let template = $state('');
@@ -58,8 +65,11 @@
     try {
       const r = await api.createSession(title.trim(), mode, theme, template || undefined);
       router.go(`/host/${r.id}`);
-    } catch {
-      note = t.misc.createFailed;
+    } catch (e) {
+      note =
+        e instanceof api.ApiError && e.code === 'demo_limit'
+          ? t.demo.limit(DEMO_MAX_SESSIONS)
+          : t.misc.createFailed;
     } finally {
       busy = false;
     }
@@ -70,8 +80,11 @@
     try {
       await fn();
       sessions = await api.listSessions();
-    } catch {
-      note = t.misc.actionFailed;
+    } catch (e) {
+      note =
+        e instanceof api.ApiError && e.code === 'demo_limit'
+          ? t.demo.limit(DEMO_MAX_SESSIONS)
+          : t.misc.actionFailed;
     }
   }
   async function devLogin(e: SubmitEvent) {
@@ -109,7 +122,7 @@
             await api.logout();
             me = null;
             await load();
-          }}>{t.host.logout}</Button
+          }}>{me.demo ? t.demo.exit : t.host.logout}</Button
         >
       </div>
     {/if}
@@ -163,9 +176,21 @@
           </form>
         {/if}
         {#if note}<p class="m-0 text-danger" role="alert">⚠ {note}</p>{/if}
+        {#if cfg.trial}
+          <div class="flex flex-col gap-2 border-t border-border pt-4">
+            <span class="text-muted">{t.demo.login}</span>
+            <Button variant="secondary" onclick={() => router.go('/demo')}>🎈 {t.demo.title}</Button>
+          </div>
+        {/if}
       </div>
     </Card>
   {:else}
+    {#if me.demo}
+      <p class="m-0 rounded-xl bg-warn-soft px-4 py-3 text-warn" role="note">
+        {t.demo.banner(DEMO_TTL_HOURS)}
+        {t.demo.max(DEMO_MAX_SESSIONS)}
+      </p>
+    {/if}
     {#if !me.canCreate}
       <p class="m-0 rounded-xl bg-primary-soft px-4 py-3 text-on-primary-soft">{t.cohost.cantCreate}</p>
     {:else}

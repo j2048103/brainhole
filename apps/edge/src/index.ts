@@ -4,8 +4,10 @@
  * 講師（Google 登入 + 白名單，session cookie）
  *   GET  /api/auth/login · /api/auth/callback · POST /api/auth/logout · POST /api/auth/dev（只在本機）
  *   POST /api/auth/loadtest（壓測專用，需 x-loadtest-key）
+ *   POST /api/auth/demo   體驗入口：免登入的示範講師＋示範場次（擁有者可在管理頁關閉）
  *   GET  /api/me
  *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）；DELETE 帶 purge 連同講師資料一起刪
+ *   GET/POST /api/admin/demo           體驗入口開關與清除體驗資料（擁有者）
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
  *   GET  /api/sessions/:id/export.csv · /export.xlsx · /export/:aid.csv · /export.json · /report.json
@@ -26,6 +28,10 @@
 import {
   AllowEntry,
   CreateSessionReq,
+  DEMO_MAX_SESSIONS,
+  DEMO_MAX_TEACHERS,
+  DEMO_TTL_HOURS,
+  DemoUpdateReq,
   DeleteSessionReq,
   JoinReq,
   RemoveAllowReq,
@@ -40,8 +46,10 @@ import {
   type JoinInfo,
   type Me,
   MAX_RES_FILE_BYTES,
+  type IdentityMode,
+  type ThemeId,
 } from '@irs/shared';
-import { defaultConfigFor } from '@irs/shared/en';
+import { defaultConfigFor, demoSession } from '@irs/shared/en';
 import {
   clearSession,
   clearStateCookie,
@@ -78,6 +86,10 @@ const room = (env: Env, sid: string) => env.ROOM.get(env.ROOM.idFromName(sid));
  */
 const guessLimiter = new RateLimiter(20, 60_000);
 const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
+/** 體驗入口：同一個 IP 每小時最多開 6 個示範帳號 */
+const demoLimiter = new RateLimiter(6, 60 * 60_000);
+const DEMO_TTL = DEMO_TTL_HOURS * 60 * 60 * 1000;
+const isDemo = (sub: string) => sub.startsWith('demo:');
 
 async function readJson(req: Request): Promise<unknown> {
   const len = Number(req.headers.get('content-length') ?? 0);
@@ -346,10 +358,15 @@ export default {
         });
         return json({ ok: true }, 200, { 'set-cookie': await sessionCookie(req, env, LOADTEST_USER) });
       }
+      if (path === '/api/auth/demo' && req.method === 'POST') return demoLogin(req, env);
       if (path === '/api/auth/logout' && req.method === 'POST')
         return json({ ok: true }, 200, { 'set-cookie': clearSession(req) });
       if (path === '/api/auth/config')
-        return json({ google: googleConfigured(env), dev: env.DEV_LOGIN === '1' });
+        return json({
+          google: googleConfigured(env),
+          dev: env.DEV_LOGIN === '1',
+          trial: await dir(env).demoEnabled(),
+        });
 
       if (path.startsWith('/api/')) {
         const s = await readSession(req, env);
@@ -385,16 +402,78 @@ async function sameSecret(a: string, b: string): Promise<boolean> {
   return d === 0;
 }
 
-/** 能不能開新場次：白名單內的講師，或（有設定金鑰時的）壓測帳號 */
+/** 能不能開新場次：白名單內的講師，或（有設定金鑰時的）壓測帳號；示範講師有場次上限 */
 async function canCreate(env: Env, s: TeacherSession): Promise<boolean> {
   if (s.sub === LOADTEST_USER.sub) return Boolean(env.LOADTEST_KEY);
+  if (isDemo(s.sub)) return (await dir(env).countSessions(s.sub)) < DEMO_MAX_SESSIONS;
   return dir(env).isAllowed(s.email);
 }
 
 async function canLogin(env: Env, email: string, sub: string): Promise<boolean> {
   if (sub === LOADTEST_USER.sub) return Boolean(env.LOADTEST_KEY);
+  if (isDemo(sub)) return dir(env).demoAlive(sub, DEMO_TTL);
   const d = dir(env);
   return (await d.isAllowed(email)) || (await d.isCohostAnywhere(sub));
+}
+
+/** 建立場次：索引、房間與（可選的）議程 */
+async function newSession(
+  env: Env,
+  teacherId: string,
+  o: { title: string; mode: IdentityMode; theme: ThemeId; agenda?: unknown[] | null; lang: 'zh' | 'en' },
+): Promise<{ id: string; code: string }> {
+  const id = 's' + randomId(9).replace(/[-_]/g, 'x');
+  const code = await dir(env).createSession({ id, teacherId, title: o.title, mode: o.mode });
+  const nr = room(env, id);
+  await nr.init({ id, code, title: o.title, mode: o.mode, theme: o.theme, ownerId: teacherId });
+  if (o.agenda) await nr.importAgenda(normalizeAgenda(o.agenda, (ty) => defaultConfigFor(ty, o.lang)));
+  return { id, code };
+}
+
+/** 刪除過期（或全部）體驗資料，連同房間 */
+async function purgeDemo(env: Env, all = false) {
+  const ids = await dir(env).purgeDemo(all ? 0 : DEMO_TTL);
+  await Promise.all(ids.map((id) => room(env, id).destroy()));
+}
+
+/**
+ * 體驗入口：免登入，給一個獨立的示範講師帳號＋準備好的示範場次。
+ * 每位訪客各自一個帳號（看不到別人的場次），24 小時後連同資料自動刪除；
+ * 不能邀請共同講師、最多 3 場；同一 IP 每小時最多 6 個、同時最多 200 位。
+ */
+async function demoLogin(req: Request, env: Env): Promise<Response> {
+  const d = dir(env);
+  if (!(await d.demoEnabled())) return json({ error: 'demo_off' }, 404);
+  const body = (await readJson(req)) as { lang?: string } | null;
+  const lang = body?.lang === 'en' ? 'en' : 'zh';
+  // 已經在體驗中：回到自己最近的場次
+  const cur = await readSession(req, env);
+  if (cur && isDemo(cur.sub) && (await d.demoAlive(cur.sub, DEMO_TTL))) {
+    const list = await d.listSessions(cur.sub);
+    return json({ ok: true, to: list[0] ? `/host/${list[0].id}` : '/host' });
+  }
+  if (!demoLimiter.allow(ip(req))) return json({ error: 'rate_limited' }, 429);
+  await purgeDemo(env);
+  if ((await d.demoStats()).teachers >= DEMO_MAX_TEACHERS) return json({ error: 'busy' }, 503);
+  const sub = 'demo:' + randomId(9);
+  const user = {
+    sub,
+    email: `${sub
+      .slice(5)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, 'x')}@demo.invalid`,
+    name: lang === 'en' ? 'Demo host' : '體驗講師',
+  };
+  await d.upsertTeacher({ id: user.sub, email: user.email, name: user.name });
+  const demo = demoSession(lang);
+  const { id } = await newSession(env, sub, {
+    title: demo.title,
+    mode: 'anonymous',
+    theme: 'coral',
+    agenda: demo.agenda,
+    lang,
+  });
+  return json({ ok: true, to: `/host/${id}` }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
 }
 
 /** 接受共同講師邀請，回傳要導向的頁面 */
@@ -425,8 +504,21 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         email: s.email,
         name: s.name,
         admin: await d.isAdmin(s.email),
-        canCreate: await canCreate(env, s),
+        canCreate: isDemo(s.sub) || (await canCreate(env, s)),
+        demo: isDemo(s.sub),
       } satisfies Me);
+  }
+
+  if (path === '/api/admin/demo') {
+    if (!(await d.isAdmin(s.email))) return json({ error: 'forbidden' }, 403);
+    if (m === 'POST') {
+      const p = DemoUpdateReq.safeParse(await readJson(req));
+      if (!p.success) return json({ error: 'bad_request' }, 400);
+      if (p.data.enabled != null) await d.setDemo(p.data.enabled);
+      if (p.data.purge) await purgeDemo(env, true);
+    } else if (m === 'GET') await purgeDemo(env);
+    else return json({ error: 'method' }, 405);
+    return json(await d.demoStats());
   }
 
   if (path === '/api/admin/allow') {
@@ -453,25 +545,22 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   if (path === '/api/sessions') {
     if (m === 'GET') return json(await d.listSessions(s.sub));
     if (m === 'POST') {
-      if (!(await canCreate(env, s))) return json({ error: 'not_allowed' }, 403);
+      if (!(await canCreate(env, s)))
+        return json({ error: isDemo(s.sub) ? 'demo_limit' : 'not_allowed' }, 403);
       const p = CreateSessionReq.safeParse(await readJson(req));
       if (!p.success) return json({ error: 'bad_request' }, 400);
       const tlang = p.data.lang ?? lang;
       const agenda = p.data.template ? await d.templateAgenda(s.sub, p.data.template, tlang) : null;
       if (p.data.template && !agenda) return json({ error: 'not_found' }, 404);
-      const id = 's' + randomId(9).replace(/[-_]/g, 'x');
-      const code = await d.createSession({ id, teacherId: s.sub, title: p.data.title, mode: p.data.mode });
-      const nr = room(env, id);
-      await nr.init({
-        id,
-        code,
-        title: p.data.title,
-        mode: p.data.mode,
-        theme: p.data.theme,
-        ownerId: s.sub,
-      });
-      if (agenda) await nr.importAgenda(normalizeAgenda(agenda, (ty) => defaultConfigFor(ty, tlang)));
-      return json({ id, code });
+      return json(
+        await newSession(env, s.sub, {
+          title: p.data.title,
+          mode: p.data.mode,
+          theme: p.data.theme,
+          agenda,
+          lang: tlang,
+        }),
+      );
     }
   }
 
@@ -483,6 +572,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   }
 
   if (path === '/api/invite/accept' && m === 'POST') {
+    // 示範講師和正式場次隔開
+    if (isDemo(s.sub)) return json({ error: 'forbidden' }, 403);
     const body = (await readJson(req)) as { token?: string } | null;
     const inv = await readInvite(env, body?.token);
     if (!inv) return json({ error: 'invalid' }, 404);
@@ -567,7 +658,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     return json({ code });
   }
   if (rest === '/duplicate' && m === 'POST') {
-    if (!(await canCreate(env, s))) return json({ error: 'not_allowed' }, 403);
+    if (!(await canCreate(env, s))) return json({ error: isDemo(s.sub) ? 'demo_limit' : 'not_allowed' }, 403);
     const defs = await r.agendaDefs();
     const meta = await r.info();
     const id = 's' + randomId(9).replace(/[-_]/g, 'x');
@@ -622,7 +713,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     }
   }
   if (rest === '/invite' && m === 'POST') {
-    if (!owner) return json({ error: 'forbidden' }, 403);
+    // 示範講師不能邀請共同講師（否則任何 Google 帳號都能藉此登入講師端）
+    if (!owner || isDemo(s.sub)) return json({ error: 'forbidden' }, 403);
     const body = (await readJson(req)) as { reset?: boolean } | null;
     const key = await d.inviteKey(sid, !!body?.reset);
     const token = await sign(

@@ -153,6 +153,8 @@ export const en = {
     joining: 'Joining…',
     failed: 'Could not join. Please try again.',
     teacherLink: "I'm a host",
+    trial: 'Try it now',
+    trialHint: 'Teacher? Try it without signing in',
   },
   room: {
     youAre: 'You are',

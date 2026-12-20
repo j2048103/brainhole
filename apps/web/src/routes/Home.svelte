@@ -9,8 +9,15 @@
   import { link, router } from '../lib/router.svelte';
   import { normalizeJoinCode, isJoinCode } from '@irs/shared';
   import { t } from '../lib/strings';
+  import { authConfig } from '../lib/api';
 
   let code = $state('');
+  /** 體驗入口（擁有者在管理頁開關） */
+  let trial = $state(false);
+  authConfig().then(
+    (c) => (trial = !!c.trial),
+    () => {},
+  );
   let codeErr = $state('');
 
   function goJoin(e: SubmitEvent) {
@@ -51,6 +58,19 @@
       <Button type="submit" size="lg" block>{t.join}</Button>
     </form>
   </Card>
+  {#if trial}
+    <a
+      href="/demo"
+      use:link
+      class="trial flex min-h-[var(--tap)] items-center justify-between gap-3 rounded-[var(--radius)] border-2 border-dashed border-primary bg-surface px-4 py-2 text-text no-underline"
+    >
+      <span class="flex flex-col">
+        <span class="text-[length:var(--fs-button)] font-bold text-primary-ink">🎈 {t.joinPage.trial}</span>
+        <span class="text-[length:var(--fs-small)] text-muted">{t.joinPage.trialHint}</span>
+      </span>
+      <span aria-hidden="true" class="text-[length:var(--fs-h2)] text-primary-ink">→</span>
+    </a>
+  {/if}
   <nav class="flex justify-center gap-6 font-semibold" aria-label={t.brand}>
     <a class="text-primary-ink underline-offset-4 hover:underline" href="/host" use:link
       >{t.joinPage.teacherLink}</a
@@ -60,6 +80,15 @@
 </main>
 
 <style>
+  .trial {
+    transition:
+      transform 0.15s,
+      background 0.15s;
+  }
+  .trial:hover {
+    background: var(--c-surface-2);
+    transform: translateY(-1px);
+  }
   .en {
     font-family: var(--font);
     font-size: 15px;

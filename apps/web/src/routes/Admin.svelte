@@ -1,6 +1,7 @@
 <script lang="ts">
   /** 白名單管理（擁有者）：只有名單內的 Email 可以登入成為講師。 */
-  import type { AllowEntry } from '@irs/shared';
+  import type { AllowEntry, DemoStatus } from '@irs/shared';
+  import Toggle from '../lib/ui/Toggle.svelte';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import Button from '../lib/ui/Button.svelte';
@@ -19,6 +20,21 @@
     (l) => (list = l),
     () => (denied = true),
   );
+
+  /** 體驗入口開關 */
+  let demo = $state<DemoStatus | null>(null);
+  let demoPurgeOpen = $state(false);
+  api.getDemo().then(
+    (d) => (demo = d),
+    () => {},
+  );
+  async function setDemo(patch: { enabled?: boolean; purge?: boolean }) {
+    try {
+      demo = await api.setDemo(patch);
+    } catch {
+      demo = await api.getDemo().catch(() => demo);
+    }
+  }
 
   /** 要移除／刪除的講師 */
   let target = $state('');
@@ -45,13 +61,36 @@
     >
   </header>
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="m-0">{t.admin.title}</h1>
+    <h1 class="m-0">{demo ? t.admin.pageTitle : t.admin.title}</h1>
     {#if !denied}<Button variant="secondary" onclick={() => router.go('/admin/guide')}>{t.admin.guide}</Button
       >{/if}
   </div>
   {#if denied}
     <Card><p class="m-0 text-danger">⚠ {t.host.notAllowed}</p></Card>
   {:else}
+    {#if demo}
+      <Card>
+        <div class="flex flex-col gap-2">
+          <h2 class="m-0">🎈 {t.demo.adminTitle}</h2>
+          <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.demo.adminHint}</p>
+          <Toggle
+            label={t.demo.adminToggle}
+            checked={demo.enabled}
+            hint={t.demo.adminStats(demo.teachers, demo.sessions)}
+            onchange={(v) => setDemo({ enabled: v })}
+          />
+          <div class="flex flex-wrap gap-2">
+            {#if demo.enabled}<Button variant="secondary" onclick={() => router.go('/demo')}
+                >{t.demo.adminOpen}</Button
+              >{/if}
+            <Button variant="ghost" class="!text-danger" onclick={() => (demoPurgeOpen = true)}
+              >{t.demo.adminPurge}</Button
+            >
+          </div>
+        </div>
+      </Card>
+      <h2 class="m-0">{t.admin.title}</h2>
+    {/if}
     <p class="m-0 text-muted">{t.admin.hint}</p>
     <Card>
       <form class="flex items-end gap-2" onsubmit={add}>
@@ -97,6 +136,13 @@
   {/if}
 </main>
 
+<Confirm
+  bind:open={demoPurgeOpen}
+  title={t.demo.adminPurge}
+  message={t.demo.adminPurgeConfirm}
+  confirmLabel={t.delete}
+  onconfirm={() => setDemo({ purge: true })}
+/>
 <Confirm
   bind:open={removeOpen}
   title={t.admin.removeTitle}

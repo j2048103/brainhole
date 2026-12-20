@@ -327,6 +327,18 @@ export const helpTools: HelpTip[] = [
 
 export const helpTips: HelpTip[] = [
   {
+    id: 'demo',
+    img: 'demo',
+    alt: 'Try-it-now page: three steps and the “Start the demo” button',
+    title: 'Try it now (no sign-in)',
+    points: [
+      '“Try it now” on the home page needs no sign-in: press “Start the demo” to open a ready-made session as a demo host.',
+      'Scan the big-screen QR code with your phone to join as a participant at the same time.',
+      'Each visitor’s data is separate, nobody sees anyone else’s sessions, and it is deleted after 24 hours.',
+      'The owner can show or hide it with “Show the try-it-now entry” on the Admin page.',
+    ],
+  },
+  {
     id: 'find',
     img: 'find-sessions',
     alt: 'My sessions: search box, status filter, sort and “⋯” menu',
@@ -423,6 +435,10 @@ export const helpFaq: { q: string; a: string }[] = [
   {
     q: 'Is there an English interface?',
     a: 'Yes, everywhere. Tap “EN” / “中” at the top right of any page; participants and hosts choose separately, and the stage follows the host console on the same computer.',
+  },
+  {
+    q: 'No account yet. Can I try it first?',
+    a: 'Yes. Press “Try it now” on the home page to run a whole session as a demo host without signing in; the data is deleted after 24 hours.',
   },
   { q: 'The site was updated?', a: 'When an update bar appears at the bottom, tap it.' },
 ];

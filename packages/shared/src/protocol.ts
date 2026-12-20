@@ -768,8 +768,27 @@ export const Me = z.object({
   admin: z.boolean(),
   /** 在白名單內才能建立場次；只受邀當共同講師的人不行 */
   canCreate: z.boolean().default(true),
+  /** 從「體驗入口」進來的示範講師：資料會自動刪除，不能邀請共同講師 */
+  demo: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;
+
+/** 體驗入口（擁有者在管理頁開關）：目前狀態與正在使用的示範講師、場次數 */
+export const DemoStatus = z.object({
+  enabled: z.boolean(),
+  teachers: z.number(),
+  sessions: z.number(),
+});
+export type DemoStatus = z.infer<typeof DemoStatus>;
+export const DemoUpdateReq = z.object({
+  enabled: z.boolean().optional(),
+  /** 立即清除所有體驗資料 */
+  purge: z.boolean().optional(),
+});
+/** 體驗入口的限制：示範講師保留時間、每人最多場次、同時最多幾位 */
+export const DEMO_TTL_HOURS = 24;
+export const DEMO_MAX_SESSIONS = 3;
+export const DEMO_MAX_TEACHERS = 200;
 
 export const SessionRow = z.object({
   id: z.string(),
