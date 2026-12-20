@@ -827,6 +827,21 @@ async function main() {
       return { status: r.status, data: await r.json().catch(() => null) };
     };
     await api('POST', '/api/admin/demo', { enabled: true, purge: true });
+    // 正式講師已登入時，體驗入口不能默默換掉帳號
+    const asReal = await fetch(BASE + '/api/auth/demo', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ lang: 'zh' }),
+    });
+    const realMe = await api('GET', '/api/me');
+    check(
+      '體驗入口不換掉已登入的講師',
+      asReal.status === 409 &&
+        !asReal.headers.get('set-cookie') &&
+        realMe.email === DEV_EMAIL &&
+        !realMe.demo,
+      `已登入講師按開始體驗 ${asReal.status}；之後仍是 ${realMe.email}`,
+    );
     const cfg = await dApi('GET', '/api/auth/config');
     const dl = await dApi('POST', '/api/auth/demo', { lang: 'zh' });
     const again = await dApi('POST', '/api/auth/demo', { lang: 'zh' });
@@ -885,6 +900,18 @@ async function main() {
         on.teachers === 0 &&
         goneJoin === 404,
       `清除前 ${st.teachers} 位 ${st.sessions} 場；關閉後入口 ${cfgOff.data?.trial}、示範講師 API ${afterOff.status}、再開始 ${loginOff.status}；清除後 ${on.teachers} 位、加入碼 ${goneJoin}`,
+    );
+    // 一直按「開始體驗」：同一個 IP 每小時 5 次，第 6 次被擋
+    const tries = [];
+    for (let i = 0; i < 6; i++) {
+      dc = '';
+      tries.push((await dApi('POST', '/api/auth/demo', {})).status);
+    }
+    const after6 = await api('POST', '/api/admin/demo', { purge: true });
+    check(
+      '體驗入口防連按',
+      tries.slice(0, 5).every((x) => x === 200) && tries[5] === 429 && after6.teachers === 0,
+      `連按 6 次：${tries.join('、')}；清除後 ${after6.teachers} 位`,
     );
   }
 

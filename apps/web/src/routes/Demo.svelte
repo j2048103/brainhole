@@ -15,20 +15,30 @@
   let open = $state<boolean | null>(null);
   let busy = $state(false);
   let err = $state('');
+  /** 已用 Google 登入的正式講師：開始體驗前先問，不默默換掉帳號 */
+  let signedIn = $state('');
   api.authConfig().then(
     (c) => (open = !!c.trial),
     () => (open = false),
   );
+  api.getMe().then(
+    (m) => (signedIn = m.demo ? '' : m.name || m.email),
+    () => {},
+  );
 
-  async function start() {
+  async function start(force = false) {
     busy = true;
     err = '';
     try {
-      const r = await api.demoLogin();
+      const r = await api.demoLogin(force);
       router.go(r.to);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
       if (code === 'demo_off') open = false;
+      if (code === 'logged_in') {
+        signedIn ||= t.hostLabel;
+        return;
+      }
       err =
         code === 'busy'
           ? t.demo.busy
@@ -67,9 +77,21 @@
             </li>
           {/each}
         </ol>
-        <Button size="lg" block disabled={busy} onclick={start}
-          >{busy ? t.demo.starting : t.demo.start}</Button
-        >
+        {#if signedIn}
+          <div class="flex flex-col gap-3 rounded-xl bg-warn-soft px-4 py-3 text-warn" role="note">
+            <p class="m-0">{t.demo.signedIn(signedIn)}</p>
+            <div class="flex flex-wrap gap-2">
+              <Button onclick={() => router.go('/host')}>{t.demo.backToMine}</Button>
+              <Button variant="secondary" disabled={busy} onclick={() => start(true)}
+                >{busy ? t.demo.starting : t.demo.switch}</Button
+              >
+            </div>
+          </div>
+        {:else}
+          <Button size="lg" block disabled={busy} onclick={() => start()}
+            >{busy ? t.demo.starting : t.demo.start}</Button
+          >
+        {/if}
         {#if err}<p class="m-0 text-danger" role="alert">⚠ {err}</p>{/if}
         <p class="m-0 text-center text-[length:var(--fs-small)] text-muted">
           {t.demo.note(DEMO_TTL_HOURS, DEMO_MAX_SESSIONS)}

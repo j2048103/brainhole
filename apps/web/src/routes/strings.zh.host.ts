@@ -149,6 +149,10 @@ export const tHost = {
     limit: (n: number) => `體驗帳號最多建立 ${n} 個場次，可以刪掉舊的再建。`,
     login: '想先試試看？',
     exit: '結束體驗',
+    signedIn: (name: string) =>
+      `你目前用「${name}」登入。體驗入口會換成另一個示範帳號，要先登出你的帳號（你的場次都還在，之後再用 Google 登入就回來）。也可以用無痕視窗開這個網址，兩邊同時用。`,
+    backToMine: '回我的場次',
+    switch: '登出並開始體驗',
     max: (n: number) => `體驗帳號最多 ${n} 個場次。`,
     adminTitle: '體驗入口',
     adminHint:

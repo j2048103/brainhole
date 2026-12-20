@@ -80,6 +80,9 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec(`CREATE INDEX IF NOT EXISTS cohosts_teacher ON cohosts (teacher_id)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS invites (sid TEXT PRIMARY KEY, key TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    // 體驗入口開始次數（只存 IP 的雜湊），用來防止有人一直按佔用資源
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS demo_hits (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS demo_hits_at ON demo_hits (at)`);
   }
 
   /** 沒有設定 TOKEN_SECRET 時用的簽章密鑰：第一次呼叫時產生 32 bytes 亂數，之後都用同一把 */
@@ -175,7 +178,30 @@ export class DirectoryDO extends DurableObject<Env> {
       .map((r) => r.id);
     const sids: string[] = [];
     for (const id of ids) sids.push(...(await this.deleteTeacher(id)));
+    // 擁有者按「立即清除」時，次數限制也一起歸零
+    if (olderThanMs === 0) this.sql.exec(`DELETE FROM demo_hits`);
     return sids;
+  }
+
+  /**
+   * 記一次「開始體驗」並檢查上限（全站共用，不受 Worker 實例影響）：
+   * 同一個 IP 每小時 perHour 次、全站每天 perDay 次。超過回傳 'ip' 或 'day'，沒超過回傳 null。
+   */
+  async demoHit(ip: string, perHour: number, perDay: number): Promise<'ip' | 'day' | null> {
+    const now = Date.now();
+    this.sql.exec(`DELETE FROM demo_hits WHERE at < ?`, now - 24 * 60 * 60 * 1000);
+    const day = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM demo_hits`).one().n;
+    if (day >= perDay) return 'day';
+    const hour = this.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM demo_hits WHERE ip = ? AND at >= ?`,
+        ip,
+        now - 60 * 60 * 1000,
+      )
+      .one().n;
+    if (hour >= perHour) return 'ip';
+    this.sql.exec(`INSERT INTO demo_hits (ip, at) VALUES (?, ?)`, ip, now);
+    return null;
   }
 
   async countSessions(teacherId: string): Promise<number> {
