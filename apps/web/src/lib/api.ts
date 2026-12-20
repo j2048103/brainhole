@@ -48,8 +48,8 @@ export const getMe = async () => Me.parse(await call('GET', '/api/me'));
 export const authConfig = async () =>
   (await call('GET', '/api/auth/config')) as { google: boolean; dev: boolean; trial?: boolean };
 /** 體驗入口：免登入的示範講師，回傳要前往的頁面 */
-export const demoLogin = async () =>
-  (await call('POST', '/api/auth/demo', { lang })) as { ok: boolean; to: string };
+export const demoLogin = async (force = false) =>
+  (await call('POST', '/api/auth/demo', { lang, force })) as { ok: boolean; to: string };
 export const devLogin = async (email: string, invite?: string) =>
   (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
 export const logout = () => call('POST', '/api/auth/logout', {});

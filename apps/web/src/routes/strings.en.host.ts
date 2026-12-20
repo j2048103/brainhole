@@ -201,6 +201,10 @@ export const enHost = {
     limit: (n: number) => `Demo accounts can create up to ${n} sessions. Delete an old one to make room.`,
     login: 'Just want to look around?',
     exit: 'End demo',
+    signedIn: (name: string) =>
+      `You are signed in as “${name}”. The demo uses a separate demo account, so you will be signed out first (your sessions stay; sign in with Google again to get back). Or open this address in a private window to use both.`,
+    backToMine: 'Back to my sessions',
+    switch: 'Sign out and start the demo',
     max: (n: number) => `Demo accounts can have up to ${n} sessions.`,
     adminTitle: 'Try-it-now entry',
     adminHint:

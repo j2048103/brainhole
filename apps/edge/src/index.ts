@@ -86,8 +86,9 @@ const room = (env: Env, sid: string) => env.ROOM.get(env.ROOM.idFromName(sid));
  */
 const guessLimiter = new RateLimiter(20, 60_000);
 const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
-/** 體驗入口：同一個 IP 每小時最多開 6 個示範帳號 */
-const demoLimiter = new RateLimiter(6, 60 * 60_000);
+/** 體驗入口：同一個 IP 每小時最多開 5 個示範帳號，全站每天最多 300 個（記在目錄，所有 Worker 共用） */
+const DEMO_PER_IP_HOUR = 5;
+const DEMO_PER_DAY = 300;
 const DEMO_TTL = DEMO_TTL_HOURS * 60 * 60 * 1000;
 const isDemo = (sub: string) => sub.startsWith('demo:');
 
@@ -392,6 +393,12 @@ export default {
 /** 壓測帳號：不在白名單，只在設定了 LOADTEST_KEY 時有效 */
 const LOADTEST_USER = { sub: 'loadtest', email: 'loadtest@irs.invalid', name: '壓測機器人' };
 
+/** SHA-256 十六進位（只存 IP 的雜湊，不存 IP 本身） */
+async function sha256Hex(v: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+  return [...h.slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** 固定時間比對兩個字串（先各自雜湊，長度不同也不會提早結束） */
 async function sameSecret(a: string, b: string): Promise<boolean> {
   const h = async (v: string) =>
@@ -439,12 +446,12 @@ async function purgeDemo(env: Env, all = false) {
 /**
  * 體驗入口：免登入，給一個獨立的示範講師帳號＋準備好的示範場次。
  * 每位訪客各自一個帳號（看不到別人的場次），24 小時後連同資料自動刪除；
- * 不能邀請共同講師、最多 3 場；同一 IP 每小時最多 6 個、同時最多 200 位。
+ * 不能邀請共同講師、最多 3 場；同一 IP 每小時最多 5 個、全站每天 300 個、同時最多 200 位。
  */
 async function demoLogin(req: Request, env: Env): Promise<Response> {
   const d = dir(env);
   if (!(await d.demoEnabled())) return json({ error: 'demo_off' }, 404);
-  const body = (await readJson(req)) as { lang?: string } | null;
+  const body = (await readJson(req)) as { lang?: string; force?: boolean } | null;
   const lang = body?.lang === 'en' ? 'en' : 'zh';
   // 已經在體驗中：回到自己最近的場次
   const cur = await readSession(req, env);
@@ -452,9 +459,15 @@ async function demoLogin(req: Request, env: Env): Promise<Response> {
     const list = await d.listSessions(cur.sub);
     return json({ ok: true, to: list[0] ? `/host/${list[0].id}` : '/host' });
   }
-  if (!demoLimiter.allow(ip(req))) return json({ error: 'rate_limited' }, 429);
+  // 正式講師已登入：不要默默換成示範帳號，要對方確認（force）才登出改用體驗
+  if (cur && !isDemo(cur.sub) && !body?.force && (await canLogin(env, cur.email, cur.sub)))
+    return json({ error: 'logged_in', name: cur.name }, 409);
   await purgeDemo(env);
   if ((await d.demoStats()).teachers >= DEMO_MAX_TEACHERS) return json({ error: 'busy' }, 503);
+  const ipHash = await sha256Hex('demo:' + ip(req));
+  const over = await d.demoHit(ipHash, DEMO_PER_IP_HOUR, DEMO_PER_DAY);
+  if (over === 'ip') return json({ error: 'rate_limited' }, 429);
+  if (over === 'day') return json({ error: 'busy' }, 503);
   const sub = 'demo:' + randomId(9);
   const user = {
     sub,
