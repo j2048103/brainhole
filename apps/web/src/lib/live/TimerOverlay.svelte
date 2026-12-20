@@ -37,7 +37,7 @@
     </div>
   {:else}
     <div
-      class="no-select card fixed z-30 flex flex-col gap-[0.6vh] rounded-[var(--radius-lg)] border-2 border-border bg-surface p-[1vw] shadow-xl"
+      class="no-select card fixed z-[45] flex flex-col gap-[0.6vh] rounded-[var(--radius-lg)] border-2 border-border bg-surface p-[1vw] shadow-xl"
       style="{POS[look?.corner ?? 'br']};width:{WIDTH[look?.size ?? 'm']}"
     >
       {#if timer.label}

@@ -387,7 +387,7 @@ export const helpTips: HelpTip[] = [
     title: 'Export and report',
     points: [
       'Press “End session” in the console: enable certificates, download the PDF report or Excel, then end.',
-      'Once ended (also when you end or archive it from My sessions), the screen and phones close the board or other activity, the Q&A wall, timer and group list and show the end screen. Reopen to bring the Q&A wall back.',
+      'Once ended (also when you end or archive it from My sessions), the screen and phones close the board or other activity, the Q&A wall, timer and group list and show the end screen, and “Next” is hidden. To run more activities, timers or picks, press Reopen first (the Q&A wall comes back too).',
       'Excel has one sheet per activity with everyone’s responses.',
       'Save the agenda as a template to reuse next time.',
     ],

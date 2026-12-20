@@ -5,7 +5,7 @@
    */
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { activityHeadline, DEMO_TTL_HOURS, type ActivityStatus } from '@irs/shared';
+  import { DEMO_TTL_HOURS, type ActivityStatus } from '@irs/shared';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
@@ -18,7 +18,7 @@
   import { RoomClient, ackMessage } from '../lib/room.svelte';
   import { router } from '../lib/router.svelte';
   import { prefs } from '../lib/prefs.svelte';
-  import { t, statusTone } from '../lib/strings';
+  import { t, statusTone, headline } from '../lib/strings';
   import { lang } from '../lib/i18n';
   import { copyText } from '../lib/util';
   import Result from '../activities/Result.svelte';
@@ -59,6 +59,9 @@
   /** 流程：議程中目前活動的下一個 */
   const curIdx = $derived(room.agenda.findIndex((a) => a.id === room.session?.current));
   const nextAct = $derived(room.agenda[curIdx + 1] ?? null);
+  /** 研習結束後不能再推進流程或開放活動（伺服器也會擋），要先「重新開放」 */
+  const live = $derived(room.session?.status === 'live');
+  const canNext = $derived(live && room.agenda.length > 0 && (!!nextAct || !!room.session?.current));
   let nextErr = $state('');
   async function next() {
     nextErr = '';
@@ -200,10 +203,8 @@
         <span class="contents max-lg:hidden"
           ><Button onclick={() => (presenting = true)}><Icon name="present" /> {t.present.go}</Button></span
         >
-        {#if room.agenda.length && (nextAct || room.session?.current)}
-          <Button
-            onclick={next}
-            title={nextAct ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type]) : t.flow.end}
+        {#if canNext}
+          <Button onclick={next} title={nextAct ? t.flow.nextTo(headline(nextAct)) : t.flow.end}
             >{t.flow.next} ▶</Button
           >
         {/if}
@@ -335,10 +336,8 @@
           <Present
             {sid}
             bind:show={presenting}
-            onnext={room.agenda.length && (nextAct || room.session?.current) ? next : undefined}
-            nextLabel={nextAct
-              ? t.flow.nextTo(activityHeadline(nextAct) || t.type[nextAct.type])
-              : t.flow.end}
+            onnext={canNext ? next : undefined}
+            nextLabel={nextAct ? t.flow.nextTo(headline(nextAct)) : t.flow.end}
           />
         </div>
         {#if act}
@@ -371,15 +370,15 @@
                 <span class="text-[length:var(--fs-small)] text-muted">{act.count} {t.stage.responses}</span>
               {/if}
             </div>
-            <h1 class="break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            <h1 class="break-words">{headline(act)}</h1>
             <div class="flex flex-wrap gap-2">
-              {#if room.session?.current !== act.id}
+              {#if live && room.session?.current !== act.id}
                 <Button size="lg" onclick={act.status === 'draft' ? go : present}
                   ><Icon name="present" />
                   {act.status === 'draft' ? t.misc.openAndPresent : t.host.present}</Button
                 >
               {/if}
-              {#each act.type === 'segment' ? [] : nextStatus[act.status] as s (s)}
+              {#each act.type === 'segment' ? [] : nextStatus[act.status].filter((s) => live || s !== 'open') as s (s)}
                 <Button
                   variant={s === 'open' || s === 'revealed' ? 'primary' : 'secondary'}
                   size="lg"

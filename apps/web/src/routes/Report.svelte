@@ -24,7 +24,7 @@
   import type { RoomClient } from '../lib/room.svelte';
   import { prefs } from '../lib/prefs.svelte';
   import { router } from '../lib/router.svelte';
-  import { t } from '../lib/strings';
+  import { t, headline } from '../lib/strings';
   import Button from '../lib/ui/Button.svelte';
   import Brand from '../lib/ui/Brand.svelte';
   import PollResult from '../activities/PollResult.svelte';
@@ -141,7 +141,7 @@
       </p>
       <ol class="m-0 pl-6">
         {#each rep.activities as a (a.info.id)}
-          <li>{t.type[a.info.type]}{t.misc.colon}{activityHeadline(info(a)) || t.type[a.info.type]}</li>
+          <li>{t.type[a.info.type]}{t.misc.colon}{headline(info(a))}</li>
         {/each}
       </ol>
     </header>
@@ -156,7 +156,7 @@
           {t.type[act.type]} · {t.status[act.status]} · {act.count}
           {t.stage.responses}
         </div>
-        <h2 class="m-0 break-words">{activityHeadline(act) || t.type[act.type]}</h2>
+        <h2 class="m-0 break-words">{headline(act)}</h2>
         {#if act.title && activityHeadline({ ...act, title: '' })}
           <p class="m-0 break-words">{activityHeadline({ ...act, title: '' })}</p>
         {/if}

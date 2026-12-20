@@ -206,7 +206,8 @@
           />
           <div>
             <div class="mb-1 font-semibold">
-              {t.host.identity} <span class="font-normal text-muted">（{t.host.identityHint}）</span>
+              {t.host.identity}
+              <span class="font-normal text-muted">{t.misc.paren(t.host.identityHint)}</span>
             </div>
             <Seg
               label={t.host.identity}

@@ -4,7 +4,7 @@
    * 一次下載全班證明。能不能取證明由伺服器（RoomDO）判斷。
    */
   import { untrack } from 'svelte';
-  import { CertSettings, activityHeadline, type CertResult } from '@irs/shared';
+  import { CertSettings, type CertResult } from '@irs/shared';
   import CertEditor from './CertEditor.svelte';
   import Seg from '../ui/Seg.svelte';
   import { compressImage } from '../image';
@@ -15,7 +15,7 @@
   import Toggle from '../ui/Toggle.svelte';
   import NumberField from '../ui/NumberField.svelte';
   import { ackMessage, type RoomClient } from '../room.svelte';
-  import { t } from '../strings';
+  import { t, headline } from '../strings';
 
   let { room, open = $bindable(false) }: { room: RoomClient; open?: boolean } = $props();
   const today = () => {
@@ -127,7 +127,7 @@
       <span class="font-semibold">{t.cert.need}</span>
       <select class="min-h-11 rounded-lg border-2 border-border bg-surface px-2 text-text" bind:value={need}>
         <option value="">{t.cert.needNone}</option>
-        {#each acts as a (a.id)}<option value={a.id}>{activityHeadline(a) || t.type[a.type]}</option>{/each}
+        {#each acts as a (a.id)}<option value={a.id}>{headline(a)}</option>{/each}
       </select>
     </label>
     <div class="flex flex-col gap-3 border-t border-border pt-3">

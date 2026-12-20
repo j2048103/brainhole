@@ -6,6 +6,7 @@
  */
 import {
   POLL_TEMPLATES,
+  activityHeadline,
   type ActivityStatus,
   type ActivityType,
   type BgTemplate,
@@ -78,6 +79,7 @@ const base = {
     boardPng: (i: number) => `白板-第${i}頁.png`,
     date: (d: Date) => `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`,
     colon: '：',
+    paren: (s: string | number) => `（${s}）`,
   },
   /** 送出失敗的原因（依伺服器回傳的錯誤碼） */
   errors: {
@@ -495,3 +497,14 @@ export const statusTone: Record<ActivityStatus, string> = {
   closed: 'bg-warn-soft text-warn',
   revealed: 'bg-primary-soft text-on-primary-soft',
 };
+
+/** 活動標題：沒填題目時用類型名稱；流程說明用所選的類型（講解、小組討論、休息） */
+export function headline(a: { title: string; type: ActivityType; config: unknown }): string {
+  const h = activityHeadline(a);
+  if (h) return h;
+  if (a.type === 'segment') {
+    const k = (a.config as { kind?: string } | null)?.kind;
+    if (k && k !== 'other' && t.segment.kinds[k]) return t.segment.kinds[k]!;
+  }
+  return t.type[a.type];
+}

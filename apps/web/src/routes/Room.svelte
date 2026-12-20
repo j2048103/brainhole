@@ -15,7 +15,7 @@
   import { RoomClient } from '../lib/room.svelte';
   import { link, router } from '../lib/router.svelte';
   import { prefs, type Size } from '../lib/prefs.svelte';
-  import { t, statusTone } from '../lib/strings';
+  import { t, statusTone, headline } from '../lib/strings';
   import { ACTIVITY_KIND, activityHeadline } from '@irs/shared';
   import { participants } from '../activities/registry';
   import Result from '../activities/Result.svelte';
@@ -70,10 +70,11 @@
   <main
     class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-3 px-4 py-3 pb-[max(96px,calc(env(safe-area-inset-bottom)+80px))]"
   >
-    <header class="flex items-center gap-2">
+    <header class="flex items-center gap-1.5 min-[360px]:gap-2">
       <span class="room-brand min-w-0"><Brand size={30} phone={30} /></span>
       <span class="flex-1"></span>
-      <span class="chip flex items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
+      <span
+        class="chip flex shrink-0 items-center gap-1 px-1 text-[length:var(--fs-small)] font-semibold text-muted"
         ><Icon name="users" />
         <span class="sr-only">{t.online}</span>{room.byRole.participant || room.online}</span
       >
@@ -94,7 +95,8 @@
       <b class="text-text">{room.you?.name ?? stored?.name}</b>
     </p>
     <div class="flex flex-wrap items-center gap-2">
-      <GroupNotice {room} />
+      <!-- 研習結束後分組已經沒有意義，不再顯示「你在第幾組」 -->
+      {#if room.session?.status === 'live'}<GroupNotice {room} />{/if}
       {#if act}<CertButton {room} />{/if}
       {#if room.status === 'open' && room.session?.status === 'live'}<ResButton {room} />{/if}
       {#if room.session?.timer && act?.type !== 'segment'}<BigTimer
@@ -158,7 +160,7 @@
               {/if}
               <Countdown until={act.closesAt} />
             </div>
-            <h1 id="act-title" class="act-title break-words">{activityHeadline(act) || t.type[act.type]}</h1>
+            <h1 id="act-title" class="act-title break-words">{headline(act)}</h1>
             {#if act.title && activityHeadline({ ...act, title: '' })}
               <p class="m-0 break-words">
                 {activityHeadline({ ...act, title: '' })}

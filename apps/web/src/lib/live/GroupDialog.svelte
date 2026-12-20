@@ -4,14 +4,13 @@
    * 一鍵建立「每組一頁」的分組白板。分組的規則都在伺服器（RoomDO）。
    */
   import type { GroupBy, PollConfig } from '@irs/shared';
-  import { activityHeadline } from '@irs/shared';
   import Icon from '../ui/Icon.svelte';
   import Dialog from '../ui/Dialog.svelte';
   import Button from '../ui/Button.svelte';
   import Seg from '../ui/Seg.svelte';
   import NumberField from '../ui/NumberField.svelte';
   import { ackMessage, type RoomClient } from '../room.svelte';
-  import { t } from '../strings';
+  import { t, headline } from '../strings';
   import { lang } from '../i18n';
 
   let { room, open = $bindable(false) }: { room: RoomClient; open?: boolean } = $props();
@@ -92,8 +91,7 @@
                 class="min-h-11 rounded-lg border-2 border-border bg-surface px-2 text-text"
                 bind:value={aid}
               >
-                {#each questions as q (q.id)}<option value={q.id}
-                    >{activityHeadline(q) || t.type[q.type]}（{q.count}）</option
+                {#each questions as q (q.id)}<option value={q.id}>{headline(q)}{t.misc.paren(q.count)}</option
                   >{/each}
               </select>
             </label>

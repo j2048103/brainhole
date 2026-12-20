@@ -14,6 +14,12 @@ describe('課程資料：網址', () => {
     expect(isHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isHttpUrl('data:text/html,hi')).toBe(false);
     expect(isHttpUrl('https://')).toBe(false);
+    // 沒有點的字不是網址（學員把說明打進連結欄）
+    expect(isHttpUrl(normalizeUrl('我的作品'))).toBe(false);
+    expect(isHttpUrl(normalizeUrl('mywork'))).toBe(false);
+    expect(isHttpUrl(normalizeUrl('canva.com/design/abc'))).toBe(true);
+    expect(isHttpUrl(normalizeUrl('台灣.tw'))).toBe(true);
+    expect(isHttpUrl('http://localhost:8787/a')).toBe(true);
   });
   it('沒打 https:// 自動補上', () => {
     expect(normalizeUrl(' forms.gle/abc ')).toBe('https://forms.gle/abc');

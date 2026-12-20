@@ -172,7 +172,8 @@
             <Button type="button" variant="secondary" onclick={() => input?.click()}
               ><Icon name="file" /> {rs.pick}</Button
             >
-            {#if file}<span class="min-w-0 break-all">{rs.picked}{file.name}（{fmtSize(file.size)}）</span
+            {#if file}<span class="min-w-0 break-all"
+                >{rs.picked}{file.name}{t.misc.paren(fmtSize(file.size))}</span
               >{/if}
           </div>
           <input
