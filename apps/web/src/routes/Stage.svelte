@@ -141,9 +141,9 @@
         <Brand size={64} />
         <div class="text-[length:var(--fs-stage-body)] text-muted">{room.session?.title ?? ''}</div>
         <div class="font-display text-[length:var(--fs-stage-title)] leading-tight font-bold">
-          {room.session?.status === 'ended' ? t.endSession.thanks : t.waiting}
+          {room.session && room.session.status !== 'live' ? t.endSession.thanks : t.waiting}
         </div>
-        {#if room.session?.status === 'ended' && room.session?.cert?.on}
+        {#if room.session && room.session.status !== 'live' && room.session?.cert?.on}
           <div
             class="flex items-center gap-2 text-[length:var(--fs-stage-body)] font-semibold text-primary-ink"
           >

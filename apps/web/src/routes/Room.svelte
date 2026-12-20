@@ -115,7 +115,7 @@
     {:else if !act}
       <Card class="py-12 text-center">
         <img src={waitingArt} alt="" draggable="false" class="mx-auto block h-auto w-[min(70%,260px)]" />
-        {#if room.session?.status === 'ended'}
+        {#if room.session && room.session.status !== 'live'}
           <h1 class="mt-3 text-[length:var(--fs-h2)]">{t.endSession.thanks}</h1>
           {#if room.session?.cert?.on}<p class="mt-2 text-muted">{t.endSession.certHint}</p>{/if}
         {:else}
@@ -123,7 +123,7 @@
           <p class="mt-2 text-muted">{room.byRole.participant} {t.people}{t.online}</p>
         {/if}
         {#if room.session?.cert?.on}<div class="mt-4"><CertButton {room} big /></div>{/if}
-        {#if room.session?.status === 'ended'}
+        {#if room.session && room.session.status !== 'live'}
           {#if room.session.res.length}
             <div class="mt-6 text-left">
               <h2 class="mb-2 text-[length:var(--fs-body)]">{t.review.files}</h2>

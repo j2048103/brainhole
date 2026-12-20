@@ -19,7 +19,7 @@
     onres,
   }: { room: RoomClient; sid: string; open?: boolean; oncert: () => void; onres: () => void } = $props();
   const nRes = $derived(room.session?.res.length ?? 0);
-  const ended = $derived(room.session?.status === 'ended');
+  const ended = $derived(room.session && room.session.status !== 'live');
   const certOn = $derived(room.session?.cert?.on ?? false);
   let busy = $state(false);
   let err = $state('');

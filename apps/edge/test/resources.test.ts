@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HostRes, isHttpUrl, normalizeUrl, ReviewSettings } from '@irs/shared';
-import { reviewUntil, safeFileName, sniffDoc } from '../src/logic';
+import { applyStatus, reviewUntil, safeFileName, sniffDoc } from '../src/logic';
 
 const bytes = (s: string | number[]) =>
   typeof s === 'string'
@@ -52,5 +52,42 @@ describe('課後複習頁', () => {
   });
   it('預設開放 30 天、不公開活動', () => {
     expect(ReviewSettings.parse({})).toEqual({ on: true, days: 30, acts: [] });
+  });
+});
+
+describe('結束研習', () => {
+  const live = () => ({
+    status: 'live' as const,
+    current: 'a1',
+    spot: { aid: 'q', id: 'r', at: 1 },
+    push: { id: 'p', at: 1 },
+    timer: { total: 1 },
+    groups: { show: true },
+    endedAt: null as number | null,
+  });
+  it('從我的場次結束也會收掉目前活動、計時器、推播與分組名單', () => {
+    const m = live();
+    applyStatus(m, 'ended', 5000);
+    expect(m).toMatchObject({
+      status: 'ended',
+      current: null,
+      spot: null,
+      push: null,
+      timer: null,
+      endedAt: 5000,
+    });
+    expect(m.groups.show).toBe(false);
+  });
+  it('直接封存也算結束；取消封存不重算複習天數', () => {
+    const m = live();
+    applyStatus(m, 'archived', 7000);
+    expect(m.endedAt).toBe(7000);
+    applyStatus(m, 'ended', 9000);
+    expect(m.endedAt).toBe(7000);
+  });
+  it('重新開放不動任何東西', () => {
+    const m = { ...live(), status: 'ended' as const, current: 'a2' };
+    applyStatus(m, 'live', 1);
+    expect(m).toMatchObject({ status: 'live', current: 'a2' });
   });
 });

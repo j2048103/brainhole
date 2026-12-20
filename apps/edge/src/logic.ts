@@ -3,6 +3,7 @@
  * 房間（room.ts）負責讀寫 SQLite、權限與廣播，這裡只負責「這種活動的規則」。
  */
 import {
+  type SessionStatus,
   BOARD_H,
   BOARD_W,
   NOTE_COLORS,
@@ -396,4 +397,32 @@ export function safeFileName(name: string): string {
 /** 課後複習頁開放到什麼時候；還沒結束或沒開放 = null */
 export function reviewUntil(endedAt: number | null | undefined, days: number): number | null {
   return endedAt ? endedAt + days * 86_400_000 : null;
+}
+
+/** 場次狀態會動到的欄位（room.ts 的 Meta 的一部分） */
+export interface StatusMeta {
+  status: SessionStatus;
+  current: string | null;
+  spot?: unknown;
+  push?: unknown;
+  timer?: unknown;
+  groups?: { show: boolean } | null;
+  endedAt?: number | null;
+}
+
+/**
+ * 改場次狀態。結束或封存（不管從主控台還是「我的場次」按）時，投影與學員都要回到結束畫面：
+ * 收掉目前活動、聚焦的提問、推播、計時器（含背景音樂）與分組名單。
+ * 課後複習從離開「進行中」那一刻起算；取消封存不重算。提問牆設定保留，只是學員看不到（room.ts）。
+ */
+export function applyStatus(m: StatusMeta, status: SessionStatus, now: number): void {
+  if (status !== 'live' && m.status === 'live') {
+    m.endedAt = now;
+    m.current = null;
+    m.spot = null;
+    m.push = null;
+    m.timer = null;
+    if (m.groups) m.groups.show = false;
+  }
+  m.status = status;
 }

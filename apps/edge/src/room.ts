@@ -101,6 +101,7 @@ import {
   sniffDoc,
   safeFileName,
   reviewUntil,
+  applyStatus,
   wordAgg,
 } from './logic';
 import { RateLimiter } from './ratelimit';
@@ -399,9 +400,7 @@ export class RoomDO extends DurableObject<Env> {
 
   async setStatus(status: SessionStatus): Promise<void> {
     if (!this.meta) return;
-    // 課後複習頁從結束那一刻開始算天數
-    if (status === 'ended' && this.meta.status !== 'ended') this.meta.endedAt = Date.now();
-    this.meta.status = status;
+    applyStatus(this.meta, status, Date.now());
     this.saveMeta();
     this.markState();
   }
@@ -2723,8 +2722,9 @@ export class RoomDO extends DurableObject<Env> {
       ignoreWords: att.role === 'host' ? m.ignoreWords : undefined,
       pulse: m.pulse !== false,
       bigQr: m.bigQr === true,
-      wall: m.wall && this.acts.has(m.wall) ? m.wall : null,
-      spot: this.spotInfo(),
+      // 研習結束後，學員與投影不再看到提問牆與聚焦的提問（講師端保留，重新開放就回來）
+      wall: m.wall && this.acts.has(m.wall) && (att.role === 'host' || m.status === 'live') ? m.wall : null,
+      spot: att.role === 'host' || m.status === 'live' ? this.spotInfo() : null,
       groups: this.groupsInfo(att),
       timer: this.timerInfo(),
       timerLook: this.timerLook(),
@@ -2783,6 +2783,13 @@ export class RoomDO extends DurableObject<Env> {
     return a && a.type === 'qa' && a.status !== 'draft' ? a : null;
   }
 
+  /** 這條連線看得到的提問牆：投影不需要；研習結束後學員也看不到（講師照舊） */
+  private wallFor(att: Attachment): ActRow | null {
+    if (att.role === 'stage') return null;
+    if (att.role !== 'host' && this.meta?.status !== 'live') return null;
+    return this.wallAct();
+  }
+
   private counts(): Map<string, number> {
     const out = new Map<string, number>();
     for (const r of this.sql.exec<{ aid: string; n: number }>(
@@ -2818,7 +2825,7 @@ export class RoomDO extends DurableObject<Env> {
       const a = aid ? this.acts.get(aid) : null;
       agenda = a ? [info(this.publicAct(a))] : [];
     }
-    const wall = att.role === 'participant' ? this.wallAct() : null;
+    const wall = att.role === 'participant' ? this.wallFor(att) : null;
     return {
       t: 'state',
       seq: ++this.seq,
@@ -3062,7 +3069,7 @@ export class RoomDO extends DurableObject<Env> {
 
   /** 提問牆的完整現狀（舞台不需要） */
   private sendWall(ws: WebSocket, att: Attachment) {
-    const w = att.role === 'stage' ? null : this.wallAct();
+    const w = this.wallFor(att);
     att.wallAid = w?.id ?? null;
     ws.serializeAttachment(att);
     if (w) this.send(ws, { t: 'wall', seq: ++this.seq, view: this.buildView(w.id, att) });
@@ -3184,7 +3191,7 @@ export class RoomDO extends DurableObject<Env> {
         if (stateDirty) this.send(ws, this.stateMsg(att, counts));
         // 提問牆：不是目前活動時另外送（學員隨時可以打開來看、提問、按讚）
         if (att.role !== 'stage') {
-          const wid = wallNow?.id ?? null;
+          const wid = this.wallFor(att)?.id ?? null;
           if (wid !== (att.wallAid ?? null) || (wid && viewDirty.has(wid))) this.sendWall(ws, att);
           else if (wid && itemsDirty.has(wid) && wid !== this.targetAid(att))
             this.send(ws, itemsMsg(wallNow!, att));
