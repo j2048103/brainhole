@@ -295,7 +295,7 @@
           ><Icon name="qr" /> {room.session?.bigQr ? t.host.bigQrOn : t.host.bigQr}</Button
         >
       </div>
-      {#if room.session?.status === 'ended'}
+      {#if room.session && room.session.status !== 'live'}
         <p
           class="m-0 flex w-full flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-1.5 font-semibold text-warn"
           role="status"
