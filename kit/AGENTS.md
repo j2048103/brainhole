@@ -30,5 +30,5 @@
 - 機密只存在 Cloudflare：`TEACHER_KEY`（通行碼），或 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`OWNER_EMAILS`（三個都有就改用 Google 登入，通行碼失效）。
 - 工具放在 `%LOCALAPPDATA%\brainhole-setup`（Windows）或 `~/Library/Application Support/brainhole-setup`（Mac）。
 - 本機看網站：先 `node setup/setup.mjs render`，再到 `my-site/site` 用 wrangler 執行 `dev`。
-- 雲端硬碟（選用）：只有 Google 登入的網站可以連。擁有者在網站的「後台管理」→「儲存空間」連接，授權存在 `DirectoryDO`，不用再設定密鑰。連不上時，先確認 Google 後台啟用了 Google Drive API，而且 OAuth 已經「發布應用程式」。
+- 雲端硬碟（選用）：只有 Google 登入的網站可以連。擁有者在網站的「後台管理」→「儲存空間」連接，授權存在 `DirectoryDO`，不用再設定密鑰。連不上時，先確認 Google 後台啟用了 Google Drive API，而且 OAuth 已經「發布應用程式」。發布按鈕是灰的時候，到「品牌」頁檢查首頁和隱私權政策網址（網站網址加上 `/privacy`）有沒有填好。
 - 要改網站功能的話，這裡只有建置好的檔案。原始碼在 https://github.com/j2048103/brainhole 。

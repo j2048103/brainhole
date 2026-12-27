@@ -735,7 +735,7 @@ function menu() {
         : item('換通行碼', '忘記了也按這裡', key),
       item(
         google ? '重新設定 Google 登入' : '改用 Google 帳號登入（選用）',
-        '好幾位講師一起用、各自管理場次，或想把檔案存到自己的雲端硬碟時才需要，約 10 分鐘',
+        '好幾位講師一起用、各自管理場次，或想把檔案存到自己的雲端硬碟時才需要，約 15 分鐘',
         google1,
       ),
       item('重新上傳網站', '網站怪怪的時候試試看，資料不會不見', publish),
@@ -763,7 +763,7 @@ const steps = (...li) =>
     li.map((x) => h('li', {}, x)),
   );
 const googleHead = (n, t) => [
-  h('p', { className: 'soft' }, `Google 登入　第 ${n} 頁，共 4 頁`),
+  h('p', { className: 'soft' }, `Google 登入　第 ${n} 頁，共 5 頁`),
   h('h1', {}, t),
 ];
 const nav = (prev, nextFn) => row(btn('做好了，下一頁', nextFn, 'main'), btn('回上一頁', prev, 'plain'));
@@ -792,20 +792,43 @@ function google2() {
       [p('應用程式名稱填網站的名字，支援電子郵件選你的 Gmail，按「下一步」。'), copyRow(S.settings.name)],
       p('目標對象選「外部」，按「下一步」。'),
       p('聯絡資訊填你的 Gmail，按「下一步」，勾選同意，按「建立」。'),
-      [
-        p(
-          '打開目標對象頁，按「發布應用程式」，再按「確認」。沒有發布的話，其他講師登入不了，雲端硬碟也會每 7 天斷線一次。',
-        ),
-        link(G + 'auth/audience', '打開目標對象頁'),
-      ],
     ),
-    nav(google1, google3),
+    nav(google1, googlePublish),
+  );
+}
+function googlePublish() {
+  const url = S.settings.siteUrl;
+  show(
+    0,
+    googleHead(3, '填網站網址，然後發布'),
+    steps(
+      [
+        p('打開「品牌」頁，「應用程式首頁」貼上這一行：'),
+        link(G + 'auth/branding', '打開品牌頁'),
+        copyRow(url + '/'),
+      ],
+      [p('「應用程式隱私權政策連結」貼上這一行（你的網站已經有這一頁）：'), copyRow(url + '/privacy')],
+      [
+        p('「已授權網域」如果沒有這一行，按「新增網域」貼上：'),
+        copyRow(new URL(url).hostname.split('.').slice(-3).join('.')),
+      ],
+      p('不要上傳標誌，不然要等 Google 審查。按「儲存」，出現「操作失敗」的話再按一次。'),
+      [p('打開目標對象頁，按「發布應用程式」，再按「確認」。'), link(G + 'auth/audience', '打開目標對象頁')],
+    ),
+    h(
+      'div',
+      { className: 'card' },
+      p(
+        '「發布應用程式」還是灰的，也可以先用：在同一頁的「測試使用者」加入你和其他講師的 Gmail，就能登入。只是雲端硬碟每 7 天要重新連接一次，之後能發布就不用了。',
+      ),
+    ),
+    nav(google2, google3),
   );
 }
 function google3() {
   show(
     0,
-    googleHead(3, '建立用戶端，下載檔案'),
+    googleHead(4, '建立用戶端，下載檔案'),
     steps(
       [
         p('打開這一頁，應用程式類型選「網頁應用程式」。'),
@@ -821,7 +844,7 @@ function google3() {
         link(G + 'apis/library/drive.googleapis.com', '打開雲端硬碟 API'),
       ],
     ),
-    nav(google2, google4),
+    nav(googlePublish, google4),
   );
 }
 function google4() {
@@ -836,7 +859,7 @@ function google4() {
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
   show(
     0,
-    googleHead(4, '交給安裝精靈'),
+    googleHead(5, '交給安裝精靈'),
     h(
       'form',
       {
