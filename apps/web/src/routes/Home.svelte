@@ -75,11 +75,14 @@
       <span aria-hidden="true" class="text-[length:var(--fs-h2)] text-primary-ink">→</span>
     </a>
   {/if}
-  <nav class="flex justify-center gap-6 font-semibold" aria-label={t.brand}>
+  <nav class="flex flex-wrap justify-center gap-x-6 gap-y-2 font-semibold" aria-label={t.brand}>
     <a class="text-primary-ink underline-offset-4 hover:underline" href="/host" use:link
       >{t.joinPage.teacherLink}</a
     >
     <a class="text-primary-ink underline-offset-4 hover:underline" href="/help" use:link>{t.help.title}</a>
+    <a class="text-primary-ink underline-offset-4 hover:underline" href="/privacy" use:link
+      >{t.joinPage.privacy}</a
+    >
   </nav>
 </main>
 

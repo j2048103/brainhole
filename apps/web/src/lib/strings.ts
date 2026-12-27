@@ -108,6 +108,7 @@ const base = {
     joining: '加入中…',
     failed: '加入失敗，請再試一次',
     teacherLink: '我是講師',
+    privacy: '隱私權',
     trial: '體驗入口',
     trialHint: '老師想先試試？不用登入',
   },
