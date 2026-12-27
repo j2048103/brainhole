@@ -2,6 +2,8 @@
  * 使用說明的中文內容（英文在 strings.help.en.ts，兩邊結構要一致）。圖文版：每一步一張截圖＋一兩句話。
  * 截圖放在 public/help/*.webp；介面上的按鈕名稱照 strings.ts 寫，改按鈕名稱時這裡也要改。
  */
+import { googleOnly } from '$brand';
+
 export interface HelpPic {
   /** public/help/ 底下的檔名（不含副檔名） */
   img: string;
@@ -35,7 +37,7 @@ export const helpSteps: HelpStep[] = [
     img: 'create',
     alt: '控制台的建立場次表單',
     title: '建立場次',
-    text: '用 Google 登入，取個名字按「建立」。可以從內建範本開始。',
+    text: '登入後取個名字，按「建立」。可以從內建範本開始。',
   },
   {
     img: 'console',
@@ -418,7 +420,9 @@ export const quickSteps: HelpStep[] = [
     img: 'qs-1',
     alt: '講師登入畫面，框出「用 Google 登入」按鈕',
     title: '登入',
-    text: '打開 irs.winnie.tw/host，按「用 Google 登入」。Email 要先加進白名單，請找管理者。',
+    text: googleOnly
+      ? `打開 ${location.host}/host，按「用 Google 登入」。Email 要先加進白名單，請找管理者。`
+      : `打開 ${location.host}/host，輸入管理者給你的通行碼，按「登入」。網站設定成 Google 登入的話，按「用 Google 登入」。`,
   },
   {
     img: 'qs-2',

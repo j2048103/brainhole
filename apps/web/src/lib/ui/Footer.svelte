@@ -1,13 +1,28 @@
 <script lang="ts">
-  /** 頁尾個人標籤：每個頁面都要有這兩行（Winnie 的固定規定），兩行都不能省略。 */
+  /**
+   * 頁尾個人標籤：每個頁面都要有這兩行（Winnie 的固定規定），兩行都不能省略。
+   * 分享版的內容由安裝的人決定（可以不放），最下面的「使用腦洞製作」也可以關掉。
+   */
+  import { site, SOURCE_URL } from '../site';
   import { t } from '../strings';
   let { compact = false }: { compact?: boolean } = $props();
 </script>
 
-<footer class="site-footer no-select" class:compact>
-  <span class="lab" tabindex="-1">{t.footerLab}</span>
-  <span class="copy">{t.footerCopy}</span>
-</footer>
+{#if site.footer || (site.credit && !compact)}
+  <footer class="site-footer no-select" class:compact>
+    {#if site.footer}
+      {#if site.footer.link}
+        <a class="lab" href={site.footer.link} target="_blank" rel="noopener">{t.footerLab}</a>
+      {:else}
+        <span class="lab" tabindex="-1">{t.footerLab}</span>
+      {/if}
+      {#if t.footerCopy}<span class="copy">{t.footerCopy}</span>{/if}
+    {/if}
+    {#if site.credit && !compact}
+      <a class="credit" href={SOURCE_URL} target="_blank" rel="noopener">{t.footerCredit}</a>
+    {/if}
+  </footer>
+{/if}
 
 <style>
   .site-footer {
@@ -33,6 +48,14 @@
       transform 0.18s ease,
       color 0.18s ease,
       background 0.18s ease;
+  }
+  a.lab {
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .credit {
+    color: inherit;
+    text-underline-offset: 3px;
   }
   .lab:hover {
     transform: translateY(-2px) rotate(-1.5deg);

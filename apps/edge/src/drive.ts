@@ -8,7 +8,8 @@
 import type { Env } from './env';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-export const DRIVE_FOLDER = '腦洞 Brainhole 上傳檔案';
+/** 硬碟上的資料夾名稱；分享版用安裝時取的網站名字 */
+export const driveFolder = (env: Env) => `${env.KIT_NAME || '腦洞 Brainhole'} 上傳檔案`;
 const FOLDER_MIME = 'application/vnd.google-apps.folder';
 
 /** Google 的網址；只有本機開發（DEV_LOGIN=1）可以換成測試用的假伺服器 */

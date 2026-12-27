@@ -30,6 +30,11 @@ export const tHost = {
     login: '用 Google 登入',
     loginTitle: '講師登入',
     loginHint: '只有白名單內的 Email 可以登入。',
+    keyLabel: '通行碼',
+    keyLogin: '登入',
+    keyHint: '請輸入這個網站的講師通行碼。學員不用登入，掃 QR code 就能加入。',
+    badKey: '通行碼不對，請再試一次',
+    keyLimited: '輸錯太多次了，請一小時後再試',
     devLogin: '本機測試登入',
     notConfigured: '尚未設定 Google 登入（需要 Google OAuth 用戶端）。',
     notAllowed: '這個 Email 不在白名單內：',
@@ -183,6 +188,9 @@ export const tHost = {
     purgeConfirm: (email: string) =>
       `會移除 ${email} 的登入權限，並永久刪除對方所有的場次、範本與學員作答，無法復原。請輸入對方的 Email 確認：`,
     badEmail: 'Email 格式不正確',
+    keyTitle: '登入方式',
+    keyInfo:
+      '這個網站用通行碼登入，知道通行碼的人都共用同一份場次。要換通行碼，或改成每位講師用自己的 Google 帳號登入，請在電腦上打開安裝精靈。',
     guide: '📘 開發與操作說明',
   },
   storage: {
@@ -492,6 +500,7 @@ export const tHost = {
   cohost: {
     title: '共同講師',
     hint: '共同講師可以操作這個場次，但不能刪除場次。對方要用 Google 登入。',
+    keyOff: '這個網站用通行碼登入，知道通行碼的講師本來就能一起操作這個場次。',
     invite: '產生邀請連結',
     copyInvite: '複製邀請連結',
     resetInvite: '換新連結（舊連結失效）',
@@ -535,7 +544,7 @@ export const tHost = {
     lead: '六步帶完一場研習。學員只要手機掃 QR code，不用下載、不用註冊。',
     print: '列印／存成 PDF',
     pdf: '下載 PDF',
-    pdfName: '腦洞-講師快速上手.pdf',
+    pdfName: '講師快速上手.pdf',
     full: '完整使用說明',
     more: '想看九種活動、分組、計時器、研習證明？',
     banner: '第一次用？先看一頁的快速上手',

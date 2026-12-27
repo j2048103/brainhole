@@ -5,7 +5,7 @@
 set -euo pipefail
 SRC=$1; VER=$2; T=${3:-14.0}; F=${4:-0.75}; BG=${5:-247,239,228}
 IFS=, read -r R G B <<<"$BG"
-OUT=apps/web/src/assets/art
+OUT=apps/web/brand/winnie/art
 OFF=$(python3 -c "print($T-2*$F)")
 FC="[0:v]scale=320:320:flags=lanczos,lutrgb=r='clip(val*248/$R,0,255)':g='clip(val*243/$G,0,255)':b='clip(val*232/$B,0,255)',split[x][y];[x]trim=$F:$T,setpts=PTS-STARTPTS[a];[y]trim=0:$F,setpts=PTS-STARTPTS[b];[a][b]xfade=transition=fade:duration=$F:offset=$OFF,format=yuv420p[o]"
 ffmpeg -v error -y -i "$SRC" -an -filter_complex "$FC" -map "[o]" -c:v libvpx-vp9 -b:v 0 -crf 42 -row-mt 1 "$OUT/logo-$VER.webm"

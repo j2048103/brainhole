@@ -1,0 +1,56 @@
+name: Kit
+
+# 分享版的安裝包。
+# PR：打包，並用真的瀏覽器把安裝精靈從頭走到尾。
+# 發布：到 Actions → Kit → Run workflow，測試通過後放到 Releases（README 的下載連結永遠指向最新一版）。
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: 打包並測試安裝精靈
+    # Playwright 的瀏覽器安裝還不支援 ubuntu-latest，固定用 24.04
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node tools/kit/build.mjs --zip
+      - run: npm install -g playwright@1.56.1 && playwright install --with-deps chromium
+      - run: node tools/kit/test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brainhole-kit
+          path: out/brainhole-kit.zip
+
+  release:
+    name: 發布到 Releases
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: brainhole-kit
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          day=$(TZ=Asia/Taipei date +%Y-%m-%d)
+          gh release create "kit-$(TZ=Asia/Taipei date +%Y%m%d-%H%M)" brainhole-kit.zip \
+            --target "$GITHUB_SHA" --latest --title "腦洞安裝包 $day" \
+            --notes "下載 brainhole-kit.zip，解壓縮後雙擊「開始安裝」。已經裝過的人也是這樣更新，網址、名字、場次和學員作答都會保留。"

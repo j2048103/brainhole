@@ -20,7 +20,7 @@ import { builtinTemplates } from '@irs/shared/en';
 import {
   createFolder,
   deleteFile,
-  DRIVE_FOLDER,
+  driveFolder,
   DriveError,
   driveQuota,
   folderAlive,
@@ -30,6 +30,7 @@ import {
 import { DEMO_OPS_PER_DAY, SITE_BYTES, storeAllowed } from './logic';
 import { randomId } from './token';
 import type { Env } from './env';
+import { KEY_USER, keyMode } from './auth';
 
 export interface Teacher {
   id: string;
@@ -117,6 +118,8 @@ export class DirectoryDO extends DurableObject<Env> {
     // 體驗入口開始次數（只存 IP 的雜湊），用來防止有人一直按佔用資源
     this.sql.exec(`CREATE TABLE IF NOT EXISTS demo_hits (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS demo_hits_at ON demo_hits (at)`);
+    // 通行碼輸錯的紀錄（只存 IP 的雜湊），用來擋一直猜的人
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS key_misses (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 每個場次用掉的空間；已從清單刪除、房間還沒清乾淨的場次；等著從硬碟刪掉的檔案
     this.sql.exec(`CREATE TABLE IF NOT EXISTS usage (
       sid TEXT PRIMARY KEY, cf INTEGER NOT NULL, drive INTEGER NOT NULL, n INTEGER NOT NULL)`);
@@ -352,7 +355,7 @@ export class DirectoryDO extends DurableObject<Env> {
     const d = this.conf<DriveConf>('drive');
     if (!token || !d?.refresh) return null;
     if (await folderAlive(this.env, token, d.folder)) return d.folder;
-    const folder = await createFolder(this.env, token, DRIVE_FOLDER);
+    const folder = await createFolder(this.env, token, driveFolder(this.env));
     const now = this.conf<DriveConf>('drive');
     // 等待時可能已經中斷或換了帳號
     if (now?.refresh !== d.refresh) return null;
@@ -373,7 +376,7 @@ export class DirectoryDO extends DurableObject<Env> {
       const folder =
         same && (await folderAlive(this.env, access, old.folder))
           ? old.folder
-          : await createFolder(this.env, access, DRIVE_FOLDER);
+          : await createFolder(this.env, access, driveFolder(this.env));
       this.driveKey = null;
       this.setConf('drive', { refresh, email, folder, on: true } satisfies DriveConf);
     } catch (e) {
@@ -431,6 +434,8 @@ export class DirectoryDO extends DurableObject<Env> {
   /* ---------- 白名單 ---------- */
 
   private owners(): string[] {
+    // 用通行碼登入的網站：通行碼帳號就是擁有者
+    if (keyMode(this.env)) return [KEY_USER.email];
     return (this.env.OWNER_EMAILS ?? '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
@@ -470,12 +475,32 @@ export class DirectoryDO extends DurableObject<Env> {
     this.sql.exec(`DELETE FROM allow WHERE email = ?`, email.toLowerCase());
   }
 
+  /* ---------- 通行碼登入 ---------- */
+
+  /** 同一個 IP 在一小時內輸錯的次數是不是到上限了 */
+  async keyBlocked(ip: string, max: number): Promise<boolean> {
+    this.sql.exec(`DELETE FROM key_misses WHERE at < ?`, Date.now() - 60 * 60 * 1000);
+    return (
+      this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM key_misses WHERE ip = ?`, ip).one().n >= max
+    );
+  }
+
+  async keyMiss(ip: string): Promise<void> {
+    this.sql.exec(`INSERT INTO key_misses (ip, at) VALUES (?, ?)`, ip, Date.now());
+  }
+
+  /** 改用 Google 登入後，擁有者第一次登入時接手通行碼帳號的場次與範本 */
+  async adoptKeyData(teacherId: string): Promise<void> {
+    this.sql.exec(`UPDATE sessions SET teacher_id = ? WHERE teacher_id = ?`, teacherId, KEY_USER.sub);
+    this.sql.exec(`UPDATE templates SET teacher_id = ? WHERE teacher_id = ?`, teacherId, KEY_USER.sub);
+  }
+
   /* ---------- 體驗入口 ---------- */
 
-  /** 擁有者在管理頁開關；從沒設定過時預設開啟 */
+  /** 擁有者在管理頁開關；從沒設定過時預設開啟（分享版預設關閉） */
   async demoEnabled(): Promise<boolean> {
     const row = this.sql.exec<{ v: string }>(`SELECT v FROM config WHERE k = 'demo'`).toArray()[0];
-    return !row || row.v === '1';
+    return row ? row.v === '1' : this.env.DEMO_DEFAULT !== 'off';
   }
 
   async setDemo(on: boolean): Promise<void> {

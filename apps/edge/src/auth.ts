@@ -21,7 +21,12 @@ export interface TeacherSession {
   email: string;
   name: string;
   exp: number;
+  /** 通行碼登入才有：通行碼的指紋，換了通行碼舊的登入就失效 */
+  k?: string;
 }
+
+/** 通行碼登入的共用講師帳號 */
+export const KEY_USER = { sub: 'key:owner', email: 'owner@passcode.invalid', name: '講師' };
 
 export function getCookie(req: Request, name: string): string | null {
   const raw = req.headers.get('cookie') ?? '';
@@ -49,7 +54,21 @@ const isSecure = (req: Request) => new URL(req.url).protocol === 'https:';
 
 export async function readSession(req: Request, env: Env): Promise<TeacherSession | null> {
   const v = getCookie(req, SESSION_COOKIE);
-  return v ? verify<TeacherSession>(v, env.TOKEN_SECRET) : null;
+  const s = v ? await verify<TeacherSession>(v, env.TOKEN_SECRET) : null;
+  if (s?.sub === KEY_USER.sub && (!keyMode(env) || s.k !== (await keyPrint(env)))) return null;
+  return s;
+}
+
+/** 用通行碼登入的網站：有通行碼、沒有設定 Google */
+export const keyMode = (env: Env) => Boolean(env.TEACHER_KEY) && !googleConfigured(env);
+
+/** 通行碼的指紋（單向，看不出原本的通行碼） */
+export async function keyPrint(env: Env): Promise<string> {
+  const h = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`passcode:${env.TOKEN_SECRET}:${env.TEACHER_KEY}`),
+  );
+  return [...new Uint8Array(h).slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export async function sessionCookie(req: Request, env: Env, t: Omit<TeacherSession, 'exp'>): Promise<string> {
@@ -60,7 +79,12 @@ export async function sessionCookie(req: Request, env: Env, t: Omit<TeacherSessi
 /** 滑動延長：剩不到一半時效時換一張新的 */
 export async function maybeRefresh(req: Request, env: Env, s: TeacherSession): Promise<string | null> {
   if (s.exp - Date.now() > SESSION_TTL / 2) return null;
-  return sessionCookie(req, env, { sub: s.sub, email: s.email, name: s.name });
+  return sessionCookie(req, env, {
+    sub: s.sub,
+    email: s.email,
+    name: s.name,
+    ...(s.k ? { k: s.k } : {}),
+  });
 }
 
 export function clearSession(req: Request): string {

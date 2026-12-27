@@ -1,0 +1,3 @@
+# Windows 的批次檔是 Big5 編碼、CRLF 換行，不能被 git 改掉
+*.bat -text
+*.command text eol=lf

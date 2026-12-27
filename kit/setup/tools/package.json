@@ -1,0 +1,8 @@
+{
+  "name": "brainhole-setup-tools",
+  "private": true,
+  "description": "把網站放上 Cloudflare 用的工具，由安裝精靈下載",
+  "dependencies": {
+    "wrangler": "4.177.0"
+  }
+}

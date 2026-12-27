@@ -33,9 +33,9 @@
       <button type="button" class="act act-primary" onclick={() => print()}
         ><Icon name="print" /> {t.quick.print}</button
       >
-      <a class="act act-secondary" href={quickPdf} download={t.quick.pdfName}
-        ><Icon name="download" /> {t.quick.pdf}</a
-      >
+      {#if quickPdf}<a class="act act-secondary" href={quickPdf} download={t.quick.pdfName}
+          ><Icon name="download" /> {t.quick.pdf}</a
+        >{/if}
     </div>
   </div>
 
@@ -70,7 +70,7 @@
   <p class="more m-0 text-center text-muted">
     {t.quick.more}
     <a href="/help" use:link class="no-print font-semibold text-primary-ink underline">{t.quick.full}</a>
-    <span class="print-only font-semibold text-text">irs.winnie.tw/help</span>
+    <span class="print-only font-semibold text-text">{location.host}/help</span>
   </p>
 </main>
 

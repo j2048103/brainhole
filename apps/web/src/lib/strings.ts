@@ -13,16 +13,18 @@ import {
   type BoardMode,
 } from '@irs/shared';
 
+import { footerCopy, footerLab, site } from './site';
 import type { tHost } from '../routes/strings.zh.host';
 
 const base = {
-  brand: '腦洞',
-  brandEn: 'Brainhole',
+  brand: site.name,
+  brandEn: site.en,
   tagline: '大家的點子，一起開',
-  /** 頁尾個人標籤（Winnie 規定：每頁都要有這兩行，都不能省略） */
-  footerLab: '🐻 Winnie EdTech Lab',
-  footerCopy: '© 2026 Developed by Winnie Lab｜專業讓你稱職 熱情使你傑出 🚀',
-  taglineEn: 'Brainhole — live ideas, together',
+  /** 頁尾個人標籤（Winnie 的站規定每頁都要有這兩行，都不能省略；內容在 brand/<品牌>/site.json） */
+  footerLab,
+  footerCopy,
+  footerCredit: '使用開源專案「腦洞」製作',
+  taglineEn: site.en ? `${site.en} — live ideas, together` : 'Live ideas, together',
   join: '加入',
   joinCode: '加入碼',
   joinCodeHint: '輸入講師給你的 6 碼',

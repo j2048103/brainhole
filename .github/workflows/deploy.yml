@@ -44,6 +44,12 @@ jobs:
           cache: pnpm
       - if: steps.cf.outputs.skip != 'true'
         run: pnpm install --frozen-lockfile && pnpm --filter @irs/web build
+        env:
+          BRAND: winnie
+      - name: 確認是 irs.winnie.tw 的外觀
+        # 沒帶 BRAND=winnie 會建置成分享版的外觀，頁尾和頭像都會不見
+        if: steps.cf.outputs.skip != 'true'
+        run: grep -q 'Winnie EdTech Lab' apps/web/dist/index.html && ls apps/web/dist/icon-192-v*.png
       - name: 檢查 Cloudflare 金鑰權限
         if: steps.cf.outputs.skip != 'true'
         env:

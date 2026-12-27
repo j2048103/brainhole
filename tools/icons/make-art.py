@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-從 Winnie 用 AI 生的原圖（tools/icons/art/*.png）產生網站用的圖。
+從 Winnie 用 AI 生的原圖產生她的網站（irs.winnie.tw）用的圖；分享版的中性圖是 make-kit-art.py。
 用法：python3 tools/icons/make-art.py v4
-- 圖示（favicon、桌面圖示）依 PWA 規則用新檔名 -v4、-v5…，再同步更新 index.html、manifest、sw.js。
-- 插圖（吉祥物、等待畫面、首頁裝飾）放 apps/web/src/assets/art/，由 Vite 自動加上雜湊檔名。
+- 圖示（favicon、桌面圖示）依 PWA 規則用新檔名 -v4、-v5…，再改 apps/web/brand/winnie/site.json 的 icon。
+- 插圖（吉祥物、等待畫面、首頁裝飾）放 apps/web/brand/winnie/art/ 與 src/assets/art/，由 Vite 自動加上雜湊檔名。
 """
 import sys
 from pathlib import Path
@@ -11,8 +11,10 @@ from PIL import Image
 
 V = sys.argv[1] if len(sys.argv) > 1 else 'v4'
 ART = Path('tools/icons/art')
-PUB = Path('apps/web/public')
-SRC = Path('apps/web/src/assets/art')
+WIN = Path('apps/web/brand/winnie/source')  # Winnie 的頭像原圖（保留所有權利）
+PUB = Path('apps/web/brand/winnie/public')
+SRC = Path('apps/web/brand/winnie/art')
+DECO = Path('apps/web/src/assets/art')
 SRC.mkdir(parents=True, exist_ok=True)
 PAPER = (249, 241, 231, 255)  # 跟 app-icon 原圖底色一致
 
@@ -35,14 +37,14 @@ def fit_w(im, w):
     return im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
 
 
-mascot = trim(Image.open(ART / 'mascot.png').convert('RGBA'), 6)
-app = Image.open(ART / 'app-icon.png').convert('RGBA')
+mascot = trim(Image.open(WIN / 'mascot.png').convert('RGBA'), 6)
+app = Image.open(WIN / 'app-icon.png').convert('RGBA')
 
 # 吉祥物（頁首、首頁、講師空白頁）：正方形 384px（頁面最大顯示約 140px，2–3 倍清晰度）
 square(mascot).resize((384, 384), Image.LANCZOS).save(SRC / 'mascot.webp', quality=88, method=6)
 
 # 等待畫面插圖（學員等講師開始、投影等待）
-fit_w(trim(Image.open(ART / 'waiting.png').convert('RGBA'), 6), 720).save(SRC / 'waiting.webp', quality=86, method=6)
+fit_w(trim(Image.open(WIN / 'waiting.png').convert('RGBA'), 6), 720).save(SRC / 'waiting.webp', quality=86, method=6)
 
 # 首頁裝飾：從原圖切出每個小物件
 deco = Image.open(ART / 'deco.png').convert('RGBA')
@@ -56,7 +58,7 @@ boxes = {
 }
 for name, b in boxes.items():
     piece = trim(deco.crop(b), 2)
-    fit_w(piece, min(piece.width, 220)).save(SRC / f'deco-{name}.webp', quality=86, method=6)
+    fit_w(piece, min(piece.width, 220)).save(DECO / f'deco-{name}.webp', quality=86, method=6)
 
 # 桌面圖示（滿版）：去背吉祥物放大，頭髮幾乎碰到左右邊，燈泡貼近上緣，衣服超出下緣被切掉。
 # iOS／Android 會自己切圓角，四角只會切到底色。

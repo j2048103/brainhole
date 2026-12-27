@@ -3,6 +3,7 @@
  *
  * 講師（Google 登入 + 白名單，session cookie）
  *   GET  /api/auth/login · /api/auth/callback · POST /api/auth/logout · POST /api/auth/dev（只在本機）
+ *   POST /api/auth/key   通行碼登入（沒有設定 Google 的網站）
  *   POST /api/auth/loadtest（壓測專用，需 x-loadtest-key）
  *   POST /api/auth/demo   體驗入口：免登入的示範講師＋示範場次（擁有者可在管理頁關閉）
  *   GET  /api/me
@@ -59,6 +60,9 @@ import {
   finishDrive,
   finishLogin,
   googleConfigured,
+  KEY_USER,
+  keyMode,
+  keyPrint,
   maybeRefresh,
   readSession,
   sessionCookie,
@@ -95,6 +99,8 @@ const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
 /** 體驗入口：同一個 IP 每小時最多開 5 個示範帳號，全站每天最多 300 個（記在目錄，所有 Worker 共用） */
 const DEMO_PER_IP_HOUR = 5;
 const DEMO_PER_DAY = 300;
+/** 通行碼：同一個 IP 每小時最多輸錯 20 次（整間學校可能共用一個 IP，不能太少） */
+const KEY_MISSES_PER_HOUR = 20;
 const DEMO_TTL = DEMO_TTL_HOURS * 60 * 60 * 1000;
 const isDemo = (sub: string) => sub.startsWith('demo:');
 
@@ -383,11 +389,27 @@ export default {
             'set-cookie': clear,
           });
         await dir(env).upsertTeacher({ id: r.user.sub, email: r.user.email, name: r.user.name });
+        if (await dir(env).isAdmin(r.user.email)) await dir(env).adoptKeyData(r.user.sub);
         const to = inv ? await acceptInvite(env, inv, r.user) : '/host';
         const res = redirect(to);
         res.headers.append('set-cookie', clear);
         res.headers.append('set-cookie', await sessionCookie(req, env, r.user));
         return res;
+      }
+      if (path === '/api/auth/key' && req.method === 'POST') {
+        // 通行碼登入：沒有設定 Google 的網站才有
+        if (!keyMode(env)) return json({ error: 'not_found' }, 404);
+        const who = await sha256Hex('key:' + ip(req));
+        if (await dir(env).keyBlocked(who, KEY_MISSES_PER_HOUR)) return json({ error: 'rate_limited' }, 429);
+        const body = (await readJson(req)) as { key?: unknown } | null;
+        if (!(await sameSecret(String(body?.key ?? ''), env.TEACHER_KEY!))) {
+          await dir(env).keyMiss(who);
+          return json({ error: 'bad_key' }, 403);
+        }
+        await dir(env).upsertTeacher({ id: KEY_USER.sub, email: KEY_USER.email, name: KEY_USER.name });
+        return json({ ok: true }, 200, {
+          'set-cookie': await sessionCookie(req, env, { ...KEY_USER, k: await keyPrint(env) }),
+        });
       }
       if (path === '/api/auth/dev' && req.method === 'POST') {
         if (env.DEV_LOGIN !== '1') return json({ error: 'not_found' }, 404);
@@ -400,6 +422,7 @@ export default {
         const inv = await readInvite(env, body?.invite);
         if (!inv && !(await canLogin(env, email, user.sub))) return json({ error: 'not_allowed' }, 403);
         await dir(env).upsertTeacher({ id: user.sub, email, name: user.name });
+        if (await dir(env).isAdmin(email)) await dir(env).adoptKeyData(user.sub);
         const to = inv ? await acceptInvite(env, inv, user) : '/host';
         return json({ ok: true, to }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
       }
@@ -425,6 +448,7 @@ export default {
         const cur = await readSession(req, env);
         return json({
           google: googleConfigured(env),
+          key: keyMode(env),
           dev: env.DEV_LOGIN === '1',
           trial: await dir(env).demoEnabled(),
           ...(cur && !isDemo(cur.sub) ? { signedIn: cur.name || cur.email } : {}),
@@ -587,6 +611,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         admin: await d.isAdmin(s.email),
         canCreate: isDemo(s.sub) || (await canCreate(env, s)),
         demo: isDemo(s.sub),
+        key: s.sub === KEY_USER.sub,
       } satisfies Me);
   }
 
@@ -809,7 +834,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   }
   if (rest === '/invite' && m === 'POST') {
     // 示範講師不能邀請共同講師（否則任何 Google 帳號都能藉此登入講師端）
-    if (!owner || isDemo(s.sub)) return json({ error: 'forbidden' }, 403);
+    // 用通行碼登入的網站沒有個別帳號，也不能邀請
+    if (!owner || isDemo(s.sub) || keyMode(env)) return json({ error: 'forbidden' }, 403);
     const body = (await readJson(req)) as { reset?: boolean } | null;
     const key = await d.inviteKey(sid, !!body?.reset);
     const token = await sign(

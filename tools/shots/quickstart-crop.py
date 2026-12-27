@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""「講師快速上手」：把 quickstart.mjs 的截圖裁切、拼成 4:3 的步驟圖 → apps/web/public/help/qs-*.webp
-用法：python3 tools/shots/quickstart-crop.py <截圖資料夾> [--en]（英文版 → apps/web/public/help/en/）"""
+"""「講師快速上手」：把 quickstart.mjs 的截圖裁切、拼成 4:3 的步驟圖 → qs-*.webp
+用法：python3 tools/shots/quickstart-crop.py <截圖資料夾> [--en] [--out=資料夾]"""
 import json
 import sys
 from PIL import Image, ImageDraw, ImageFilter
@@ -10,7 +10,8 @@ W, H = 1200, 900
 DESK = 2  # 桌機截圖 deviceScaleFactor
 STAGE = 1.5
 EN = '--en' in sys.argv
-OUT = 'apps/web/public/help/en' if EN else 'apps/web/public/help'
+WIN = 'apps/web/brand/winnie/public/help'
+OUT = opt if (opt := next((a[6:] for a in sys.argv if a.startswith('--out=')), '')) else (WIN + '/en' if EN else WIN)
 # 框起來的按鈕位置（quickstart.mjs 寫的），裁切跟著按鈕走，頁首高度改了也不會偏
 BOX = json.load(open(f'{SRC}/meta.json'))
 
@@ -20,7 +21,9 @@ def load(name):
 
 
 def crop(name, x, y, w, h, k=DESK):
-    return load(name).crop((round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)))
+    im = load(name)
+    y = min(y, im.height / k - h)  # 不超出畫面下緣
+    return im.crop((round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)))
 
 
 def fit(im, w=None, h=None):
@@ -72,8 +75,9 @@ def canvas(color):
 
 bg = bg_of('1-login')
 
-# 1 登入
-save(fit(crop('1-login', 458, BOX['1-login']['y'] - 150, 524, 393), W, H), 1)
+# 1 登入（通行碼版的卡片比較高，框往上多留一點）
+up = 232 if BOX['1-login'].get('key') else 150
+save(fit(crop('1-login', 458, BOX['1-login']['y'] - up, 524, 393), W, H), 1)
 
 # 2 建立場次
 save(fit(crop('2-create', 236, BOX['2-create']['y'] + 60 + 14 - 745, 993, 745), W, H), 2)
@@ -103,8 +107,8 @@ c.paste(fit(crop('5-go', 300, BOX['5-go']['y'] - 128, 640, 480), W, H), (0, 0))
 paste_card(c, phone('5-phone', 600), W - 330, H - 640, radius=34, border=(40, 36, 34))
 save(c, 5)
 
-# 6 結束研習：三步視窗
+# 6 結束研習的視窗
 c = canvas(bg)
-# 英文的視窗比較高（四個步驟），整個框進來
-c.paste(fit(crop('6-dialog', *((150, 20, 1147, 860) if EN else (270, 105, 900, 675))), W, H), (0, 0))
+# 視窗有四個步驟，整個框進來
+c.paste(fit(crop('6-dialog', 150, 20, 1147, 860), W, H), (0, 0))
 save(c, 6)

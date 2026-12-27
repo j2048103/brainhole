@@ -23,12 +23,16 @@
   import RenameDialog from './host/RenameDialog.svelte';
   import * as api from '../lib/api';
   import { link, router } from '../lib/router.svelte';
-  import { THEMES, type ThemeId } from '../lib/prefs.svelte';
+  import { DEFAULT_THEME, THEMES, type ThemeId } from '../lib/prefs.svelte';
   import { t } from '../lib/strings';
 
   let me = $state<Me | null>(null);
   let checked = $state(false);
-  let cfg = $state<{ google: boolean; dev: boolean; trial?: boolean }>({ google: false, dev: false });
+  let cfg = $state<{ google: boolean; key?: boolean; dev: boolean; trial?: boolean }>({
+    google: false,
+    dev: false,
+  });
+  let passcode = $state('');
   let sessions = $state<SessionRow[]>([]);
   let templates = $state<TemplateRow[]>([]);
   let template = $state('');
@@ -41,7 +45,7 @@
 
   let title = $state('');
   let mode = $state<IdentityMode>('anonymous');
-  let theme = $state<ThemeId>('coral');
+  let theme = $state<ThemeId>(DEFAULT_THEME);
   let busy = $state(false);
   let devEmail = $state('dev@example.com');
 
@@ -85,6 +89,22 @@
         e instanceof api.ApiError && e.code === 'demo_limit'
           ? t.demo.limit(DEMO_MAX_SESSIONS)
           : t.misc.actionFailed;
+    }
+  }
+  async function keyLogin(e: SubmitEvent) {
+    e.preventDefault();
+    note = '';
+    busy = true;
+    try {
+      await api.keyLogin(passcode.trim());
+      passcode = '';
+      await load();
+    } catch (e) {
+      const code = e instanceof api.ApiError ? e.code : '';
+      note =
+        code === 'bad_key' ? t.host.badKey : code === 'rate_limited' ? t.host.keyLimited : t.host.loginFailed;
+    } finally {
+      busy = false;
     }
   }
   async function devLogin(e: SubmitEvent) {
@@ -134,7 +154,7 @@
     <Card class="mx-auto w-full max-w-md">
       <div class="flex flex-col gap-4">
         <h1>{t.host.loginTitle}</h1>
-        <p class="m-0 text-muted">{t.host.loginHint}</p>
+        <p class="m-0 text-muted">{cfg.key ? t.host.keyHint : t.host.loginHint}</p>
         {#if loginErr === 'not_allowed'}
           <p class="m-0 rounded-xl bg-danger-soft px-4 py-3 text-danger" role="alert">
             ⚠ {t.host.notAllowed}{loginEmail}
@@ -166,6 +186,19 @@
             >
             {t.host.login}
           </a>
+        {:else if cfg.key}
+          <form class="flex flex-col gap-3" onsubmit={keyLogin}>
+            <Field
+              label={t.host.keyLabel}
+              type="password"
+              bind:value={passcode}
+              autocomplete="current-password"
+              required
+            />
+            <Button type="submit" size="lg" block disabled={busy || !passcode.trim()}
+              >{t.host.keyLogin}</Button
+            >
+          </form>
         {:else}
           <p class="m-0 rounded-xl bg-warn-soft px-4 py-3 text-warn">⚠ {t.host.notConfigured}</p>
         {/if}

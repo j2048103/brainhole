@@ -5,7 +5,7 @@
   import ConnectionBanner from '../lib/ui/ConnectionBanner.svelte';
   import Countdown from '../lib/ui/Countdown.svelte';
   import Brand from '../lib/ui/Brand.svelte';
-  import waitingArt from '../assets/art/waiting.webp';
+  import { waiting as waitingArt } from '$brand';
   import Footer from '../lib/ui/Footer.svelte';
   import { loadToken, saveToken } from '../lib/api';
   import { RoomClient } from '../lib/room.svelte';
@@ -35,6 +35,7 @@
   const room = stored ? new RoomClient(async () => stored.token) : null;
   const code = $derived(room?.session?.code ?? '');
   const joinUrl = $derived(code ? `${location.origin}/j/${code}` : '');
+  const joinText = $derived(joinUrl.replace(/^https?:\/\//, ''));
   const qr = $derived(joinUrl ? qrSvg(joinUrl) : '');
   const act = $derived(room?.activity ?? null);
 
@@ -150,7 +151,10 @@
             {t.endSession.certHint}
           </div>
         {/if}
-        <div class="text-[length:var(--fs-stage-body)]">{joinUrl.replace(/^https?:\/\//, '')}</div>
+        <!-- 網址長的時候縮小字，讓它留在同一行 -->
+        <div class="break-all" style:font-size="min(var(--fs-stage-body), {84 / joinText.length}vw)">
+          {joinText}
+        </div>
         <div class="text-[length:var(--fs-stage-body)]">
           {t.joinCode} <b class="tracking-[0.2em] text-primary-ink">{code}</b>
         </div>
@@ -197,7 +201,7 @@
           <Countdown until={act.closesAt} big />
           <div class="text-right text-[length:var(--fs-stage-body)] leading-tight">
             <div class="text-[length:var(--fs-small)] text-muted">
-              {joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/.*/, '/j')}
+              {joinText.replace(/\/j\/.*/, '/j')}
             </div>
             <b class="tracking-[0.15em] text-primary-ink">{code}</b>
           </div>
@@ -233,7 +237,7 @@
     >
       <span class="qr block w-[min(92vw,74vh)] rounded-3xl bg-white p-[2vh]">{@html qr}</span>
       <span class="text-[length:var(--fs-stage-body)] leading-tight">
-        {joinUrl.replace(/^https?:\/\//, '').replace(/\/j\/.*/, '/j')}
+        {joinText.replace(/\/j\/.*/, '/j')}
         <b class="ml-[1vw] tracking-[0.2em] text-primary-ink">{code}</b>
       </span>
       <span class="text-[length:var(--fs-small)] text-muted">{t.stage.qrClose}</span>

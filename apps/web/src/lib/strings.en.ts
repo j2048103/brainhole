@@ -4,6 +4,7 @@
  * 兩個檔合起來要涵蓋 strings.ts 的每一個字串，漏翻會在 typecheck 時報錯（檢查寫在 strings.en.host.ts）。
  * 只有選了 English 才會下載這個檔。
  */
+import { footerCopy, footerLab, site } from './site';
 import type { t } from './strings';
 
 /** 和中文字串同樣的結構，每一項都必填（字串可以換成任何英文，函式要同樣的參數） */
@@ -81,11 +82,12 @@ export function serverMsg(msg: string): string {
 const groupName = (name: string) => name.replace(/^第 (\d+) 組$/, 'Group $1');
 
 export const en = {
-  brand: '腦洞',
-  brandEn: 'Brainhole',
+  brand: site.name,
+  brandEn: site.en,
   tagline: 'Live ideas, together',
-  footerLab: '🐻 Winnie EdTech Lab',
-  footerCopy: '© 2026 Developed by Winnie Lab｜專業讓你稱職 熱情使你傑出 🚀',
+  footerLab,
+  footerCopy,
+  footerCredit: 'Made with the open-source project Brainhole',
   taglineEn: '',
   join: 'Join',
   joinCode: 'Join code',

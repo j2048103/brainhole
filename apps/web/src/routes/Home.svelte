@@ -33,8 +33,12 @@
   <div class="flex justify-end gap-2"><ModeSwitch /><LangSwitch /></div>
   <section class="flex flex-col items-center gap-2 pt-4 text-center">
     <LogoMark size={150} />
-    <h1 class="mt-2 flex items-baseline gap-2 text-[56px] leading-none">
-      {t.brand}<span class="en text-muted">{t.brandEn}</span>
+    <h1
+      class="mt-2 flex flex-wrap items-baseline justify-center gap-2 {[...t.brand].length > 5
+        ? 'text-[36px] leading-tight'
+        : 'text-[56px] leading-none'}"
+    >
+      {t.brand}{#if t.brandEn}<span class="en whitespace-nowrap text-muted">{t.brandEn}</span>{/if}
     </h1>
     <p class="m-0 font-display text-[length:var(--fs-h2)] text-muted">
       <span class="marker">{t.tagline}</span>

@@ -23,7 +23,10 @@
     host: host(() => import('./routes/Host.svelte')),
     stage: host(() => import('./routes/Stage.svelte')),
     admin: host(() => import('./routes/Admin.svelte')),
-    guide: host(() => import('./routes/Guide.svelte')),
+    // 只有 irs.winnie.tw 有（見 vite.config.ts）
+    guide: host(() =>
+      __OWNER_GUIDE__ ? import('./routes/Guide.svelte') : import('./routes/NotFound.svelte'),
+    ),
     design: host(() => import('./routes/Design.svelte')),
     report: host(() => import('./routes/Report.svelte')),
     invite: host(() => import('./routes/Invite.svelte')),

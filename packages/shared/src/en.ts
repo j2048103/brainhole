@@ -201,7 +201,7 @@ export const demoSession = (lang: UiLang = 'zh'): { title: string; agenda: Built
             type: 'quiz',
             title: '',
             config: {
-              question: 'How do students join Brainhole?',
+              question: 'How do students join?',
               options: [
                 'Scan the QR code or type the join code',
                 'Download an app',
@@ -251,7 +251,7 @@ export const demoSession = (lang: UiLang = 'zh'): { title: string; agenda: Built
             type: 'quiz',
             title: '',
             config: {
-              question: '學員要怎麼加入腦洞？',
+              question: '學員要怎麼加入？',
               options: ['掃 QR code 或輸入加入碼', '先下載 App', '要註冊帳號', '要用 Google 登入'],
               correct: 0,
             },

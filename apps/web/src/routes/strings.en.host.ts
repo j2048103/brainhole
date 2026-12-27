@@ -85,6 +85,11 @@ export const enHost = {
     login: 'Sign in with Google',
     loginTitle: 'Host sign-in',
     loginHint: 'Only approved emails can sign in.',
+    keyLabel: 'Passcode',
+    keyLogin: 'Sign in',
+    keyHint: 'Enter this site’s host passcode. Participants don’t need it; they just scan the QR code.',
+    badKey: 'Wrong passcode. Please try again.',
+    keyLimited: 'Too many wrong tries. Please try again in an hour.',
     devLogin: 'Local test sign-in',
     notConfigured: 'Google sign-in is not set up yet (needs a Google OAuth client).',
     notAllowed: 'This email is not on the approved list:',
@@ -237,6 +242,9 @@ export const enHost = {
     purgeTitle: 'Delete host and all data',
     purgeConfirm: (email: string) =>
       `This removes sign-in for ${email} and permanently deletes all their sessions, templates and responses. Type their email to confirm:`,
+    keyTitle: 'Sign-in',
+    keyInfo:
+      'This site uses a passcode. Everyone who knows it shares the same sessions. To change it, or to let each host sign in with Google, open the setup wizard on your computer.',
     badEmail: 'Invalid email',
     guide: '📘 Development & operations guide',
   },
@@ -559,6 +567,7 @@ export const enHost = {
   cohost: {
     title: 'Co-hosts',
     hint: 'Co-hosts can run this session but can’t delete it. They sign in with Google.',
+    keyOff: 'This site uses a passcode, so every host who knows it can already run this session.',
     invite: 'Create invite link',
     copyInvite: 'Copy invite link',
     resetInvite: 'New link (old link stops working)',
@@ -603,7 +612,7 @@ export const enHost = {
     lead: 'Run a whole workshop in six steps. Participants just scan a QR code: no app, no sign-up.',
     print: 'Print / save as PDF',
     pdf: 'Download PDF',
-    pdfName: 'Brainhole-quick-start.pdf',
+    pdfName: 'quick-start.pdf',
     full: 'Full user guide',
     more: 'Want the nine activities, groups, timer and certificates?',
     banner: 'First time? Read the one-page quick start',
