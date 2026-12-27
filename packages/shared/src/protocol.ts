@@ -770,6 +770,8 @@ export const Me = z.object({
   canCreate: z.boolean().default(true),
   /** 從「體驗入口」進來的示範講師：資料會自動刪除，不能邀請共同講師 */
   demo: z.boolean().default(false),
+  /** 用通行碼登入（共用帳號）：沒有白名單和共同講師 */
+  key: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -785,6 +787,33 @@ export const DemoUpdateReq = z.object({
   /** 立即清除所有體驗資料 */
   purge: z.boolean().optional(),
 });
+/** 儲存空間（擁有者的管理頁）：Cloudflare 用量與 Google 雲端硬碟連接狀態 */
+export const StorageStatus = z.object({
+  /** 所有場次在 Cloudflare 用掉的空間與本站自訂上限（bytes） */
+  used: z.number(),
+  limit: z.number(),
+  drive: z.object({
+    /** 網站有沒有設定 Google 用戶端；沒有就不能連接 */
+    configured: z.boolean(),
+    connected: z.boolean(),
+    /** 新檔案要不要搬到硬碟 */
+    on: z.boolean(),
+    email: z.string(),
+    /** 硬碟資料夾網址 */
+    link: z.string(),
+    /** revoked = 要重新連接；full = 硬碟滿了 */
+    error: z.enum(['', 'revoked', 'full']),
+    files: z.number(),
+    bytes: z.number(),
+    quota: z.object({ limit: z.number(), used: z.number() }).nullable(),
+  }),
+});
+export type StorageStatus = z.infer<typeof StorageStatus>;
+export const DriveUpdateReq = z.object({
+  on: z.boolean().optional(),
+  disconnect: z.boolean().optional(),
+});
+
 /** 體驗入口的限制：示範講師保留時間、每人最多場次、同時最多幾位 */
 export const DEMO_TTL_HOURS = 24;
 export const DEMO_MAX_SESSIONS = 3;

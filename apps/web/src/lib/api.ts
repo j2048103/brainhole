@@ -3,6 +3,7 @@ import {
   AllowEntry,
   Cohost,
   DemoStatus,
+  StorageStatus,
   InviteInfo,
   InviteRes,
   Report,
@@ -48,6 +49,8 @@ export const getMe = async () => Me.parse(await call('GET', '/api/me'));
 export const authConfig = async () =>
   (await call('GET', '/api/auth/config')) as {
     google: boolean;
+    /** 用通行碼登入的網站 */
+    key?: boolean;
     dev: boolean;
     trial?: boolean;
     signedIn?: string;
@@ -57,6 +60,7 @@ export const demoLogin = async (force = false) =>
   (await call('POST', '/api/auth/demo', { lang, force })) as { ok: boolean; to: string };
 export const devLogin = async (email: string, invite?: string) =>
   (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
+export const keyLogin = (key: string) => call('POST', '/api/auth/key', { key });
 export const logout = () => call('POST', '/api/auth/logout', {});
 
 /** 講師介面語言：英文時，內建範本、匯出檔標題、複製場次名稱用英文 */
@@ -90,6 +94,11 @@ export const exportXlsxUrl = (id: string) => `/api/sessions/${id}/export.xlsx${L
 export const getDemo = async () => DemoStatus.parse(await call('GET', '/api/admin/demo'));
 export const setDemo = async (patch: { enabled?: boolean; purge?: boolean }) =>
   DemoStatus.parse(await call('POST', '/api/admin/demo', patch));
+
+/* ---------- 儲存空間與 Google 雲端硬碟（擁有者） ---------- */
+export const getStorage = async () => StorageStatus.parse(await call('GET', '/api/admin/storage'));
+export const setStorage = async (patch: { on?: boolean; disconnect?: boolean }) =>
+  StorageStatus.parse(await call('POST', '/api/admin/storage', patch));
 
 /* ---------- 第 2 階段：議程範本、共同講師、報告 ---------- */
 export const listTemplates = async () => TemplateRow.array().parse(await call('GET', `/api/templates${LQ}`));

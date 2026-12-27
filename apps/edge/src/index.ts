@@ -3,11 +3,13 @@
  *
  * 講師（Google 登入 + 白名單，session cookie）
  *   GET  /api/auth/login · /api/auth/callback · POST /api/auth/logout · POST /api/auth/dev（只在本機）
+ *   POST /api/auth/key   通行碼登入（沒有設定 Google 的網站）
  *   POST /api/auth/loadtest（壓測專用，需 x-loadtest-key）
  *   POST /api/auth/demo   體驗入口：免登入的示範講師＋示範場次（擁有者可在管理頁關閉）
  *   GET  /api/me
  *   GET/POST/DELETE /api/admin/allow   白名單管理（擁有者）；DELETE 帶 purge 連同講師資料一起刪
  *   GET/POST /api/admin/demo           體驗入口開關與清除體驗資料（擁有者）
+ *   GET/POST /api/admin/storage · GET /api/admin/drive/connect   儲存空間、連接 Google 雲端硬碟（擁有者）
  *   GET/POST /api/sessions · PATCH/DELETE /api/sessions/:id
  *   POST /api/sessions/:id/duplicate · /ticket · /stage · /code
  *   GET  /api/sessions/:id/export.csv · /export.xlsx · /export/:aid.csv · /export.json · /report.json
@@ -32,6 +34,7 @@ import {
   DEMO_MAX_TEACHERS,
   DEMO_TTL_HOURS,
   DemoUpdateReq,
+  DriveUpdateReq,
   DeleteSessionReq,
   JoinReq,
   RemoveAllowReq,
@@ -53,14 +56,21 @@ import { defaultConfigFor, demoSession } from '@irs/shared/en';
 import {
   clearSession,
   clearStateCookie,
+  driveCallback,
+  finishDrive,
   finishLogin,
   googleConfigured,
+  KEY_USER,
+  keyMode,
+  keyPrint,
   maybeRefresh,
   readSession,
   sessionCookie,
+  startDrive,
   startLogin,
   type TeacherSession,
 } from './auth';
+import { DriveError, readFile } from './drive';
 import type { Env } from './env';
 import { RateLimiter } from './ratelimit';
 import { randomId, sign, signToken, verify, verifyToken } from './token';
@@ -89,6 +99,8 @@ const ip = (req: Request) => req.headers.get('cf-connecting-ip') ?? 'local';
 /** 體驗入口：同一個 IP 每小時最多開 5 個示範帳號，全站每天最多 300 個（記在目錄，所有 Worker 共用） */
 const DEMO_PER_IP_HOUR = 5;
 const DEMO_PER_DAY = 300;
+/** 通行碼：同一個 IP 每小時最多輸錯 20 次（整間學校可能共用一個 IP，不能太少） */
+const KEY_MISSES_PER_HOUR = 20;
 const DEMO_TTL = DEMO_TTL_HOURS * 60 * 60 * 1000;
 const isDemo = (sub: string) => sub.startsWith('demo:');
 
@@ -127,6 +139,44 @@ async function readImage(req: Request): Promise<ArrayBuffer | null> {
   return buf && buf.byteLength <= MAX_IMAGE_BYTES && buf.byteLength > 0 ? buf : null;
 }
 
+/**
+ * 檔案內容：在 Cloudflare 的直接用；搬到硬碟的由這裡代讀（硬碟檔案不公開）。
+ * 讀過的放進邊緣快取，全班一起打開時不會每個人都去問 Google。
+ */
+async function fileBody(
+  env: Env,
+  url: URL,
+  f: { data: BodyInit } | { drive: string },
+  ctx?: ExecutionContext,
+): Promise<BodyInit | null> {
+  if ('data' in f) return f.data;
+  const edge = typeof caches !== 'undefined' ? caches.default : null;
+  const key = `${url.origin}/d/drive/${f.drive}`;
+  const hit = await edge?.match(key).catch(() => undefined);
+  if (hit) return hit.body;
+  let bad: string | undefined;
+  for (let i = 0; i < 2; i++) {
+    const token = await dir(env).driveToken(bad);
+    if (!token) return null;
+    try {
+      const res = new Response((await readFile(env, token, f.drive)).body, {
+        headers: { 'cache-control': 'public, max-age=86400' },
+      });
+      if (edge) ctx?.waitUntil(edge.put(key, res.clone()).catch(() => {}));
+      return res.body;
+    } catch (e) {
+      if (!(e instanceof DriveError) || e.code !== 'auth') return null;
+      bad = token;
+    }
+  }
+  return null;
+}
+const fileUnavailable = () =>
+  new Response('暫時讀不到這個檔案，請稍後再試', {
+    status: 503,
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
+  });
+
 const uploadError = (e: string) =>
   json({ error: e }, e === 'forbidden' ? 403 : e === 'not_found' ? 404 : e === 'too_large' ? 413 : 400);
 
@@ -164,7 +214,9 @@ export default {
         if (hit) return hit;
         const f = await room(env, fm[1]!).getFile(fm[2]!);
         if (!f) return new Response('not found', { status: 404 });
-        const res = new Response(f.data, {
+        const body = await fileBody(env, url, f, ctx);
+        if (!body) return fileUnavailable();
+        const res = new Response(body, {
           headers: {
             'content-type': f.mime,
             'cache-control': 'public, max-age=31536000, immutable',
@@ -191,7 +243,8 @@ export default {
         };
         // 圖片鎖死；PDF 不加（瀏覽器內建的 PDF 檢視器會被擋）
         if (f.mime.startsWith('image/')) headers['content-security-policy'] = "default-src 'none'";
-        return new Response(f.data, { headers });
+        const body = await fileBody(env, url, f, ctx);
+        return body ? new Response(body, { headers }) : fileUnavailable();
       }
 
       /* ---------- 上傳白板圖片（講師；學員要講師開放） ---------- */
@@ -286,7 +339,7 @@ export default {
         if (meta.mode === 'anonymous' && !reuse) name = randomAlias(undefined, parsed.data.lang);
         const pid = reuse ? prev.p : 'p-' + randomId(9);
         const reg = await r.register(pid, name);
-        if (!reg.ok) return json({ error: 'blocked' }, 403);
+        if (!reg.ok) return json({ error: reg.full ? 'full' : 'blocked' }, 403);
         if (!reuse) void dir(env).updateSession(meta.id, { participants: reg.count });
         const token = await signToken(
           { r: meta.id, p: pid, role: 'participant', n: name, exp: Date.now() + 37 * DAY },
@@ -316,8 +369,19 @@ export default {
       }
       if (path === '/api/auth/callback') {
         if (!googleConfigured(env)) return redirect('/host?error=not_configured');
-        const r = await finishLogin(req, env);
         const clear = clearStateCookie(req);
+        const owner = await driveCallback(req, env);
+        if (owner) {
+          // 連接硬碟：回來的人必須仍是登入中的同一位擁有者
+          const s = await readSession(req, env);
+          let result = 'failed';
+          if (s && s.email === owner && (await dir(env).isAdmin(owner))) {
+            const t = await finishDrive(req, env);
+            result = t.ok ? await dir(env).driveConnect(t.refresh, t.access, t.email) : t.reason;
+          }
+          return redirect('/admin?drive=' + result, { 'set-cookie': clear });
+        }
+        const r = await finishLogin(req, env);
         if (!r.ok) return redirect('/host?error=login_failed', { 'set-cookie': clear });
         const inv = await readInvite(env, r.invite);
         if (!inv && !(await canLogin(env, r.user.email, r.user.sub)))
@@ -325,11 +389,27 @@ export default {
             'set-cookie': clear,
           });
         await dir(env).upsertTeacher({ id: r.user.sub, email: r.user.email, name: r.user.name });
+        if (await dir(env).isAdmin(r.user.email)) await dir(env).adoptKeyData(r.user.sub);
         const to = inv ? await acceptInvite(env, inv, r.user) : '/host';
         const res = redirect(to);
         res.headers.append('set-cookie', clear);
         res.headers.append('set-cookie', await sessionCookie(req, env, r.user));
         return res;
+      }
+      if (path === '/api/auth/key' && req.method === 'POST') {
+        // 通行碼登入：沒有設定 Google 的網站才有
+        if (!keyMode(env)) return json({ error: 'not_found' }, 404);
+        const who = await sha256Hex('key:' + ip(req));
+        if (await dir(env).keyBlocked(who, KEY_MISSES_PER_HOUR)) return json({ error: 'rate_limited' }, 429);
+        const body = (await readJson(req)) as { key?: unknown } | null;
+        if (!(await sameSecret(String(body?.key ?? ''), env.TEACHER_KEY!))) {
+          await dir(env).keyMiss(who);
+          return json({ error: 'bad_key' }, 403);
+        }
+        await dir(env).upsertTeacher({ id: KEY_USER.sub, email: KEY_USER.email, name: KEY_USER.name });
+        return json({ ok: true }, 200, {
+          'set-cookie': await sessionCookie(req, env, { ...KEY_USER, k: await keyPrint(env) }),
+        });
       }
       if (path === '/api/auth/dev' && req.method === 'POST') {
         if (env.DEV_LOGIN !== '1') return json({ error: 'not_found' }, 404);
@@ -342,6 +422,7 @@ export default {
         const inv = await readInvite(env, body?.invite);
         if (!inv && !(await canLogin(env, email, user.sub))) return json({ error: 'not_allowed' }, 403);
         await dir(env).upsertTeacher({ id: user.sub, email, name: user.name });
+        if (await dir(env).isAdmin(email)) await dir(env).adoptKeyData(user.sub);
         const to = inv ? await acceptInvite(env, inv, user) : '/host';
         return json({ ok: true, to }, 200, { 'set-cookie': await sessionCookie(req, env, user) });
       }
@@ -367,6 +448,7 @@ export default {
         const cur = await readSession(req, env);
         return json({
           google: googleConfigured(env),
+          key: keyMode(env),
           dev: env.DEV_LOGIN === '1',
           trial: await dir(env).demoEnabled(),
           ...(cur && !isDemo(cur.sub) ? { signedIn: cur.name || cur.email } : {}),
@@ -472,6 +554,7 @@ async function demoLogin(req: Request, env: Env): Promise<Response> {
   const over = await d.demoHit(ipHash, DEMO_PER_IP_HOUR, DEMO_PER_DAY);
   if (over === 'ip') return json({ error: 'rate_limited' }, 429);
   if (over === 'day') return json({ error: 'busy' }, 503);
+  if (!(await d.demoSpend(20))) return json({ error: 'busy' }, 503);
   const sub = 'demo:' + randomId(9);
   const user = {
     sub,
@@ -513,6 +596,11 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   const path = url.pathname;
   const m = req.method;
   const d = dir(env);
+  // 體驗帳號改資料：算進每天的總寫入次數（連線票券不寫入，不算）
+  if (isDemo(s.sub) && m !== 'GET' && !path.endsWith('/ticket')) {
+    const cost = path === '/api/sessions' || path.endsWith('/duplicate') ? 20 : 3;
+    if (!(await d.demoSpend(cost))) return json({ error: 'busy' }, 503);
+  }
 
   if (path === '/api/me') {
     if (m === 'GET')
@@ -523,6 +611,7 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
         admin: await d.isAdmin(s.email),
         canCreate: isDemo(s.sub) || (await canCreate(env, s)),
         demo: isDemo(s.sub),
+        key: s.sub === KEY_USER.sub,
       } satisfies Me);
   }
 
@@ -536,6 +625,20 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
     } else if (m === 'GET') await purgeDemo(env);
     else return json({ error: 'method' }, 405);
     return json(await d.demoStats());
+  }
+
+  if (path === '/api/admin/storage' || path === '/api/admin/drive/connect') {
+    if (!(await d.isAdmin(s.email))) return json({ error: 'forbidden' }, 403);
+    if (path.endsWith('/connect')) {
+      if (m !== 'GET') return json({ error: 'method' }, 405);
+      return googleConfigured(env) ? startDrive(req, env, s.email) : redirect('/admin?drive=failed');
+    }
+    if (m === 'POST') {
+      const p = DriveUpdateReq.safeParse(await readJson(req));
+      if (!p.success) return json({ error: 'bad_request' }, 400);
+      await d.driveUpdate(p.data);
+    } else if (m !== 'GET') return json({ error: 'method' }, 405);
+    return json(await d.storageStatus());
   }
 
   if (path === '/api/admin/allow') {
@@ -731,7 +834,8 @@ async function teacherApi(req: Request, env: Env, url: URL, s: TeacherSession): 
   }
   if (rest === '/invite' && m === 'POST') {
     // 示範講師不能邀請共同講師（否則任何 Google 帳號都能藉此登入講師端）
-    if (!owner || isDemo(s.sub)) return json({ error: 'forbidden' }, 403);
+    // 用通行碼登入的網站沒有個別帳號，也不能邀請
+    if (!owner || isDemo(s.sub) || keyMode(env)) return json({ error: 'forbidden' }, 403);
     const body = (await readJson(req)) as { reset?: boolean } | null;
     const key = await d.inviteKey(sid, !!body?.reset);
     const token = await sign(

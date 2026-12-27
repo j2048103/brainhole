@@ -11,7 +11,11 @@ export const guideSummary =
 export const guidePlaces = [
   { icon: 'book', name: 'GitHub', text: '存檔本。每一次修改都留紀錄，可以隨時翻回舊版。' },
   { icon: 'cloud', name: 'Cloudflare', text: '網站主機。學員打開 irs.winnie.tw 就是連到這裡。' },
-  { icon: 'lock', name: 'Google', text: '講師登入的門口。只有白名單上的 Email 能開場次。' },
+  {
+    icon: 'lock',
+    name: 'Google',
+    text: '講師登入的門口，也可以連接你的雲端硬碟，放學員照片和講義檔案。',
+  },
 ] as const;
 
 export type Who = 'you' | 'claude' | 'auto';
@@ -74,6 +78,10 @@ export const guideStages = [
     tag: '體驗入口',
     text: '不用登入就能用示範講師試一整場；資料 24 小時自動刪除。你在管理頁用「顯示體驗入口」開關決定要不要給大家看到',
   },
+  {
+    tag: '雲端硬碟',
+    text: '上傳的照片與講義自動搬到你的 Google 雲端硬碟，管理頁看得到用量；網站空間快滿時先停上傳，作答不受影響',
+  },
 ];
 
 export const guideKeysIntro =
@@ -114,13 +122,25 @@ export const guideAsk = {
 
 export const guideFaq = [
   {
+    q: '怎麼把上傳的檔案存到我的 Google 雲端硬碟？',
+    a: '先在 Google Cloud 的「brainhole」專案啟用 Google Drive API，並確認 OAuth 的發布狀態是「實際運作中」（停在「測試中」的話，授權每 7 天會失效）。接著到後台管理的「儲存空間」按「連接 Google 雲端硬碟」，用你的帳號同意就好。原有的檔案也會陸續搬過去。',
+  },
+  {
+    q: '硬碟裡的檔案可以自己整理嗎？',
+    a: '請不要刪除或搬走「腦洞 Brainhole 上傳檔案」裡的東西，不然網站上會看不到。要刪除就在腦洞裡刪，硬碟上那份會一起永久刪除。',
+  },
+  {
     q: '為什麼這次檔案放在 GitHub，以前都在我的電腦？',
     a: '以前的小工具是單一網頁檔，放在電腦就能用。腦洞是要給上百人同時連線的正式網站，需要：每次修改都有紀錄可以翻回、改完自動檢查和壓測、合併後自動送上 Cloudflare。這些都要程式碼放在 GitHub 才做得到。另外 Claude 是在雲端工作，不用開著你的電腦，你用手機也能審核。',
   },
   { q: '我需要在電腦上裝什麼嗎？', a: '不需要。全部都在雲端，用手機也能審核和回覆。' },
   {
     q: '程式碼別人看得到嗎？',
-    a: '看得到。為了比賽，j2048103/brainhole 已改成公開，但加了「版權所有」聲明，別人不能拿去用。鑰匙鎖在 GitHub 保險箱，公開也看不到。之後要改回私人或開源，在專案聊天說一聲就好。',
+    a: '看得到。j2048103/brainhole 是公開的，程式用 MIT 授權，別人可以拿去用和修改。你的頭像、標誌影片、名字和頁尾不在授權範圍，別人架的網站也不會出現。鑰匙鎖在 GitHub 保險箱，公開也看不到。',
+  },
+  {
+    q: '其他老師想要一個自己的腦洞，怎麼給他？',
+    a: '把 github.com/j2048103/brainhole 的網址傳給他，照上面的步驟下載安裝包，雙擊就會出現中文安裝精靈。他的網站和資料都在他自己的 Cloudflare 帳號，不會用到你的空間。',
   },
   {
     q: '想自己留一份備份？',

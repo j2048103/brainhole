@@ -8,6 +8,6 @@ src, name = sys.argv[1], sys.argv[2]
 im = Image.open(src).convert('RGB')
 w = 640 if '--phone' in sys.argv else 1200
 im = im.resize((w, round(im.height * w / im.width)), Image.LANCZOS)
-out = f'apps/web/public/help/{name}.webp'
+out = f'apps/web/brand/winnie/public/help/{name}.webp'
 im.save(out, 'WEBP', quality=82, method=6)
 print(out, im.size)

@@ -1,20 +1,23 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="{{THEME}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>腦洞 Brainhole</title>
-    <meta name="description" content="腦洞 — 大家的點子，一起開" />
+    <title>{{FULL}}</title>
+    <meta name="description" content="{{NAME}} — 大家的點子，一起開" />
     <meta name="theme-color" content="#f8f3e8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1f1b17" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="腦洞" />
-    <link rel="icon" href="/favicon-v5.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32-v5.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-v5.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon-v5.png" />
+    <meta name="apple-mobile-web-app-title" content="{{NAME}}" />
+    <link rel="icon" href="/favicon-{{ICON}}.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32-{{ICON}}.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192-{{ICON}}.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-{{ICON}}.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <script type="application/json" id="site">
+      {{SITE}}
+    </script>
     <script>
       // 在畫面繪製前套用主題，避免閃爍
       try {

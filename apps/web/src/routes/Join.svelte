@@ -27,6 +27,7 @@
     if (c === 'not_found') return t.notFound;
     if (c === 'ended') return t.joinPage.ended;
     if (c === 'locked') return t.joinPage.locked;
+    if (c === 'full') return t.joinPage.full;
     if (c === 'name_required') return t.joinPage.nameRequired;
     if (c === 'blocked') return t.blocked;
     return t.joinPage.failed;

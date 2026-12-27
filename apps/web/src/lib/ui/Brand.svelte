@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** 品牌：標誌＋字標「腦洞」＋英文小字。手機上自動縮小一點（phone，預設最多 44px），免得把頁首擠成好幾行。 */
+  /** 品牌：標誌＋網站名稱＋英文小字。手機上自動縮小一點（phone，預設最多 44px），免得把頁首擠成好幾行。 */
   import LogoMark from './LogoMark.svelte';
   import { t } from '../strings';
   let {
@@ -14,7 +14,7 @@
   <div class="leading-tight">
     <div class="flex items-baseline gap-1.5 whitespace-nowrap">
       <span class="zh font-display font-bold text-text">{t.brand}</span>
-      <span class="en text-muted">{t.brandEn}</span>
+      {#if t.brandEn}<span class="en text-muted">{t.brandEn}</span>{/if}
     </div>
     {#if tagline}
       <div class="text-[length:var(--fs-small)] text-muted">{t.tagline}</div>
@@ -37,6 +37,12 @@
     /* 頭像比字大一號（Winnie：圖片要更大） */
     width: calc(var(--b) * 1.45);
     height: calc(var(--b) * 1.45);
+  }
+  .mark :global(img) {
+    width: 100%;
+    height: 100%;
+  }
+  .mark:has(:global(video)) {
     border-radius: 50%;
     overflow: hidden;
   }

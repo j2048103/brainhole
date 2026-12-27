@@ -6,6 +6,7 @@
  * 所以頁面不必載入 Google 的程式，內容安全政策維持只允許自己的網域。
  */
 import type { Env } from './env';
+import { DRIVE_SCOPE, consentUrl, exchangeCode } from './drive';
 import { randomId, sign, verify } from './token';
 
 export const SESSION_COOKIE = 'irs_s';
@@ -20,7 +21,12 @@ export interface TeacherSession {
   email: string;
   name: string;
   exp: number;
+  /** 通行碼登入才有：通行碼的指紋，換了通行碼舊的登入就失效 */
+  k?: string;
 }
+
+/** 通行碼登入的共用講師帳號 */
+export const KEY_USER = { sub: 'key:owner', email: 'owner@passcode.invalid', name: '講師' };
 
 export function getCookie(req: Request, name: string): string | null {
   const raw = req.headers.get('cookie') ?? '';
@@ -48,7 +54,21 @@ const isSecure = (req: Request) => new URL(req.url).protocol === 'https:';
 
 export async function readSession(req: Request, env: Env): Promise<TeacherSession | null> {
   const v = getCookie(req, SESSION_COOKIE);
-  return v ? verify<TeacherSession>(v, env.TOKEN_SECRET) : null;
+  const s = v ? await verify<TeacherSession>(v, env.TOKEN_SECRET) : null;
+  if (s?.sub === KEY_USER.sub && (!keyMode(env) || s.k !== (await keyPrint(env)))) return null;
+  return s;
+}
+
+/** 用通行碼登入的網站：有通行碼、沒有設定 Google */
+export const keyMode = (env: Env) => Boolean(env.TEACHER_KEY) && !googleConfigured(env);
+
+/** 通行碼的指紋（單向，看不出原本的通行碼） */
+export async function keyPrint(env: Env): Promise<string> {
+  const h = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`passcode:${env.TOKEN_SECRET}:${env.TEACHER_KEY}`),
+  );
+  return [...new Uint8Array(h).slice(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export async function sessionCookie(req: Request, env: Env, t: Omit<TeacherSession, 'exp'>): Promise<string> {
@@ -59,7 +79,12 @@ export async function sessionCookie(req: Request, env: Env, t: Omit<TeacherSessi
 /** 滑動延長：剩不到一半時效時換一張新的 */
 export async function maybeRefresh(req: Request, env: Env, s: TeacherSession): Promise<string | null> {
   if (s.exp - Date.now() > SESSION_TTL / 2) return null;
-  return sessionCookie(req, env, { sub: s.sub, email: s.email, name: s.name });
+  return sessionCookie(req, env, {
+    sub: s.sub,
+    email: s.email,
+    name: s.name,
+    ...(s.k ? { k: s.k } : {}),
+  });
 }
 
 export function clearSession(req: Request): string {
@@ -139,6 +164,44 @@ export async function finishLogin(
       name: String(claims.name ?? claims.email).slice(0, 60),
     },
   };
+}
+
+/**
+ * 擁有者連接 Google 雲端硬碟：和登入共用同一個回呼網址（/api/auth/callback），
+ * 所以 Google 後台不必再多填一個網址；用簽章過的 state cookie 分辨是哪一種。
+ */
+export async function startDrive(req: Request, env: Env, email: string): Promise<Response> {
+  const state = randomId(16);
+  const signed = await sign({ s: state, drive: email, exp: Date.now() + 10 * 60 * 1000 }, env.TOKEN_SECRET);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: consentUrl(env, redirectUri(req), state, email),
+      'set-cookie': cookie(STATE_COOKIE, signed, 600, isSecure(req)),
+    },
+  });
+}
+
+/** 這次回呼是連接硬碟嗎？是的話回傳發起的擁有者 Email */
+export async function driveCallback(req: Request, env: Env): Promise<string | null> {
+  const c = getCookie(req, STATE_COOKIE);
+  const st = c ? await verify<{ s: string; drive?: string; exp: number }>(c, env.TOKEN_SECRET) : null;
+  return st?.drive && st.s === new URL(req.url).searchParams.get('state') ? st.drive : null;
+}
+
+export async function finishDrive(
+  req: Request,
+  env: Env,
+): Promise<{ ok: true; refresh: string; access: string; email: string } | { ok: false; reason: string }> {
+  const code = new URL(req.url).searchParams.get('code');
+  if (!code) return { ok: false, reason: 'cancel' };
+  const t = await exchangeCode(env, code, redirectUri(req)).catch(() => null);
+  if (!t) return { ok: false, reason: 'failed' };
+  // Google 的同意畫面可以只勾一部分：沒勾硬碟就不能用
+  if (!(t.scope ?? '').split(' ').includes(DRIVE_SCOPE)) return { ok: false, reason: 'scope' };
+  const email = t.id_token ? decodeJwtPayload(t.id_token)?.email : null;
+  if (!t.refresh_token || typeof email !== 'string') return { ok: false, reason: 'failed' };
+  return { ok: true, refresh: t.refresh_token, access: t.access_token, email: email.toLowerCase() };
 }
 
 export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {

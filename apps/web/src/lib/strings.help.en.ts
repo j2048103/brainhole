@@ -2,6 +2,7 @@
  * 使用說明的英文版（和 strings.help.zh.ts 同樣的結構）。截圖用英文介面拍的 public/help/en/*.webp。
  * 快速上手的「」一樣是「畫成按鈕的字」，顯示時會拿掉。
  */
+import { googleOnly } from '$brand';
 import type { HelpStep, HelpTip } from './strings.help.zh';
 
 export const helpIntro =
@@ -20,7 +21,7 @@ export const helpSteps: HelpStep[] = [
     img: 'create',
     alt: 'The new-session form in the console',
     title: 'Create a session',
-    text: 'Sign in with Google, give it a name and press “Create”. You can start from a built-in template.',
+    text: 'Sign in, give it a name and press “Create”. You can start from a built-in template.',
   },
   {
     img: 'console',
@@ -450,7 +451,9 @@ export const quickSteps: HelpStep[] = [
     img: 'qs-1',
     alt: 'Host sign-in screen with “Sign in with Google” highlighted',
     title: 'Sign in',
-    text: 'Open irs.winnie.tw/host and press 「Sign in with Google」. Your email must be on the approved list; ask the admin.',
+    text: googleOnly
+      ? `Open ${location.host}/host and press 「Sign in with Google」. Your email must be on the approved list; ask the admin.`
+      : `Open ${location.host}/host, type the passcode from your admin and press 「Sign in」. If the site uses Google, press 「Sign in with Google」.`,
   },
   {
     img: 'qs-2',

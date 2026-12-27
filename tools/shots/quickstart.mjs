@@ -8,6 +8,7 @@
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { asSite } from './as-site.mjs';
 
 const req = createRequire(execSync('npm root -g').toString().trim() + '/');
 const { chromium } = req('playwright');
@@ -18,8 +19,10 @@ const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'reports/q
 const T = (zh, en) => (EN ? en : zh);
 const CLICK = T('按這裡', 'Click here');
 // 瀏覽器用正式網址開（對應到本機），截圖上的網址和 QR code 才和正式站一樣
-const LOCAL = 'http://127.0.0.1:8787';
-const BASE = 'http://irs.winnie.tw';
+const LOCAL = process.env.SHOT_LOCAL ?? 'http://127.0.0.1:8787';
+const BASE = process.env.SHOT_WEB ?? 'http://irs.winnie.tw';
+/** 分享版：用通行碼登入 */
+const KEY = process.env.SHOT_KEY;
 const WS = LOCAL.replace(/^http/, 'ws');
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -123,30 +126,15 @@ async function snap(p, name, focus) {
   console.log('✓', name);
 }
 
-await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
+if (KEY) await api('POST', '/api/auth/key', { key: KEY });
+else await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
 const browser = await chromium.launch();
 const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 };
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 async function ctxWith(opts, login = true) {
   const ctx = await browser.newContext(opts);
   if (EN) await ctx.addInitScript(() => localStorage.setItem('irs.lang', 'en'));
-  // 瀏覽器以為自己在 irs.winnie.tw：網頁請求和 WebSocket 都轉給本機伺服器
-  await ctx.route(BASE + '/**', async (r) => {
-    const req = r.request();
-    const headers = { ...req.headers() };
-    delete headers.origin;
-    const res = await r.fetch({ url: req.url().replace(BASE, LOCAL), headers });
-    await r.fulfill({ response: res });
-  });
-  await ctx.routeWebSocket(/\/ws\?/, (ws) => {
-    const up = new WebSocket(ws.url().replace(BASE.replace('http', 'ws'), WS));
-    const queue = [];
-    up.onopen = () => queue.splice(0).forEach((m) => up.send(m));
-    up.onmessage = (e) => ws.send(e.data);
-    up.onclose = () => ws.close();
-    ws.onMessage((m) => (up.readyState === 1 ? up.send(m) : queue.push(m)));
-    ws.onClose(() => up.close());
-  });
+  await asSite(ctx, BASE, LOCAL);
   if (login) {
     const [k, v] = cookie.split('=');
     await ctx.addCookies([{ name: k, value: v, url: BASE }]);
@@ -158,11 +146,15 @@ async function ctxWith(opts, login = true) {
 {
   const ctx = await ctxWith(desk, false);
   const p = await ctx.newPage();
-  await p.route('**/api/auth/config', (r) => r.fulfill({ json: { google: true, dev: false } }));
+  if (!KEY) await p.route('**/api/auth/config', (r) => r.fulfill({ json: { google: true, dev: false } }));
   await p.goto(BASE + '/host');
   await sleep(1200);
-  const box = await ring(p, p.getByText(T('用 Google 登入', 'Sign in with Google')), CLICK, 'bottom');
-  await snap(p, '1-login', box);
+  if (KEY) await p.locator('input[type=password]').fill('ideas-2026');
+  const go = KEY
+    ? p.getByRole('button', { name: T('登入', 'Sign in'), exact: true })
+    : p.getByText(T('用 Google 登入', 'Sign in with Google'));
+  const box = await ring(p, go, CLICK, 'bottom');
+  await snap(p, '1-login', { ...box, key: !!KEY });
   await ctx.close();
 }
 

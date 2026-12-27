@@ -80,9 +80,11 @@
           ? rs.tooBig
           : c === 'bad_type'
             ? rs.badType
-            : c && !(e2 instanceof api.ApiError)
-              ? c
-              : rs.failed;
+            : c === 'limit'
+              ? rs.full
+              : c && !(e2 instanceof api.ApiError)
+                ? c
+                : rs.failed;
     } finally {
       busy = false;
     }

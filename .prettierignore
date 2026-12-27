@@ -4,3 +4,6 @@ dist
 node_modules
 reports
 apps/web/public
+out
+kit/setup/qrcode.js
+kit/setup/tools

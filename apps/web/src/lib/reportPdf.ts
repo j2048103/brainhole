@@ -20,7 +20,8 @@ import {
   type TextItem,
   type WordAgg,
 } from '@irs/shared';
-import mascot from '../assets/art/mascot.webp';
+import { mascot } from '$brand';
+import { site } from './site';
 import { boardDataUrl } from '../activities/board/png';
 import { hashIndex, layoutCloud } from './cloud';
 import { buildPdf, saveFile, wrapText } from './pdf';
@@ -588,7 +589,7 @@ function empty(d: Doc) {
 /* ---------- 封面與整份 ---------- */
 
 async function cover(d: Doc, rep: Report) {
-  const logo = await loadImg(mascot);
+  const logo = await loadImg(site.logo || mascot);
   d.page();
   const c = d.ctx;
   if (logo) c.drawImage(logo, M, d.y, 96, 96);
