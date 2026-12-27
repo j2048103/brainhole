@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>新手教學｜動動板安裝包</title>
+    <link rel="icon" href="app/public/favicon-kit.png" />
+    <style>
+      :root {
+        --board: #1d3f72;
+        --up: #2563c4;
+        --tint: #e8edf6;
+        --ink: #161d2a;
+        --soft: #4b5565;
+        --line: #cfd6e2;
+        --chalk: #f2c230;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        font:
+          18px/1.75 'Segoe UI',
+          -apple-system,
+          'PingFang TC',
+          'Microsoft JhengHei',
+          'Noto Sans TC',
+          'Noto Sans CJK TC',
+          sans-serif;
+        color: var(--ink);
+        background: #f4f5f8;
+      }
+      main {
+        width: min(820px, 100% - 32px);
+        padding: 40px 0 90px;
+        margin: 0 auto;
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(30px, 6vw, 42px);
+        line-height: 1.3;
+      }
+      h2 {
+        padding-top: 20px;
+        margin: 32px 0 10px;
+        font-size: 26px;
+        line-height: 1.4;
+        border-top: 2px solid var(--line);
+      }
+      h3 {
+        margin: 24px 0 4px;
+        font-size: 20px;
+      }
+      p {
+        margin: 0 0 14px;
+      }
+      li {
+        margin: 6px 0;
+      }
+      a {
+        color: var(--up);
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 22px 0;
+      }
+      nav a {
+        padding: 8px 16px;
+        font-weight: 700;
+        color: var(--board);
+        text-decoration: none;
+        background: #fff;
+        border: 1.5px solid var(--line);
+        border-radius: 99px;
+      }
+      nav a:hover {
+        border-color: var(--board);
+      }
+      figure {
+        margin: 18px 0;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1.5px solid var(--line);
+        border-radius: 12px;
+      }
+      figcaption {
+        margin-top: 6px;
+        font-size: 15px;
+        color: var(--soft);
+      }
+      .note {
+        padding: 14px 18px;
+        margin: 16px 0;
+        background: #fff6d9;
+        border: 1.5px solid var(--chalk);
+        border-radius: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #fff;
+      }
+      th,
+      td {
+        padding: 10px 14px;
+        text-align: left;
+        vertical-align: top;
+        border: 1px solid var(--line);
+      }
+      th {
+        width: 30%;
+        background: var(--tint);
+      }
+      details {
+        padding: 12px 18px;
+        margin: 10px 0;
+        background: #fff;
+        border: 1.5px solid var(--line);
+        border-radius: 12px;
+      }
+      summary {
+        font-weight: 700;
+        cursor: pointer;
+        user-select: none;
+      }
+      details p {
+        margin: 8px 0 0;
+      }
+      b.key {
+        padding: 1px 8px;
+        white-space: nowrap;
+        background: var(--tint);
+        border-radius: 6px;
+      }
+      #top {
+        position: fixed;
+        right: 18px;
+        bottom: 18px;
+        padding: 10px 18px;
+        font-weight: 700;
+        color: #fff;
+        text-decoration: none;
+        background: var(--board);
+        border-radius: 99px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>架一個你自己的動動板</h1>
+      <p>不用會寫程式。準備好下面兩樣，大約 15 分鐘就能有自己的網站，網址、名字和樣子都由你決定。</p>
+      <nav>
+        <a href="#prepare">先準備</a><a href="#open">打開安裝精靈</a><a href="#steps">精靈會帶你做的事</a
+        ><a href="#google">Google 登入（選用）</a><a href="#update">更新到新版</a><a href="#faq">常見問題</a
+        ><a href="#remove">移除網站</a>
+      </nav>
+
+      <h2 id="prepare">先準備</h2>
+      <table>
+        <tr>
+          <th>一台電腦</th>
+          <td>Windows 10、11 或 Mac。只有安裝要用電腦，上課用平板和手機都可以。</td>
+        </tr>
+        <tr>
+          <th>一個 Email</th>
+          <td>註冊 Cloudflare 要收信。網站會放在那裡，免費，不用信用卡。</td>
+        </tr>
+        <tr>
+          <th>Wi-Fi</th>
+          <td>安裝時會自動下載約 250 MB 的工具，請不要用手機流量。</td>
+        </tr>
+      </table>
+      <p style="margin-top: 14px">
+        不用自己買網址，會得到一個免費的。學校電腦如果不能下載，請用自己的電腦裝。
+      </p>
+
+      <h2 id="open">打開安裝精靈</h2>
+      <h3>Windows</h3>
+      <ol>
+        <li>在下載的 ZIP 檔上按滑鼠右鍵，選<b class="key">解壓縮全部</b>。</li>
+        <li>把解壓縮出來的資料夾放到「文件」之類不會誤刪的地方。以後改設定還會用到。</li>
+        <li>雙擊<b class="key">開始安裝-Windows</b>。</li>
+        <li>
+          如果跳出「Windows 已保護您的電腦」，按<b class="key">其他資訊</b>，再按<b class="key">仍要執行</b>。
+        </li>
+      </ol>
+      <h3>Mac</h3>
+      <ol>
+        <li>雙擊 ZIP 解壓縮，把資料夾放到「文件」。</li>
+        <li>雙擊<b class="key">開始安裝-Mac</b>。第一次會說無法打開，按<b class="key">完成</b>。</li>
+        <li>
+          打開「系統設定」的「隱私權與安全性」，往下拉，在「開始安裝-Mac」旁邊按<b class="key">強制打開</b>。
+        </li>
+      </ol>
+      <p>會出現一個黑色的視窗，等一下瀏覽器就會打開安裝精靈。黑色視窗請先不要關，可以縮到最小。</p>
+      <figure>
+        <img src="setup/img/start.webp" width="1200" height="800" alt="安裝精靈的第一個畫面" />
+        <figcaption>瀏覽器裡的安裝精靈。看到這個畫面，就按「開始」。</figcaption>
+      </figure>
+
+      <h2 id="steps">精靈會帶你做的事</h2>
+      <h3>1. 取名字、選顏色</h3>
+      <p>學生打開網頁會看到這個名字。圖示可以用內建的，也可以用自己的圖片或一兩個字。之後隨時能改。</p>
+      <figure>
+        <img src="setup/img/look.webp" width="1200" height="800" loading="lazy" alt="取名字和選顏色的畫面" />
+      </figure>
+      <h3>2. 註冊並登入 Cloudflare</h3>
+      <p>
+        沒有帳號的話，精靈會帶你註冊，記得到信箱按驗證信的連結。接著網頁會問要不要讓安裝工具使用你的帳號，拉到最下面按<b
+          class="key"
+          >Allow</b
+        >（允許）。
+      </p>
+      <h3>3. 決定網址</h3>
+      <p>網址像這樣：<b>https://my-class.wang-teacher.workers.dev</b>，兩段都由你取。</p>
+      <figure>
+        <img src="setup/img/address.webp" width="1200" height="800" loading="lazy" alt="決定網址的畫面" />
+      </figure>
+      <h3>4. 等網站上線</h3>
+      <p>大約 1 分鐘。新的網址有時要多等幾分鐘才打得開。</p>
+      <h3>5. 設定老師通行碼</h3>
+      <p>老師用通行碼登入開課。學生不需要它。請抄下來，精靈不會記住。</p>
+      <figure>
+        <img
+          src="setup/img/done.webp"
+          width="1200"
+          height="800"
+          loading="lazy"
+          alt="完成的畫面，有網址和 QR Code"
+        />
+        <figcaption>完成。按「打開老師登入頁」就能上傳 PDF 開始上課。</figcaption>
+      </figure>
+      <div class="note">
+        第一次在教室用之前，先拿一台學生平板連學校 Wi-Fi 打開網站看看。有些學校會擋新的網站，要請資訊組放行。
+      </div>
+
+      <h2 id="google">改用 Google 帳號登入（選用）</h2>
+      <p>一個人用，通行碼就夠了。下面兩種情況才需要：</p>
+      <ul>
+        <li>好幾位老師一起用，想要每個人只看得到自己的簡報。</li>
+        <li>想把上課結果自動存一份到自己的 Google 雲端硬碟。</li>
+      </ul>
+      <p>
+        再雙擊一次「開始安裝」，選「改用 Google 帳號登入」。精靈會一頁一頁帶你在 Google 那邊設定，大約 10
+        分鐘。用通行碼時建立的簡報會留著，歸到你的帳號。
+      </p>
+      <p>要連接雲端硬碟的話，設定好後用你的帳號登入網站，按「管理」，再按「連接 Google 雲端硬碟」。</p>
+
+      <h2 id="update">更新到新版</h2>
+      <ol>
+        <li>下載新的安裝包 ZIP，解壓縮。</li>
+        <li>雙擊新資料夾裡的「開始安裝」。</li>
+        <li>精靈會自動找到原本的網站，按<b class="key">更新它</b>。</li>
+      </ol>
+      <p>網址、名字、通行碼、簡報和上課紀錄都會保留。更新好後，舊的資料夾可以丟到資源回收筒。</p>
+
+      <h2 id="faq">常見問題</h2>
+      <details>
+        <summary>真的不用錢嗎？</summary>
+        <p>
+          用的是 Cloudflare 免費方案，目前每天有 10 萬次請求、總共 5 GB
+          的空間。超過時當天會暫停，不會自動扣款，因為你沒有填信用卡。
+        </p>
+      </details>
+      <details>
+        <summary>裝到一半關掉了</summary>
+        <p>再雙擊一次「開始安裝」，會從上次的地方繼續。</p>
+      </details>
+      <details>
+        <summary>忘記老師通行碼</summary>
+        <p>再打開安裝精靈，按「換通行碼」設定一組新的。簡報和上課紀錄不會不見。</p>
+      </details>
+      <details>
+        <summary>按了開始安裝，瀏覽器沒有打開</summary>
+        <p>黑色視窗裡有一行 http://127.0.0.1 開頭的網址，整行複製，貼到瀏覽器的網址列。</p>
+      </details>
+      <details>
+        <summary>電腦換了，或是資料夾刪掉了</summary>
+        <p>網站還在，不受影響。要改設定時，重新下載安裝包，打開後選「我以前裝過，只是換了電腦或資料夾」。</p>
+      </details>
+      <details>
+        <summary>iPad 主畫面的圖示沒有換成新的</summary>
+        <p>把主畫面上的圖示移除，再用 Safari 打開網站，重新「加入主畫面」。資料不會不見。</p>
+      </details>
+      <details>
+        <summary>出現看不懂的錯誤</summary>
+        <p>按「複製訊息去問 AI 助理」，貼給 Claude 或 ChatGPT。訊息裡沒有你的密碼。</p>
+      </details>
+      <details>
+        <summary>可以把網站借給其他老師用嗎？</summary>
+        <p>
+          可以。用通行碼的話，知道通行碼的人會看到同一份簡報和上課紀錄，也能刪除。不想共用的話，請改用 Google
+          登入，或讓對方用這個安裝包自己架一個。
+        </p>
+      </details>
+
+      <h2 id="remove">移除網站</h2>
+      <div class="note">移除後，簡報、作答和上課紀錄都會刪掉，不能復原。要留的報告請先下載。</div>
+      <ol>
+        <li>
+          登入
+          <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">dash.cloudflare.com</a>，打開
+          Workers &amp; Pages（Workers 和 Pages），點你的網站。名稱寫在「我的網站資訊.txt」。
+        </li>
+        <li>打開 Settings（設定），拉到最下面按 Delete（刪除）。</li>
+        <li>把電腦上的安裝資料夾丟到資源回收筒。</li>
+        <li>
+          想一起清掉下載的工具：Windows 按 Win 鍵加 R，貼上 <b class="key">%LOCALAPPDATA%</b> 按確定，刪掉
+          moveboard-setup 資料夾。
+        </li>
+        <li>
+          設定過 Google 登入的話，再到
+          <a href="https://console.cloud.google.com/iam-admin/settings" target="_blank" rel="noopener"
+            >Google Cloud 的專案設定</a
+          >按「關閉」。已經存到雲端硬碟的檔案不會跟著刪除。
+        </li>
+      </ol>
+    </main>
+    <a id="top" href="#">回到上方</a>
+  </body>
+</html>

@@ -16,6 +16,12 @@
   let email = $state('');
   let err = $state('');
   let denied = $state(false);
+  /** 用通行碼登入的網站沒有白名單 */
+  let keyed = $state(false);
+  api.getMe().then(
+    (m) => (keyed = m.key),
+    () => {},
+  );
   api.listAllow().then(
     (l) => (list = l),
     () => (denied = true),
@@ -62,7 +68,8 @@
   </header>
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="m-0">{demo ? t.admin.pageTitle : t.admin.title}</h1>
-    {#if !denied}<Button variant="secondary" onclick={() => router.go('/admin/guide')}>{t.admin.guide}</Button
+    {#if !denied && __OWNER_GUIDE__}<Button variant="secondary" onclick={() => router.go('/admin/guide')}
+        >{t.admin.guide}</Button
       >{/if}
   </div>
   {#if denied}
@@ -89,50 +96,54 @@
           </div>
         </div>
       </Card>
-      <h2 class="m-0">{t.admin.title}</h2>
+      <h2 class="m-0">{keyed ? t.admin.keyTitle : t.admin.title}</h2>
     {/if}
-    <p class="m-0 text-muted">{t.admin.hint}</p>
-    <Card>
-      <form class="flex items-end gap-2" onsubmit={add}>
-        <div class="min-w-0 flex-1">
-          <Field label={t.admin.email} type="email" bind:value={email} error={err} autocomplete="off" />
-        </div>
-        <Button type="submit" disabled={!email.trim()}>{t.admin.add}</Button>
-      </form>
-    </Card>
-    <Card>
-      <ul class="m-0 flex list-none flex-col gap-1 p-0">
-        {#each list as a (a.email)}
-          <li
-            class="flex min-h-[var(--tap)] flex-wrap items-center gap-x-3 border-b border-border py-1 last:border-0"
-          >
-            <span class="min-w-[14rem] flex-1 break-all">{a.email}</span>
-            {#if a.owner}
-              <span
-                class="chip rounded-full bg-primary-soft px-3 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
-                >{t.admin.owner}</span
-              >
-            {:else}
-              <Button
-                variant="ghost"
-                onclick={() => {
-                  target = a.email;
-                  removeOpen = true;
-                }}>{t.admin.remove}</Button
-              >
-              <Button
-                variant="ghost"
-                class="!text-danger"
-                onclick={() => {
-                  target = a.email;
-                  purgeOpen = true;
-                }}>{t.admin.purge}</Button
-              >
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </Card>
+    {#if keyed}
+      <Card><p class="m-0">{t.admin.keyInfo}</p></Card>
+    {:else}
+      <p class="m-0 text-muted">{t.admin.hint}</p>
+      <Card>
+        <form class="flex items-end gap-2" onsubmit={add}>
+          <div class="min-w-0 flex-1">
+            <Field label={t.admin.email} type="email" bind:value={email} error={err} autocomplete="off" />
+          </div>
+          <Button type="submit" disabled={!email.trim()}>{t.admin.add}</Button>
+        </form>
+      </Card>
+      <Card>
+        <ul class="m-0 flex list-none flex-col gap-1 p-0">
+          {#each list as a (a.email)}
+            <li
+              class="flex min-h-[var(--tap)] flex-wrap items-center gap-x-3 border-b border-border py-1 last:border-0"
+            >
+              <span class="min-w-[14rem] flex-1 break-all">{a.email}</span>
+              {#if a.owner}
+                <span
+                  class="chip rounded-full bg-primary-soft px-3 text-[length:var(--fs-small)] font-semibold text-on-primary-soft"
+                  >{t.admin.owner}</span
+                >
+              {:else}
+                <Button
+                  variant="ghost"
+                  onclick={() => {
+                    target = a.email;
+                    removeOpen = true;
+                  }}>{t.admin.remove}</Button
+                >
+                <Button
+                  variant="ghost"
+                  class="!text-danger"
+                  onclick={() => {
+                    target = a.email;
+                    purgeOpen = true;
+                  }}>{t.admin.purge}</Button
+                >
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </Card>
+    {/if}
   {/if}
 </main>
 

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "coral",
+    "name": "番茄紅",
+    "main": "#bd432c"
+  },
+  {
+    "id": "blue",
+    "name": "墨水藍",
+    "main": "#2f63a3"
+  },
+  {
+    "id": "olive",
+    "name": "苔蘚綠",
+    "main": "#4d7a3a"
+  },
+  {
+    "id": "amber",
+    "name": "焦糖",
+    "main": "#a85a12"
+  },
+  {
+    "id": "violet",
+    "name": "葡萄紫",
+    "main": "#74509e"
+  },
+  {
+    "id": "teal",
+    "name": "湖水青",
+    "main": "#1f7372"
+  },
+  {
+    "id": "corn",
+    "name": "向日葵",
+    "main": "#f0b429"
+  },
+  {
+    "id": "graphite",
+    "name": "鉛筆灰",
+    "main": "#4a4f57"
+  }
+]

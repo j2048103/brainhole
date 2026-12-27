@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""作品牆截圖用的示範照片：軟木板上貼便利貼的「小組海報」（英文字）。
-用法：python3 tools/shots/gallery-img.py <輸出資料夾>
+"""作品牆截圖用的示範照片：軟木板上貼便利貼的「小組海報」。
+用法：python3 tools/shots/gallery-img.py <輸出資料夾> [--zh]（英文字；--zh 中文字）
 產生 full0..6.jpg（1600 寬）、thumb0..6.jpg（480 寬）、w7.jpg（學員要上傳的那張）。"""
 import os
 import random
@@ -10,7 +10,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'reports/help-en-img'
 os.makedirs(OUT, exist_ok=True)
-FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+ZH = '--zh' in sys.argv
+FONT = (
+    '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc' if ZH else '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+)
 font = lambda n: ImageFont.truetype(FONT, n) if os.path.exists(FONT) else ImageFont.load_default()
 NOTES = ['#fff176', '#ffab91', '#a5d6a7', '#90caf9', '#f48fb1', '#ce93d8']
 TOPICS = [
@@ -23,6 +26,17 @@ TOPICS = [
     ('Old street', ['Temple', 'Tea shop', 'Market', 'Bridge', 'Grandma']),
     ('Today I learned', ['Teamwork', 'Listening', 'Sharing', 'Asking', 'Kindness']),
 ]
+if ZH:
+    TOPICS = [
+        ('班級公約', ['友善', '傾聽', '準時', '互相幫忙', '再試一次']),
+        ('小王子', ['玫瑰', '狐狸', '星球', '友情', '星星']),
+        ('祕密基地', ['圖書館', '小花園', '頂樓', '池塘', '體育館']),
+        ('綠豆觀察', ['第一天', '第三天', '第五天', '澆水', '陽光']),
+        ('分數加法', ['先通分', '分子相加', '約分', '檢查', '畫圖']),
+        ('我們這組', ['計畫', '分享', '投票', '動手做', '發表']),
+        ('老街故事', ['廟口', '茶行', '市場', '老橋', '阿嬤']),
+        ('今天學到', ['合作', '傾聽', '分享', '提問', '善意']),
+    ]
 
 
 def poster(k):

@@ -48,6 +48,8 @@ export const getMe = async () => Me.parse(await call('GET', '/api/me'));
 export const authConfig = async () =>
   (await call('GET', '/api/auth/config')) as {
     google: boolean;
+    /** 用通行碼登入的網站 */
+    key?: boolean;
     dev: boolean;
     trial?: boolean;
     signedIn?: string;
@@ -57,6 +59,7 @@ export const demoLogin = async (force = false) =>
   (await call('POST', '/api/auth/demo', { lang, force })) as { ok: boolean; to: string };
 export const devLogin = async (email: string, invite?: string) =>
   (await call('POST', '/api/auth/dev', { email, invite })) as { ok: boolean; to?: string };
+export const keyLogin = (key: string) => call('POST', '/api/auth/key', { key });
 export const logout = () => call('POST', '/api/auth/logout', {});
 
 /** 講師介面語言：英文時，內建範本、匯出檔標題、複製場次名稱用英文 */

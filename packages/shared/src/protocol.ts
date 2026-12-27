@@ -770,6 +770,8 @@ export const Me = z.object({
   canCreate: z.boolean().default(true),
   /** 從「體驗入口」進來的示範講師：資料會自動刪除，不能邀請共同講師 */
   demo: z.boolean().default(false),
+  /** 用通行碼登入（共用帳號）：沒有白名單和共同講師 */
+  key: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;
 

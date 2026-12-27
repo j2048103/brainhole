@@ -1,14 +1,15 @@
-// 腦洞 Service Worker。每次部署請把 CACHE_NAME 版本號 +1（換圖示時也要換新檔名並更新下方清單）。
-const CACHE_NAME = 'brainhole-v54';
+// Service Worker。每次部署請把 CACHE_NAME 版本號 +1；換圖示用新檔名（brand/<品牌>/site.json 的 icon）。
+// 分享版由安裝精靈在每次上架時填入不同的 VERSION。
+const CACHE_NAME = 'brainhole-v55{{VERSION}}';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',
-  '/favicon-32-v5.png',
-  '/favicon-v5.ico',
-  '/apple-touch-icon-v5.png',
-  '/icon-192-v5.png',
-  '/icon-512-v5.png',
-  '/icon-maskable-512-v5.png',
+  '/favicon-32-{{ICON}}.png',
+  '/favicon-{{ICON}}.ico',
+  '/apple-touch-icon-{{ICON}}.png',
+  '/icon-192-{{ICON}}.png',
+  '/icon-512-{{ICON}}.png',
+  '/icon-maskable-512-{{ICON}}.png',
 ];
 
 self.addEventListener('install', (e) => {

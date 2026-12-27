@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * 英文版使用說明的截圖（public/help/en/）：用英文介面、英文示範內容，對本機站（DEV_LOGIN=1）拍。
- * 用法：node tools/shots/help-en.mjs [場景…] [--out 資料夾] [--url …]
+ * 使用說明的截圖：英文介面、英文示範內容；加 --lang zh 換成中文（示範內容的中文在 help-zh.json）。
+ * 對本機站（DEV_LOGIN=1）拍；分享版的截圖由 tools/kit/help-shots.mjs 一次拍完。
+ * 用法：node tools/shots/help-en.mjs [場景…] [--lang zh] [--out 資料夾] [--url …]
+ *   環境變數 SHOT_KEY：用通行碼登入；SHOT_WEB：截圖上顯示的網址（連到 --url 的本機站）
  *   場景：core acts wall groups flow timer cert res gallery sessions（不給 = 全部）
  * 之後：python3 tools/shots/to-help.py --en-all <資料夾>（把 PNG 轉成 public/help/en/*.webp）
  */
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { asSite } from './as-site.mjs';
 
 const req = createRequire(execSync('npm root -g').toString().trim() + '/');
 const { chromium } = req('playwright');
@@ -17,8 +20,23 @@ const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const OUT = opt('--out', 'reports/help-en');
 const BASE = opt('--url', 'http://127.0.0.1:8787');
 const WS = BASE.replace(/^http/, 'ws');
-const ALL = ['core', 'acts', 'wall', 'groups', 'flow', 'timer', 'cert', 'res', 'gallery', 'sessions'];
+const ALL = ['core', 'acts', 'wall', 'groups', 'flow', 'timer', 'cert', 'res', 'gallery', 'sessions', 'demo'];
 const picked = args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--'));
+const LANG = opt('--lang', 'en');
+const ZH = LANG === 'zh' ? JSON.parse(readFileSync(new URL('./help-zh.json', import.meta.url), 'utf8')) : {};
+/** 示範內容換成目前的語言（物件裡的字全部換） */
+const L = (v) =>
+  typeof v === 'string'
+    ? (ZH[v] ?? v)
+    : Array.isArray(v)
+      ? v.map(L)
+      : v && typeof v === 'object' && !(v instanceof Uint8Array)
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === 'lang' ? LANG : L(x)]))
+        : v;
+/** 介面上的字 */
+const U = (en, zh) => (LANG === 'zh' ? zh : en);
+/** 瀏覽器用的網址：截圖和 QR code 上會出現 */
+const WEB = process.env.SHOT_WEB ?? BASE;
 const SCENES = picked.length ? picked : ALL;
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -33,7 +51,7 @@ async function api(method, path, body, ck = cookie) {
         ? undefined
         : typeof body === 'string' || body instanceof Uint8Array
           ? body
-          : JSON.stringify(body),
+          : JSON.stringify(L(body)),
   });
   if (!r.ok) throw new Error(`${method} ${path} → ${r.status} ${await r.text()}`);
   for (const c of r.headers.getSetCookie?.() ?? []) if (c.startsWith('irs_s=')) cookie = c.split(';')[0];
@@ -50,7 +68,7 @@ function bot(token) {
         new Promise((res, rej) => {
           const op = 'o' + ++n + Math.random().toString(36).slice(2, 8);
           acks.set(op, { res, rej });
-          ws.send(JSON.stringify({ ...msg, op }));
+          ws.send(JSON.stringify({ ...L(msg), op }));
         }),
       close: () => ws.close(),
     };
@@ -94,7 +112,7 @@ const ME = 'Ms. Lee';
 /** 建一個場次：講師機器人、投影憑證、n 位學員（named 用英文名字，匿名用英文代號） */
 async function session(title, mode = 'anonymous', n = 24) {
   const s = await api('POST', '/api/sessions', { title, mode, theme: 'coral', lang: 'en' });
-  const host = await bot((await api('POST', `/api/sessions/${s.id}/ticket?lang=en`)).token);
+  const host = await bot((await api('POST', `/api/sessions/${s.id}/ticket?lang=${LANG}`)).token);
   const stageTok = (await api('POST', `/api/sessions/${s.id}/stage`, {})).token;
   const joins = [];
   for (let i = 0; i < n; i++)
@@ -116,15 +134,20 @@ const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
 const proj = { viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 };
 const errors = [];
 async function page(ctxOpts, url, withCookie = false) {
-  const ctx = await browser.newContext({ colorScheme: 'light', ...ctxOpts });
-  await ctx.addInitScript(() => localStorage.setItem('irs.lang', 'en'));
+  const ctx = await browser.newContext({
+    colorScheme: 'light',
+    serviceWorkers: WEB === BASE ? 'allow' : 'block',
+    ...ctxOpts,
+  });
+  if (WEB !== BASE) await asSite(ctx, WEB, BASE);
+  await ctx.addInitScript((l) => localStorage.setItem('irs.lang', l), LANG);
   if (withCookie) {
     const [k, v] = cookie.split('=');
-    await ctx.addCookies([{ name: k, value: v, url: BASE }]);
+    await ctx.addCookies([{ name: k, value: v, url: WEB }]);
   }
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(url + ' ' + e.message));
-  await p.goto(BASE + url);
+  await p.goto(WEB + url);
   await sleep(1400);
   return p;
 }
@@ -139,8 +162,11 @@ const hostPage = (s, o = desk) => page(o, `/host/${s.id}`, true);
 async function student(s, name) {
   const p = await page(phone, `/j/${s.code}`);
   const f = p.getByRole('textbox').first();
-  if (name && (await f.count())) await f.fill(name);
-  await p.getByRole('button', { name: /^Join/ }).first().click();
+  if (name && (await f.count())) await f.fill(L(name));
+  await p
+    .getByRole('button', { name: U(/^Join/, /^加入/) })
+    .first()
+    .click();
   await sleep(1600);
   return p;
 }
@@ -155,19 +181,13 @@ const POLL = {
   multi: false,
 };
 
-await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
+if (process.env.SHOT_KEY) await api('POST', '/api/auth/key', { key: process.env.SHOT_KEY });
+else await api('POST', '/api/auth/dev', { email: 'dev@example.com' });
 
 /* ---------- 基本流程：建立、控制台、投影、學員、報告、大 QR、抽籤、即時回饋 ---------- */
 if (SCENES.includes('core')) {
   const dp = await page(desk, '/host', true);
-  await dp
-    .getByRole('button', { name: /New session|Create/ })
-    .first()
-    .click()
-    .catch(() => {});
-  await sleep(500);
-  const nameBox = dp.getByRole('textbox').first();
-  if (await nameBox.count()) await nameBox.fill('12/5 Teacher Workshop');
+  await dp.getByRole('textbox').first().fill(L('12/5 Teacher Workshop'));
   await snap(dp, 'create-raw', { fullPage: true });
 
   const s = await session('Teacher Workshop 2026');
@@ -206,7 +226,7 @@ if (SCENES.includes('core')) {
   const sp = await student(s);
   await snap(sp, 'phone-poll');
   const hp = await hostPage(s);
-  await hp.getByText(POLL.question).first().click();
+  await hp.getByText(L(POLL.question)).first().click();
   await sleep(700);
   await snap(hp, 'console');
   const rp = await page(desk, `/host/${s.id}/report`, true);
@@ -243,16 +263,16 @@ if (SCENES.includes('core')) {
   await s2.host.op({ t: 'host.status', aid: q.id, status: 'open' });
   await s2.host.op({ t: 'host.current', aid: q.id });
   const pp = await student(s2);
-  await pp.getByText('Create').first().click();
+  await pp.getByText(L('Create'), { exact: true }).first().click();
   await pp
-    .getByRole('button', { name: /Submit/ })
+    .getByRole('button', { name: U(/Submit/, /送出/) })
     .first()
     .click();
   await sleep(400);
   await s2.host.op({ t: 'host.status', aid: q.id, status: 'revealed' });
   await sleep(1200);
   await pp
-    .getByRole('button', { name: /feedback|Feedback|React/ })
+    .getByRole('button', { name: U(/Feedback/, /回饋/) })
     .last()
     .click();
   await sleep(800);
@@ -450,7 +470,10 @@ if (SCENES.includes('wall')) {
     ),
   );
   const sp = await student(s, ME);
-  await sp.getByRole('button', { name: /Ask/ }).first().click();
+  await sp
+    .getByRole('button', { name: U(/Ask/, /提問/) })
+    .first()
+    .click();
   await sleep(900);
   await snap(sp, 'tool-wall-phone');
   const st = await stage(s);
@@ -477,9 +500,9 @@ if (SCENES.includes('groups')) {
   await host.op({ t: 'host.current', aid: poll.id });
   await Promise.all(bots.map((b, i) => b.op({ t: 'submit', aid: poll.id, data: { choices: [i % 3] } })));
   const sp = await student(s, ME);
-  await sp.getByText('Middle school').first().click();
+  await sp.getByText(L('Middle school')).first().click();
   await sp
-    .getByRole('button', { name: /Submit/ })
+    .getByRole('button', { name: U(/Submit/, /送出/) })
     .first()
     .click();
   await sleep(500);
@@ -569,7 +592,7 @@ if (SCENES.includes('timer')) {
   });
   const hp = await hostPage(s, { viewport: { width: 1440, height: 1300 }, deviceScaleFactor: 1 });
   await hp
-    .getByRole('button', { name: /^Timer/ })
+    .getByRole('button', { name: U(/^Timer/, /^計時/) })
     .first()
     .click();
   await sleep(900);
@@ -614,14 +637,14 @@ if (SCENES.includes('cert')) {
   await host.op({ t: 'host.current', aid: null });
   const sp = await student(s, ME);
   await sp
-    .getByRole('button', { name: /certificate/i })
+    .getByRole('button', { name: U(/certificate/i, /證明/) })
     .first()
     .click();
   await sleep(1200);
   await snap(sp, 'tool-cert-phone');
   const hp = await hostPage(s, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await hp
-    .getByRole('button', { name: /^Certificate/ })
+    .getByRole('button', { name: U(/^Certificate/, /^研習證明/) })
     .first()
     .click();
   await sleep(1500);
@@ -673,13 +696,13 @@ if (SCENES.includes('res')) {
   }
   const tmp = await browser.newPage();
   await tmp.setContent(
-    '<h1 style="font-family:sans-serif">AI Lesson Design Workshop</h1><p style="font-family:sans-serif">Today’s slides (sample)</p>',
+    `<h1 style="font-family:sans-serif">${L('AI Lesson Design Workshop')}</h1><p style="font-family:sans-serif">${L('Today’s slides (sample)')}</p>`,
   );
   const pdf = await tmp.pdf({ format: 'A4' });
   const png = await tmp.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } });
   await tmp.close();
   const upload = async (name, buf) => {
-    const r = await fetch(`${BASE}/api/sessions/${s.id}/resfile?name=${encodeURIComponent(name)}`, {
+    const r = await fetch(`${BASE}/api/sessions/${s.id}/resfile?name=${encodeURIComponent(L(name))}`, {
       method: 'POST',
       headers: { cookie, origin: BASE },
       body: buf,
@@ -720,21 +743,23 @@ if (SCENES.includes('res')) {
     when: 'after',
   });
   await sleep(300);
-  const feedback = host.state.session.res.find((r) => r.title === 'Feedback form');
+  const feedback = host.state.session.res.find((r) => r.title === L('Feedback form'));
   // 投影先開好（開頁時會點一下開聲音，推播的大 QR 要在那之後才出現）
   const st = await stage(s);
   await host.op({ t: 'host.res', action: 'push', id: feedback.id });
   // 學員手機：推播卡片
-  const pc = await browser.newContext({ colorScheme: 'light', ...phone });
+  const pc = await browser.newContext({ colorScheme: 'light', serviceWorkers: 'block', ...phone });
+  if (WEB !== BASE) await asSite(pc, WEB, BASE);
   await pc.addInitScript(
-    ([k, v]) => (localStorage.setItem('irs.lang', 'en'), localStorage.setItem(k, v)),
+    ([k, v, l]) => (localStorage.setItem('irs.lang', l), localStorage.setItem(k, v)),
     [
       `irs.tok.participant.${s.code}`,
       JSON.stringify({ token: joins[0].token, name: joins[0].name, sid: joins[0].sid }),
+      LANG,
     ],
   );
   const pp = await pc.newPage();
-  await pp.goto(`${BASE}/room/${s.code}`);
+  await pp.goto(`${WEB}/room/${s.code}`);
   await pp.getByRole('alertdialog').waitFor();
   await sleep(800);
   await snap(pp, 'tool-res-phone');
@@ -743,7 +768,7 @@ if (SCENES.includes('res')) {
   // 講師：課程資料視窗
   const hp = await hostPage(s, { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
   await hp
-    .getByRole('button', { name: /^Files/ })
+    .getByRole('button', { name: U(/^Files/, /^課程資料/) })
     .first()
     .click();
   await sleep(700);
@@ -753,7 +778,10 @@ if (SCENES.includes('res')) {
     const sec = el.querySelector('section');
     el.parentElement.scrollTop = sec.offsetTop - 40;
   });
-  await hp.getByRole('button', { name: 'Edit', exact: true }).nth(1).click();
+  await hp
+    .getByRole('button', { name: U('Edit', '修改'), exact: true })
+    .nth(1)
+    .click();
   await sleep(500);
   await snap(hp, 'tool-res-edit');
   // 結束研習 → 課後複習頁
@@ -763,7 +791,7 @@ if (SCENES.includes('res')) {
   await api('PATCH', `/api/sessions/${s.id}`, { status: 'ended' });
   await sleep(400);
   const rp = await pc.newPage();
-  await rp.goto(`${BASE}/r/${s.code}`);
+  await rp.goto(`${WEB}/r/${s.code}`);
   await sleep(1800);
   await snap(rp, 'tool-review-phone', { fullPage: true });
   s.close();
@@ -823,15 +851,15 @@ if (SCENES.includes('gallery')) {
   const sp = await student(s, ME);
   await sp.locator('input[type=file]').setInputFiles(`${DIR}/w7.jpg`);
   await sleep(800);
-  await sp.getByRole('textbox').nth(1).fill('Teamwork, listening, sharing');
+  await sp.getByRole('textbox').nth(1).fill(L('Teamwork, listening, sharing'));
   await sleep(300);
   await snap(sp, 'tool-gallery-phone');
   const sp2 = await student(s, 'Mr. Wu');
-  await sp2.getByText('🔗 Link').first().click();
+  await sp2.getByText(U('🔗 Link', '🔗 連結')).first().click();
   await sleep(400);
   const boxes = sp2.getByRole('textbox');
   await boxes.nth(0).fill('padlet.com/class5/reflection');
-  await boxes.nth(1).fill('Group 8: our reflections');
+  await boxes.nth(1).fill(L('Group 8: our reflections'));
   await sleep(300);
   await snap(sp2, 'tool-gallery-link');
   s.close();
@@ -852,13 +880,24 @@ if (SCENES.includes('sessions')) {
   await sleep(800);
   // 「我的場次」捲到上面，打開第二場的「更多」選單
   await dp
-    .getByRole('heading', { name: /My sessions/ })
+    .getByRole('heading', { name: U(/My sessions/, /我的場次/) })
     .first()
     .evaluate((el) => el.scrollIntoView());
   await dp.mouse.wheel(0, -16);
-  await dp.getByRole('button', { name: 'More actions' }).nth(1).click();
+  await dp
+    .getByRole('button', { name: U('More actions', '更多動作') })
+    .nth(1)
+    .click();
   await sleep(500);
   await snap(dp, 'find-sessions-raw');
+}
+
+/* ---------- 體驗入口 ---------- */
+if (SCENES.includes('demo')) {
+  await api('POST', '/api/admin/demo', { enabled: true });
+  const dp = await page({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 }, '/demo');
+  await dp.screenshot({ path: `${OUT}/demo-raw.png`, fullPage: true });
+  await api('POST', '/api/admin/demo', { enabled: false, purge: true });
 }
 
 await browser.close();

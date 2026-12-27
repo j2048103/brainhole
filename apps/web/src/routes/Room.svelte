@@ -3,7 +3,7 @@
   import Icon from '../lib/ui/Icon.svelte';
   import { onDestroy, untrack } from 'svelte';
   import Brand from '../lib/ui/Brand.svelte';
-  import waitingArt from '../assets/art/waiting.webp';
+  import { waiting as waitingArt } from '$brand';
   import LangSwitch from '../lib/ui/LangSwitch.svelte';
   import ModeSwitch from '../lib/ui/ModeSwitch.svelte';
   import Button from '../lib/ui/Button.svelte';

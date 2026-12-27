@@ -1,3 +1,5 @@
+import { site } from './site';
+
 /** 使用者在自己裝置上的外觀設定（主題、深淺色、字體大小）。場次主題色由講師設定，進房間時覆蓋。 */
 export const THEMES = [
   { id: 'coral', name: '番茄紅', color: '#bd432c' },
@@ -14,18 +16,20 @@ export type Mode = 'system' | 'light' | 'dark';
 export type Size = 'standard' | 'large' | 'xlarge';
 
 const KEY = 'irs.prefs';
+/** 這個網站的預設主題（安裝時選的） */
+export const DEFAULT_THEME: ThemeId = THEMES.find((x) => x.id === site.theme)?.id ?? 'coral';
 
 function read(): { theme: ThemeId; mode: Mode; size: Size } {
   try {
     const p = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { theme: p.theme || 'coral', mode: p.mode || 'system', size: p.size || 'standard' };
+    return { theme: p.theme || DEFAULT_THEME, mode: p.mode || 'system', size: p.size || 'standard' };
   } catch {
-    return { theme: 'coral', mode: 'system', size: 'standard' };
+    return { theme: DEFAULT_THEME, mode: 'system', size: 'standard' };
   }
 }
 
 class Prefs {
-  theme = $state<ThemeId>('coral');
+  theme = $state<ThemeId>(DEFAULT_THEME);
   mode = $state<Mode>('system');
   size = $state<Size>('standard');
   /** 場次主題色（講師設定，學員與舞台一起套用） */

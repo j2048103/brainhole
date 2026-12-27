@@ -21,6 +21,7 @@
     onstage,
     owner = true,
     demo = false,
+    keyed = false,
   }: {
     room: RoomClient;
     sid: string;
@@ -28,6 +29,8 @@
     owner?: boolean;
     /** 示範講師不能邀請共同講師 */
     demo?: boolean;
+    /** 用通行碼登入的網站：沒有個別帳號，不能邀請共同講師 */
+    keyed?: boolean;
   } = $props();
   const s = $derived(room.session!);
   let ignore = $state(untrack(() => (room.session?.ignoreWords ?? []).join('、')));
@@ -136,7 +139,12 @@
     </form>
     {#if tplNote}<span class="text-[length:var(--fs-small)] font-semibold" role="status">{tplNote}</span>{/if}
   </div>
-  {#if owner && !demo}
+  {#if keyed}
+    <div class="flex flex-col gap-1 border-t border-border pt-3">
+      <h3 class="m-0 font-bold">{t.cohost.title}</h3>
+      <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.cohost.keyOff}</p>
+    </div>
+  {:else if owner && !demo}
     <div class="flex flex-col gap-2 border-t border-border pt-3">
       <h3 class="m-0 font-bold">{t.cohost.title}</h3>
       <p class="m-0 text-[length:var(--fs-small)] text-muted">{t.cohost.hint}</p>

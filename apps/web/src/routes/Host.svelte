@@ -81,8 +81,9 @@
   let owner = $state(true);
   /** 體驗入口進來的示範講師：顯示提示、不能邀請共同講師 */
   let demo = $state(false);
+  let keyed = $state(false);
   void api.getMe().then(
-    (m) => (demo = m.demo),
+    (m) => ((demo = m.demo), (keyed = m.key)),
     () => {},
   );
   void api.getSession(sid).then(
@@ -476,7 +477,7 @@
                 </span>
                 <span class="chev ml-auto" aria-hidden="true">▾</span>
               </summary>
-              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} {demo} onstage={openStage} /></div>
+              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} {demo} {keyed} onstage={openStage} /></div>
             </details>
           {/if}
         </div>
