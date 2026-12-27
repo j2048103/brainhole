@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /** CI 用：建置前端、啟動 wrangler dev（本機 Durable Object），跑機器人測試，結束後關閉。 */
 import { spawn, execSync } from 'node:child_process';
+import { driveTest, mockGoogle } from './drive.mjs';
 import { existsSync, copyFileSync, mkdirSync } from 'node:fs';
 
 const N = process.env.BOTS || '50';
@@ -11,7 +12,23 @@ if (!existsSync('apps/edge/.dev.vars')) copyFileSync('apps/edge/.dev.vars.exampl
 
 const dev = spawn(
   'pnpm',
-  ['--filter', '@irs/edge', 'exec', 'wrangler', 'dev', '--port', String(PORT), '--ip', '127.0.0.1'],
+  [
+    '--filter',
+    '@irs/edge',
+    'exec',
+    'wrangler',
+    'dev',
+    '--port',
+    String(PORT),
+    '--ip',
+    '127.0.0.1',
+    '--var',
+    'GOOGLE_MOCK:http://127.0.0.1:8799',
+    '--var',
+    'GOOGLE_CLIENT_ID:test',
+    '--var',
+    'GOOGLE_CLIENT_SECRET:test',
+  ],
   {
     stdio: ['ignore', 'pipe', 'pipe'],
     detached: true,
@@ -45,7 +62,13 @@ for (;;) {
 const bots = spawn('node', ['tools/bots/bots.mjs', '--url', `http://127.0.0.1:${PORT}`, '--n', N], {
   stdio: 'inherit',
 });
-bots.on('exit', (code) => {
+bots.on('exit', async (code) => {
+  // 機器人跑完再測 Google 雲端硬碟（假的 Google 伺服器）
+  if (!code) {
+    const { server, g } = await mockGoogle(8799);
+    code = (await driveTest(`http://127.0.0.1:${PORT}`, g)) ? 1 : 0;
+    server.close();
+  }
   if (code) console.error(log.slice(-4000));
   stop();
   process.exit(code ?? 1);

@@ -46,6 +46,7 @@ const zh = {
   visibleAfter: '上課中先藏著',
   count: (n: number) => `${n} 則`,
   failed: '沒有成功，請再試一次',
+  full: '儲存空間滿了，請先刪掉用不到的檔案，或把檔案放雲端再貼連結',
   reviewTitle: '課後複習頁',
   reviewOn: '研習結束後開放課後複習頁',
   reviewHint: '學員點同一個加入網址或 QR 碼，就會到複習頁：看資料、下載檔案。換手機也能進。',
@@ -107,6 +108,7 @@ const en: typeof zh = {
   visibleAfter: 'Hidden until after class',
   count: (n: number) => `${n} item${n === 1 ? '' : 's'}`,
   failed: 'That didn’t work. Please try again.',
+  full: 'Storage is full. Delete files you don’t need, or put the file in the cloud and paste a link.',
   reviewTitle: 'After-class review page',
   reviewOn: 'Open the review page after the session ends',
   reviewHint:
