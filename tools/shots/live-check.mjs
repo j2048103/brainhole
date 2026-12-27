@@ -195,6 +195,20 @@ await shot(help, 'desk-help-2');
 bad = await imgsOk(help);
 check('說明頁截圖都載入', !bad.length, bad.join(' '));
 
+// 動態使用說明（/motion）：說明頁有入口、按播放會動
+check('說明頁有動畫說明入口', (await help.locator('a[href="/motion/"]').count()) > 0);
+const motion = await page(phone, '/motion');
+await motion.waitForFunction(() => window.__guide, null, { timeout: 15000 }).catch(() => {});
+await shot(motion, 'phone-motion');
+await motion.click('#bigplay').catch(() => {});
+await sleep(2500);
+const mt = await motion.evaluate(() => window.__guide?.time ?? 0);
+check('動畫說明會播放', mt > 1 && mt < 6, `播到 ${mt.toFixed(1)} 秒`);
+bad = await imgsOk(motion);
+check('動畫說明插圖都載入', !bad.length, bad.join(' '));
+const login = await page(desk, '/host');
+await shot(login, 'desk-login');
+
 // 網址有 # 時按語言切換也要換（Winnie 回報：說明頁點過目錄後按「中」沒反應）
 await help.goto(BASE + '/help#bigqr');
 await sleep(800);
