@@ -548,6 +548,7 @@ export const tHost = {
     full: '完整使用說明',
     more: '想看九種活動、分組、計時器、研習證明？',
     banner: '第一次用？先看一頁的快速上手',
+    motion: '▶ 看兩分多鐘的動畫說明',
   },
   report: {
     title: '活動報告',

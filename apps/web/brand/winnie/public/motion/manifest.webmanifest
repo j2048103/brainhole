@@ -1,0 +1,16 @@
+{
+  "name": "腦洞動態使用說明",
+  "short_name": "腦洞說明",
+  "description": "兩分多鐘動畫，看懂怎麼用腦洞帶一場互動研習。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f3e8",
+  "theme_color": "#f2b63f",
+  "lang": "zh-Hant",
+  "icons": [
+    { "src": "icon-192-v1.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512-v1.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512-v1.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

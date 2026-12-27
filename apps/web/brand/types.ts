@@ -8,6 +8,8 @@ export interface BrandArt {
   logoVideo: { webm: string; mp4: string; poster: string } | null;
   /** 做好的快速上手 PDF；null = 只提供列印 */
   quickPdf: { zh: string; en: string } | null;
+  /** 動態使用說明的網址；null = 這個外觀沒有這一頁，使用說明不顯示入口 */
+  motionGuide: string | null;
   /** 只用 Google 登入（說明文字用） */
   googleOnly: boolean;
 }

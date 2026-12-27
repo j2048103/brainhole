@@ -616,6 +616,7 @@ export const enHost = {
     full: 'Full user guide',
     more: 'Want the nine activities, groups, timer and certificates?',
     banner: 'First time? Read the one-page quick start',
+    motion: '▶ Watch the 2-minute animated guide (in Chinese)',
   },
   report: {
     title: 'Activity report',
