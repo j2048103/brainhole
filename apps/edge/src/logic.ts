@@ -394,6 +394,45 @@ export function safeFileName(name: string): string {
   return s || 'file';
 }
 
+/* ---------- 使用量上限（保護免費額度） ---------- */
+
+const MB = 1024 * 1024;
+/** 本站在 Cloudflare 最多用多少：免費方案整個帳號共 5 GB，留一些給文字作答與同帳號的其他網站 */
+export const SITE_BYTES = 4 * 1024 * MB;
+/** 每個場次的人數上限、資料庫上限；體驗場次另外算 */
+export const roomLimits = (demo: boolean) =>
+  demo ? { people: 30, bytes: 12 * MB } : { people: 500, bytes: 600 * MB };
+/** 所有體驗場次合計最多用多少空間、每天最多寫入幾次 */
+export const DEMO_BYTES = 300 * MB;
+export const DEMO_OPS_PER_DAY = 12_000;
+
+/** 還能不能再存 add bytes 的檔案 */
+export function storeAllowed(u: { site: number; demo: number }, demo: boolean, add: number): boolean {
+  return u.site + add <= SITE_BYTES && (!demo || u.demo + add <= DEMO_BYTES);
+}
+
+/* ---------- 搬到 Google 雲端硬碟 ---------- */
+
+/** 小檔（縮圖等）留在 Cloudflare：讀得快，也不佔 Google 的請求次數 */
+export const DRIVE_MIN_BYTES = 64 * 1024;
+/** 上傳後先留在 Cloudflare 一會兒，等全班都看過（邊緣快取好了）再搬 */
+export const DRIVE_DELAY_MS = 2 * 60 * 1000;
+/** Google 忙碌或連不上時，隔多久再試（1 分鐘起、每次加倍、最多 6 小時） */
+export const driveBackoff = (fails: number) => Math.min(60_000 * 2 ** Math.max(0, fails - 1), 6 * 3600_000);
+
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
+/** 圖片在硬碟上的檔名：活動標題＋短代號（不放學員姓名） */
+export const driveImageName = (title: string, id: string, mime: string) =>
+  `${safeFileName((title || '圖片').replace(/[\\/]/g, '_')).slice(0, 60)}-${id.slice(0, 6)}.${EXT[mime] ?? 'bin'}`;
+/** 每個場次一個資料夾：日期（台灣時間）＋名稱＋加入碼 */
+export const driveFolderName = (m: { title: string; code: string; createdAt: number }) =>
+  `${new Date(m.createdAt + 8 * 3600_000).toISOString().slice(0, 10)} ${safeFileName(m.title.replace(/[\\/]/g, '_'))}（${m.code}）`;
+
 /** 課後複習頁開放到什麼時候；還沒結束或沒開放 = null */
 export function reviewUntil(endedAt: number | null | undefined, days: number): number | null {
   return endedAt ? endedAt + days * 86_400_000 : null;

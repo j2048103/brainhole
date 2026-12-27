@@ -6,15 +6,28 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import {
+  DEMO_TTL_HOURS,
   randomJoinCode,
   type ActivityType,
   type Cohost,
   type IdentityMode,
   type SessionRow,
   type SessionStatus,
+  type StorageStatus,
   type TemplateRow,
 } from '@irs/shared';
 import { builtinTemplates } from '@irs/shared/en';
+import {
+  createFolder,
+  deleteFile,
+  DRIVE_FOLDER,
+  DriveError,
+  driveQuota,
+  folderAlive,
+  refreshToken,
+  revokeToken,
+} from './drive';
+import { DEMO_OPS_PER_DAY, SITE_BYTES, storeAllowed } from './logic';
 import { randomId } from './token';
 import type { Env } from './env';
 
@@ -48,6 +61,27 @@ const toRow = (r: SessionDbRow, role: 'owner' | 'cohost' = 'owner', ownerName?: 
   role,
   ...(ownerName ? { ownerName } : {}),
 });
+
+/** Google 雲端硬碟連接（存在 config 表）；refresh = null 表示已中斷，保留資料夾好讓同一帳號接回來 */
+interface DriveConf {
+  refresh: string | null;
+  email: string;
+  folder: string;
+  on: boolean;
+  error?: 'revoked' | 'full';
+  errorAt?: number;
+}
+/** 一個場次用掉的空間：cf = Cloudflare 資料庫、drive = 硬碟、n = 硬碟檔案數 */
+export interface RoomUsage {
+  cf: number;
+  drive: number;
+  n: number;
+}
+
+const HOUR = 3600_000;
+const SWEEP_EVERY = 24 * HOUR;
+const SWEEP_BATCH = 30;
+const TRASH_BATCH = 20;
 
 const MAX_TEMPLATES = 50;
 const typesOf = (agenda: unknown[]) =>
@@ -83,6 +117,13 @@ export class DirectoryDO extends DurableObject<Env> {
     // 體驗入口開始次數（只存 IP 的雜湊），用來防止有人一直按佔用資源
     this.sql.exec(`CREATE TABLE IF NOT EXISTS demo_hits (ip TEXT NOT NULL, at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS demo_hits_at ON demo_hits (at)`);
+    // 每個場次用掉的空間；已從清單刪除、房間還沒清乾淨的場次；等著從硬碟刪掉的檔案
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS usage (
+      sid TEXT PRIMARY KEY, cf INTEGER NOT NULL, drive INTEGER NOT NULL, n INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS doomed (sid TEXT PRIMARY KEY)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS drive_trash (id TEXT PRIMARY KEY)`);
+    // 定期整理（清過期體驗資料、更新用量）：不用另外設定 Cron
+    void ctx.blockConcurrencyWhile(() => this.wake(10_000));
   }
 
   /** 沒有設定 TOKEN_SECRET 時用的簽章密鑰：第一次呼叫時產生 32 bytes 亂數，之後都用同一把 */
@@ -92,6 +133,299 @@ export class DirectoryDO extends DurableObject<Env> {
     const v = randomId(32);
     this.sql.exec(`INSERT INTO config (k, v) VALUES ('token_secret', ?)`, v);
     return v;
+  }
+
+  private conf<T>(k: string): T | null {
+    const r = this.sql.exec<{ v: string }>(`SELECT v FROM config WHERE k = ?`, k).toArray()[0];
+    return r ? (JSON.parse(r.v) as T) : null;
+  }
+  private setConf(k: string, v: unknown) {
+    this.sql.exec(`INSERT OR REPLACE INTO config (k, v) VALUES (?, ?)`, k, JSON.stringify(v));
+  }
+
+  /* ---------- 儲存空間與定期整理 ---------- */
+
+  private async wake(inMs: number): Promise<void> {
+    const at = Date.now() + inMs;
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  /** 房間回報用量（沒變就不寫） */
+  async setUsage(sid: string, u: RoomUsage): Promise<void> {
+    this.sql.exec(
+      `INSERT INTO usage (sid, cf, drive, n) VALUES (?, ?, ?, ?)
+       ON CONFLICT(sid) DO UPDATE SET cf = excluded.cf, drive = excluded.drive, n = excluded.n
+       WHERE cf <> excluded.cf OR drive <> excluded.drive OR n <> excluded.n`,
+      sid,
+      u.cf,
+      u.drive,
+      u.n,
+    );
+  }
+
+  private usage(): { site: number; demo: number; drive: number; n: number } {
+    const all = this.sql
+      .exec<{
+        cf: number;
+        drive: number;
+        n: number;
+      }>(
+        `SELECT COALESCE(SUM(cf), 0) AS cf, COALESCE(SUM(drive), 0) AS drive, COALESCE(SUM(n), 0) AS n FROM usage`,
+      )
+      .one();
+    const demo = this.sql
+      .exec<{ cf: number }>(
+        `SELECT COALESCE(SUM(u.cf), 0) AS cf FROM usage u JOIN sessions s ON s.id = u.sid WHERE s.teacher_id LIKE 'demo:%'`,
+      )
+      .one().cf;
+    return { site: all.cf + this.sql.databaseSize, demo, drive: all.drive, n: all.n };
+  }
+
+  /** 上傳前：回報用量並檢查全站空間；drive = 之後要不要搬到硬碟 */
+  async canStore(
+    sid: string,
+    u: RoomUsage,
+    demo: boolean,
+    add: number,
+  ): Promise<{ ok: boolean; drive: boolean }> {
+    const ok = storeAllowed(this.usage(), demo, add);
+    await this.setUsage(sid, ok ? { ...u, cf: u.cf + add } : u);
+    const d = this.conf<DriveConf>('drive');
+    return { ok, drive: !demo && !!d?.refresh && d.on && d.error !== 'revoked' };
+  }
+
+  /** 體驗帳號每天的總寫入次數；用完回傳 false（避免有人用體驗入口耗盡全站額度） */
+  async demoSpend(n: number): Promise<boolean> {
+    const day = new Date().toISOString().slice(0, 10);
+    const cur = this.conf<{ day: string; n: number }>('demo_ops');
+    const used = cur?.day === day ? cur.n : 0;
+    if (used >= DEMO_OPS_PER_DAY) return false;
+    this.setConf('demo_ops', { day, n: used + n });
+    return true;
+  }
+
+  /** 房間已清空：移除用量，硬碟上的檔案排隊刪除 */
+  async roomGone(sid: string, driveIds: string[]): Promise<void> {
+    this.sql.exec(`DELETE FROM usage WHERE sid = ?`, sid);
+    this.sql.exec(`DELETE FROM doomed WHERE sid = ?`, sid);
+    for (const id of driveIds) this.sql.exec(`INSERT OR IGNORE INTO drive_trash (id) VALUES (?)`, id);
+    if (driveIds.length) await this.wake(1000);
+  }
+
+  override async alarm(): Promise<void> {
+    let more = false;
+    try {
+      await this.purgeDemo(DEMO_TTL_HOURS * HOUR);
+      more = (await this.clearDoomed()) || more;
+      more = (await this.emptyTrash()) || more;
+      more = (await this.sweep()) || more;
+    } catch (e) {
+      console.error(e);
+    }
+    await this.wake(more ? 5000 : HOUR);
+  }
+
+  private room(sid: string) {
+    return this.env.ROOM.get(this.env.ROOM.idFromName(sid));
+  }
+
+  private async clearDoomed(): Promise<boolean> {
+    const rows = this.sql.exec<{ sid: string }>(`SELECT sid FROM doomed LIMIT ?`, SWEEP_BATCH).toArray();
+    let done = 0;
+    for (const { sid } of rows)
+      try {
+        await this.room(sid).destroy();
+        this.sql.exec(`DELETE FROM doomed WHERE sid = ?`, sid);
+        this.sql.exec(`DELETE FROM usage WHERE sid = ?`, sid);
+        done++;
+      } catch (e) {
+        console.error(e);
+      }
+    return done === SWEEP_BATCH;
+  }
+
+  private async emptyTrash(): Promise<boolean> {
+    const rows = this.sql.exec<{ id: string }>(`SELECT id FROM drive_trash LIMIT ?`, TRASH_BATCH).toArray();
+    if (!rows.length) return false;
+    const token = await this.driveToken();
+    if (!token) return false;
+    for (const { id } of rows) {
+      try {
+        await deleteFile(this.env, token, id);
+      } catch {
+        return false; // 一小時後再試
+      }
+      this.sql.exec(`DELETE FROM drive_trash WHERE id = ?`, id);
+    }
+    return rows.length === TRASH_BATCH;
+  }
+
+  /** 每天一輪：更新每個場次的用量，順便叫房間把還沒搬的檔案搬到硬碟（剛連接硬碟時馬上跑一輪） */
+  private async sweep(): Promise<boolean> {
+    const st = this.conf<{ at: number; after: string | null }>('sweep') ?? { at: 0, after: '' };
+    if (st.after === null) {
+      if (Date.now() - st.at < SWEEP_EVERY) return false;
+      st.after = '';
+    }
+    const ids = this.sql
+      .exec<{ id: string }>(`SELECT id FROM sessions WHERE id > ? ORDER BY id LIMIT ?`, st.after, SWEEP_BATCH)
+      .toArray()
+      .map((r) => r.id);
+    for (const id of ids)
+      try {
+        const u = await this.room(id).sweep();
+        // 等待時場次可能剛好被刪掉
+        if (u && (await this.getSession(id))) await this.setUsage(id, u);
+      } catch (e) {
+        console.error(e);
+      }
+    const more = ids.length === SWEEP_BATCH;
+    this.setConf('sweep', { at: Date.now(), after: more ? ids.at(-1) : null });
+    return more;
+  }
+
+  private async sweepNow(): Promise<void> {
+    this.setConf('sweep', { at: 0, after: '' });
+    await this.wake(1000);
+  }
+
+  /* ---------- Google 雲端硬碟 ---------- */
+
+  private driveKey: { token: string; exp: number } | null = null;
+  private refreshing: Promise<string | null> | null = null;
+
+  /** 硬碟的短效權杖（快過期才換）；bad = 剛剛被 Google 拒絕的那一把 */
+  async driveToken(bad?: string): Promise<string | null> {
+    if (bad && this.driveKey?.token === bad) this.driveKey = null;
+    if (this.driveKey && this.driveKey.exp > Date.now() + 60_000) return this.driveKey.token;
+    this.refreshing ??= this.renew().finally(() => (this.refreshing = null));
+    return this.refreshing;
+  }
+
+  private async renew(): Promise<string | null> {
+    const refresh = this.conf<DriveConf>('drive')?.refresh;
+    if (!refresh || !this.env.GOOGLE_CLIENT_ID || !this.env.GOOGLE_CLIENT_SECRET) return null;
+    try {
+      const t = await refreshToken(this.env, refresh);
+      // 等待時可能已經中斷或換了連接
+      if (this.conf<DriveConf>('drive')?.refresh !== refresh) return null;
+      this.driveKey = { token: t.access_token, exp: Date.now() + (t.expires_in ?? 3600) * 1000 };
+      return t.access_token;
+    } catch (e) {
+      if (
+        e instanceof DriveError &&
+        e.code === 'revoked' &&
+        this.conf<DriveConf>('drive')?.refresh === refresh
+      )
+        await this.driveResult('revoked');
+      return null;
+    }
+  }
+
+  /** 記下硬碟目前的狀況（管理頁會顯示）；null = 正常 */
+  async driveResult(error: 'revoked' | 'full' | null): Promise<void> {
+    const d = this.conf<DriveConf>('drive');
+    if (!d || (d.error ?? null) === error) return;
+    const { error: _e, errorAt: _a, ...rest } = d;
+    this.setConf('drive', error ? { ...rest, error, errorAt: Date.now() } : rest);
+  }
+
+  /** 要搬檔案時用的權杖；null = 沒連接、暫停，或硬碟滿了（每小時再試一次） */
+  async driveTarget(): Promise<string | null> {
+    const d = this.conf<DriveConf>('drive');
+    if (!d?.refresh || !d.on || d.error === 'revoked') return null;
+    if (d.error === 'full' && Date.now() - (d.errorAt ?? 0) < HOUR) return null;
+    return this.driveToken();
+  }
+
+  private rooting: Promise<string | null> | null = null;
+
+  /** 確認總資料夾還在（被刪掉或丟進垃圾桶就重建一個），回傳目前的總資料夾 */
+  async driveRoot(): Promise<string | null> {
+    this.rooting ??= this.checkRoot().finally(() => (this.rooting = null));
+    return this.rooting;
+  }
+
+  private async checkRoot(): Promise<string | null> {
+    const token = await this.driveToken();
+    const d = this.conf<DriveConf>('drive');
+    if (!token || !d?.refresh) return null;
+    if (await folderAlive(this.env, token, d.folder)) return d.folder;
+    const folder = await createFolder(this.env, token, DRIVE_FOLDER);
+    const now = this.conf<DriveConf>('drive');
+    // 等待時可能已經中斷或換了帳號
+    if (now?.refresh !== d.refresh) return null;
+    this.setConf('drive', { ...now, folder });
+    return folder;
+  }
+
+  /** 連接完成：同一帳號沿用原本的資料夾；硬碟上還有檔案時不能換成別的帳號 */
+  async driveConnect(
+    refresh: string,
+    access: string,
+    email: string,
+  ): Promise<'ok' | 'other' | 'api' | 'failed'> {
+    const old = this.conf<DriveConf>('drive');
+    const same = old?.email === email;
+    if (old && !same && this.usage().n > 0) return 'other';
+    try {
+      const folder =
+        same && (await folderAlive(this.env, access, old.folder))
+          ? old.folder
+          : await createFolder(this.env, access, DRIVE_FOLDER);
+      this.driveKey = null;
+      this.setConf('drive', { refresh, email, folder, on: true } satisfies DriveConf);
+    } catch (e) {
+      return e instanceof DriveError && e.code === 'disabled' ? 'api' : 'failed';
+    }
+    await this.sweepNow();
+    return 'ok';
+  }
+
+  async driveUpdate(p: { on?: boolean; disconnect?: boolean }): Promise<void> {
+    const d = this.conf<DriveConf>('drive');
+    if (!d) return;
+    if (p.disconnect) {
+      this.setConf('drive', {
+        refresh: null,
+        email: d.email,
+        folder: d.folder,
+        on: false,
+      } satisfies DriveConf);
+      this.driveKey = null;
+      if (d.refresh) await revokeToken(this.env, d.refresh);
+    } else if (p.on != null) {
+      this.setConf('drive', { ...d, on: p.on });
+      if (p.on) {
+        // 清出硬碟空間後重新打開：馬上再試，不必等一小時
+        if (d.error === 'full') await this.driveResult(null);
+        await this.sweepNow();
+      }
+    }
+  }
+
+  async storageStatus(): Promise<StorageStatus> {
+    const configured = Boolean(this.env.GOOGLE_CLIENT_ID && this.env.GOOGLE_CLIENT_SECRET);
+    const token = configured ? await this.driveToken() : null;
+    const quota = token ? await driveQuota(this.env, token) : null;
+    const d = this.conf<DriveConf>('drive');
+    const u = this.usage();
+    return {
+      used: u.site,
+      limit: SITE_BYTES,
+      drive: {
+        configured,
+        connected: configured && !!d?.refresh,
+        on: !!d?.on,
+        email: d?.email ?? '',
+        link: d?.folder ? `https://drive.google.com/drive/folders/${d.folder}` : '',
+        error: d?.error ?? '',
+        files: u.n,
+        bytes: u.drive,
+        quota,
+      },
+    };
   }
 
   /* ---------- 白名單 ---------- */
@@ -247,6 +581,8 @@ export class DirectoryDO extends DurableObject<Env> {
     for (const sid of ids) {
       this.sql.exec(`DELETE FROM cohosts WHERE sid = ?`, sid);
       this.sql.exec(`DELETE FROM invites WHERE sid = ?`, sid);
+      // 房間清乾淨後才會移除（roomGone）；中途失敗由定期整理補清
+      this.sql.exec(`INSERT OR IGNORE INTO doomed (sid) VALUES (?)`, sid);
     }
     this.sql.exec(`DELETE FROM sessions WHERE teacher_id = ?`, id);
     this.sql.exec(`DELETE FROM cohosts WHERE teacher_id = ?`, id);

@@ -103,7 +103,15 @@ import {
   reviewUntil,
   applyStatus,
   wordAgg,
+  driveBackoff,
+  driveFolderName,
+  driveImageName,
+  DRIVE_DELAY_MS,
+  DRIVE_MIN_BYTES,
+  roomLimits,
 } from './logic';
+import { createFolder, deleteFile, DriveError, folderAlive, uploadFile } from './drive';
+import type { RoomUsage } from './directory';
 import { RateLimiter } from './ratelimit';
 import { randomId } from './token';
 
@@ -173,6 +181,8 @@ export interface Meta {
   review?: ReviewSettings;
   /** 最近一次結束研習的時間 */
   endedAt?: number | null;
+  /** 這個場次在 Google 雲端硬碟的資料夾 */
+  drive?: string;
 }
 
 interface ActRow {
@@ -250,6 +260,11 @@ export class RoomDO extends DurableObject<Env> {
   private closing = new Set<WebSocket>();
 
   private writeLimiter = new RateLimiter(10, 1000);
+  private joinLimiter = new RateLimiter(1, 60_000);
+  /** 體驗場次：還沒回報的寫入次數；今天的總次數用完時記下日期 */
+  private demoOps = 0;
+  private demoStop = '';
+  private driveFails = 0;
   private dragLimiter = new RateLimiter(40, 1000);
   private emoteLimiter = new RateLimiter(3, 2000);
   private pulseDirty = false;
@@ -314,6 +329,14 @@ export class RoomDO extends DurableObject<Env> {
       id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at INTEGER NOT NULL)`);
     s.exec(`CREATE TABLE IF NOT EXISTS resparts (
       id TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (id, part))`);
+    // 搬到 Google 雲端硬碟的檔案：drive_id 有值，內容清空；刪除時先排進 drive_trash
+    for (const t of ['files', 'resfiles'])
+      try {
+        s.exec(`ALTER TABLE ${t} ADD COLUMN drive_id TEXT`);
+      } catch {
+        /* 已經有了 */
+      }
+    s.exec(`CREATE TABLE IF NOT EXISTS drive_trash (id TEXT PRIMARY KEY)`);
     // 脈動回饋：每人一筆，蓋掉舊的
     s.exec(`CREATE TABLE IF NOT EXISTS pulse (pid TEXT PRIMARY KEY, v TEXT NOT NULL, at INTEGER NOT NULL)`);
     // 抽籤紀錄
@@ -380,9 +403,13 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   /** 學員加入時登記（實名存姓名，匿名存隨機代號）；被封鎖回傳 false */
-  async register(pid: string, name: string): Promise<{ ok: boolean; count: number }> {
+  async register(pid: string, name: string): Promise<{ ok: boolean; count: number; full?: boolean }> {
     const ex = this.names.get(pid);
     if (ex?.blocked) return { ok: false, count: this.names.size };
+    if (!ex && this.names.size >= roomLimits(this.isDemo).people)
+      return { ok: false, count: this.names.size, full: true };
+    // 同一台裝置一分鐘內重複進來：不用再寫一次
+    if (!this.joinLimiter.allow(pid) && ex) return { ok: true, count: this.names.size };
     const now = Date.now();
     this.sql.exec(
       `INSERT INTO participants (pid, name, first_at, last_at) VALUES (?, ?, ?, ?)
@@ -477,6 +504,20 @@ export class RoomDO extends DurableObject<Env> {
       try {
         ws.close(4004, 'deleted');
       } catch {}
+    }
+    if (this.meta) {
+      // 刪掉資料夾就會連同裡面的檔案；早先從別的資料夾搬來的另外列
+      const ids = [
+        ...(this.meta.drive ? [this.meta.drive] : []),
+        ...this.sql
+          .exec<{ id: string }>(
+            `SELECT drive_id AS id FROM files WHERE drive_id IS NOT NULL
+             UNION SELECT drive_id FROM resfiles WHERE drive_id IS NOT NULL UNION SELECT id FROM drive_trash`,
+          )
+          .toArray()
+          .map((r) => r.id),
+      ];
+      await this.dir.roomGone(this.meta.id, ids);
     }
     this.meta = null;
     this.acts.clear();
@@ -860,7 +901,7 @@ export class RoomDO extends DurableObject<Env> {
   async exportJson(): Promise<unknown> {
     if (!this.meta) return null;
     const all = (q: string) => this.sql.exec(q).toArray();
-    const { stageKey: _k, ...meta } = this.meta;
+    const { stageKey: _k, drive: _d, ...meta } = this.meta;
     const anon = new Set(
       this.sortedActs()
         .filter((a) => a.type === 'qa' && (a.config as QaConfig).anonymous === true)
@@ -883,6 +924,199 @@ export class RoomDO extends DurableObject<Env> {
     };
   }
 
+  /* ---------- 儲存空間與 Google 雲端硬碟 ---------- */
+
+  private get dir() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('dir'));
+  }
+  private get isDemo(): boolean {
+    return !!this.meta?.ownerId.startsWith('demo:');
+  }
+
+  /** 本機測試用假的 Google 時不必等 */
+  private get moveDelay() {
+    return this.env.DEV_LOGIN === '1' && this.env.GOOGLE_MOCK ? 500 : DRIVE_DELAY_MS;
+  }
+
+  private usage(): RoomUsage {
+    const r = this.sql
+      .exec<{ drive: number; n: number }>(
+        `SELECT COALESCE(SUM(size), 0) AS drive, COUNT(*) AS n FROM (
+           SELECT size FROM files WHERE drive_id IS NOT NULL
+           UNION ALL SELECT size FROM resfiles WHERE drive_id IS NOT NULL)`,
+      )
+      .one();
+    return { cf: this.sql.databaseSize, drive: r.drive, n: r.n };
+  }
+
+  /** 上傳前檢查場次與全站空間；回傳 null 表示不能存 */
+  private async roomFor(bytes: number): Promise<{ drive: boolean } | null> {
+    const u = this.usage();
+    if (u.cf + bytes > roomLimits(this.isDemo).bytes) return null;
+    const r = await this.dir.canStore(this.meta!.id, u, this.isDemo, bytes);
+    return r.ok ? { drive: r.drive } : null;
+  }
+
+  /** 每天一次由目錄呼叫：回報用量，有還沒搬的檔案就開始搬 */
+  async sweep(): Promise<RoomUsage | null> {
+    if (!this.meta) return null;
+    if (!this.isDemo && (this.nextMove() || this.hasTrash())) await this.scheduleAlarm(Date.now() + 1000);
+    return this.usage();
+  }
+
+  private hasTrash(): boolean {
+    return this.sql.exec(`SELECT 1 FROM drive_trash LIMIT 1`).toArray().length > 0;
+  }
+
+  /** 刪除圖片（where 接在 DELETE 後面）；已搬到硬碟的排隊從硬碟刪掉 */
+  private dropFiles(where: string, ...args: string[]) {
+    this.sql.exec(
+      `INSERT OR IGNORE INTO drive_trash (id) SELECT drive_id FROM files WHERE drive_id IS NOT NULL AND (${where})`,
+      ...args,
+    );
+    this.sql.exec(`DELETE FROM files WHERE ${where}`, ...args);
+    if (this.hasTrash()) void this.scheduleAlarm(Date.now() + 1000);
+  }
+
+  /** 下一個該搬到硬碟的檔案（最早上傳的先搬） */
+  private nextMove(): {
+    table: 'files' | 'resfiles';
+    id: string;
+    name: string;
+    mime: string;
+    at: number;
+  } | null {
+    const f = this.sql
+      .exec<{ id: string; aid: string; mime: string; created_at: number }>(
+        `SELECT id, aid, mime, created_at FROM files WHERE drive_id IS NULL AND size >= ? ORDER BY created_at LIMIT 1`,
+        DRIVE_MIN_BYTES,
+      )
+      .toArray()[0];
+    // 課程資料：只搬已經加進清單的（沒加的一天後會清掉）
+    const used = new Set((this.meta!.res ?? []).map((r) => r.fid).filter(Boolean));
+    const r = this.sql
+      .exec<{ id: string; name: string; mime: string; created_at: number }>(
+        `SELECT id, name, mime, created_at FROM resfiles WHERE drive_id IS NULL AND size >= ? ORDER BY created_at`,
+        DRIVE_MIN_BYTES,
+      )
+      .toArray()
+      .find((x) => used.has(x.id));
+    if (r && (!f || r.created_at < f.created_at))
+      return { table: 'resfiles', id: r.id, name: r.name, mime: r.mime, at: r.created_at };
+    if (!f) return null;
+    const a = this.acts.get(f.aid);
+    const title = f.aid === 'cert' ? '研習證明底圖' : a ? activityHeadline(a) : '';
+    return {
+      table: 'files',
+      id: f.id,
+      name: driveImageName(title, f.id, f.mime),
+      mime: f.mime,
+      at: f.created_at,
+    };
+  }
+
+  /**
+   * 在背景把檔案搬到硬碟、清掉硬碟上已刪除的檔案。一次只做幾個，busyAt 之前要留時間給計時器。
+   * 搬成功才清掉 Cloudflare 上的內容；任何一步失敗，檔案都還在原處，之後再試。
+   */
+  private async driveWork(busyAt: number): Promise<void> {
+    if (!this.meta || this.isDemo) return;
+    if (!this.nextMove() && !this.hasTrash()) return;
+    if (busyAt - Date.now() < 30_000) return this.scheduleAlarm(busyAt + 1000);
+    const token = await this.dir.driveTarget();
+    // 沒連接或暫停：等擁有者連接後（或每天一次）目錄會再叫
+    if (!token) return;
+    let moved = 0;
+    try {
+      for (const { id } of this.sql.exec<{ id: string }>(`SELECT id FROM drive_trash LIMIT 10`).toArray()) {
+        await deleteFile(this.env, token, id);
+        if (!this.meta) return;
+        this.sql.exec(`DELETE FROM drive_trash WHERE id = ?`, id);
+      }
+      let folder: string | null = null;
+      for (; moved < 4; moved++) {
+        const f = this.meta && this.nextMove();
+        if (!f || f.at + this.moveDelay > Date.now()) break;
+        folder ??= await this.driveFolder(token);
+        if (!folder) break;
+        await this.moveFile(f, token, folder);
+      }
+      this.driveFails = 0;
+    } catch (e) {
+      const code = e instanceof DriveError ? e.code : 'failed';
+      if (code === 'full') await this.dir.driveResult('full');
+      if (code === 'auth') await this.dir.driveToken(token);
+      console.warn('drive', code);
+      if (this.meta) await this.scheduleAlarm(Date.now() + driveBackoff(++this.driveFails));
+      return;
+    }
+    if (!this.meta) return;
+    if (moved) await this.dir.driveResult(null);
+    await this.dir.setUsage(this.meta.id, this.usage());
+    if (!this.meta) return;
+    const next = this.nextMove();
+    if (this.hasTrash()) await this.scheduleAlarm(Date.now() + 1000);
+    else if (next) await this.scheduleAlarm(Math.max(Date.now() + 1000, next.at + this.moveDelay));
+  }
+
+  /**
+   * 這個場次在硬碟的資料夾；沒有就建立。每次搬之前都確認還在：
+   * 丟進垃圾桶的資料夾仍然可以寫入，但 30 天後會連同新檔案一起消失。
+   */
+  private async driveFolder(token: string): Promise<string | null> {
+    const cur = this.meta!.drive;
+    if (cur && (await folderAlive(this.env, token, cur))) return this.meta ? cur : null;
+    const root = await this.dir.driveRoot();
+    if (!root || !this.meta) return null;
+    const id = await createFolder(this.env, token, driveFolderName(this.meta), root);
+    if (!this.meta) {
+      await this.dir.roomGone('', [id]);
+      return null;
+    }
+    this.meta.drive = id;
+    this.saveMeta();
+    return id;
+  }
+
+  private async moveFile(
+    f: { table: 'files' | 'resfiles'; id: string; name: string; mime: string },
+    token: string,
+    folder: string,
+  ): Promise<void> {
+    const data = this.sql
+      .exec<{ data: ArrayBuffer }>(
+        f.table === 'files'
+          ? `SELECT data FROM files WHERE id = ?`
+          : `SELECT data FROM resparts WHERE id = ? ORDER BY part`,
+        f.id,
+      )
+      .toArray()
+      .map((r) => r.data);
+    // 等資料夾時檔案剛好被刪掉
+    if (!data.length) return;
+    const drive = await uploadFile(this.env, token, {
+      folder,
+      name: f.name,
+      mime: f.mime,
+      data,
+    });
+    // 上傳時整場被刪掉：硬碟上那份也要刪
+    if (!this.meta) return this.dir.roomGone('', [drive]);
+    const still = this.sql.exec(`SELECT 1 FROM ${f.table} WHERE id = ?`, f.id).toArray().length;
+    if (!still) {
+      this.sql.exec(`INSERT OR IGNORE INTO drive_trash (id) VALUES (?)`, drive);
+      return;
+    }
+    this.ctx.storage.transactionSync(() => {
+      if (f.table === 'files')
+        this.sql.exec(`UPDATE files SET drive_id = ?, data = x'' WHERE id = ?`, drive, f.id);
+      else {
+        this.sql.exec(`UPDATE resfiles SET drive_id = ? WHERE id = ?`, drive, f.id);
+        this.sql.exec(`DELETE FROM resparts WHERE id = ?`, f.id);
+      }
+    });
+  }
+
   /* ---------- 圖片 ---------- */
 
   /**
@@ -895,6 +1129,10 @@ export class RoomDO extends DurableObject<Env> {
     role: Role,
     bytes: ArrayBuffer,
   ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+    if (!this.meta) return { ok: false, error: 'not_found' };
+    const space =
+      bytes.byteLength <= MAX_IMAGE_BYTES ? await this.roomFor(bytes.byteLength) : { drive: false };
+    if (!space) return { ok: false, error: 'limit' };
     if (!this.meta) return { ok: false, error: 'not_found' };
     // 研習證明底圖：只有講師能傳
     const certBg = aid === 'cert';
@@ -935,15 +1173,23 @@ export class RoomDO extends DurableObject<Env> {
       bytes,
       Date.now(),
     );
+    if (space.drive && bytes.byteLength >= DRIVE_MIN_BYTES)
+      await this.scheduleAlarm(Date.now() + this.moveDelay);
     return { ok: true, id };
   }
 
-  async getFile(id: string): Promise<{ mime: string; data: ArrayBuffer } | null> {
+  async getFile(
+    id: string,
+  ): Promise<({ mime: string } & ({ data: ArrayBuffer } | { drive: string })) | null> {
     if (!this.meta) return null;
     const r = this.sql
-      .exec<{ mime: string; data: ArrayBuffer }>(`SELECT mime, data FROM files WHERE id = ?`, id)
+      .exec<{ mime: string; data: ArrayBuffer; drive_id: string | null }>(
+        `SELECT mime, data, drive_id FROM files WHERE id = ?`,
+        id,
+      )
       .toArray()[0];
-    return r ? { mime: r.mime, data: r.data } : null;
+    if (!r) return null;
+    return r.drive_id ? { mime: r.mime, drive: r.drive_id } : { mime: r.mime, data: r.data };
   }
 
   /* ---------- 課程資料的檔案 ---------- */
@@ -955,6 +1201,9 @@ export class RoomDO extends DurableObject<Env> {
   ): Promise<{ ok: true; id: string; mime: string; size: number } | { ok: false; error: string }> {
     if (!this.meta) return { ok: false, error: 'not_found' };
     if (bytes.byteLength > MAX_RES_FILE_BYTES) return { ok: false, error: 'too_large' };
+    const space = await this.roomFor(bytes.byteLength);
+    if (!space) return { ok: false, error: 'limit' };
+    if (!this.meta) return { ok: false, error: 'not_found' };
     const fname = safeFileName(name);
     const mime = sniffDoc(new Uint8Array(bytes, 0, Math.min(16, bytes.byteLength)), fname);
     if (!mime) return { ok: false, error: 'bad_type' };
@@ -983,21 +1232,26 @@ export class RoomDO extends DurableObject<Env> {
       bytes.byteLength,
       Date.now(),
     );
+    if (space.drive && bytes.byteLength >= DRIVE_MIN_BYTES)
+      await this.scheduleAlarm(Date.now() + this.moveDelay);
     return { ok: true, id, mime, size: bytes.byteLength };
   }
 
   /** 下載課程資料的檔案：只給清單裡、學員看得到的（課後才給的要等研習結束） */
-  async getResFile(id: string): Promise<{ name: string; mime: string; data: Uint8Array } | null> {
+  async getResFile(
+    id: string,
+  ): Promise<({ name: string; mime: string } & ({ data: Uint8Array } | { drive: string })) | null> {
     if (!this.meta) return null;
     const r = (this.meta.res ?? []).find((x) => x.fid === id);
     if (!r || !this.resVisible(r, 'participant')) return null;
     const f = this.sql
-      .exec<{ name: string; mime: string; size: number }>(
-        `SELECT name, mime, size FROM resfiles WHERE id = ?`,
+      .exec<{ name: string; mime: string; size: number; drive_id: string | null }>(
+        `SELECT name, mime, size, drive_id FROM resfiles WHERE id = ?`,
         id,
       )
       .toArray()[0];
     if (!f) return null;
+    if (f.drive_id) return { name: f.name, mime: f.mime, drive: f.drive_id };
     const out = new Uint8Array(f.size);
     let at = 0;
     for (const p of this.sql.exec<{ data: ArrayBuffer }>(
@@ -1011,8 +1265,13 @@ export class RoomDO extends DurableObject<Env> {
   }
 
   private dropResFile(id: string) {
+    this.sql.exec(
+      `INSERT OR IGNORE INTO drive_trash (id) SELECT drive_id FROM resfiles WHERE id = ? AND drive_id IS NOT NULL`,
+      id,
+    );
     this.sql.exec(`DELETE FROM resparts WHERE id = ?`, id);
     this.sql.exec(`DELETE FROM resfiles WHERE id = ?`, id);
+    if (this.hasTrash()) void this.scheduleAlarm(Date.now() + 1000);
   }
 
   /** 學員看不看得到：現在給的馬上看得到；課後才給的等研習結束 */
@@ -1254,7 +1513,8 @@ export class RoomDO extends DurableObject<Env> {
     }
     const due = this.timerDue(now);
     if (due != null) next = Math.min(next, due);
-    if (next < Infinity) await this.ctx.storage.setAlarm(next);
+    if (next < Infinity) await this.scheduleAlarm(next);
+    await this.driveWork(next);
   }
 
   /* ================= 訊息處理 ================= */
@@ -1301,10 +1561,30 @@ export class RoomDO extends DurableObject<Env> {
       fail('closed', '研習已結束，要繼續請先按「重新開放」');
     if (!this.writeLimiter.allow(att.pid)) fail('rate_limited', '太快了，請稍等一下');
 
+    this.checkBudget(m);
     const res = this.handleOp(att, m);
     const ack: ServerMessage = res && res.t === 'ack' ? { ...res, op: m.op } : { t: 'ack', op: m.op };
     this.remember(att.pid + ':' + m.op, ack);
     this.send(ws, ack);
+  }
+
+  /** 會增加資料的操作：場次資料庫滿了就擋下（刪除與控制照常）；體驗場次另外算每天的總次數 */
+  private checkBudget(m: ClientOpMessage) {
+    const adds = m.t === 'submit' || m.t === 'board.op' || m.t === 'host.add';
+    if (adds && this.sql.databaseSize > roomLimits(this.isDemo).bytes) fail('limit', '這個場次的空間已滿');
+    if (!this.isDemo) return;
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.demoStop === day) fail('limit', '今天體驗的次數已滿，請明天再試');
+    this.demoOps += m.t === 'board.op' ? m.ops.length : 1;
+    if (this.demoOps < 20) return;
+    const n = this.demoOps;
+    this.demoOps = 0;
+    this.ctx.waitUntil(
+      this.dir.demoSpend(n).then(
+        (ok) => void (ok || (this.demoStop = day)),
+        () => {},
+      ),
+    );
   }
 
   private remember(key: string, ack: ServerMessage) {
@@ -1367,7 +1647,7 @@ export class RoomDO extends DurableObject<Env> {
           if (p.cert.bg && !this.fileIn('cert', p.cert.bg)) fail('not_found', '找不到證明底圖');
           // 換底圖或拿掉底圖：舊的圖檔刪掉
           const old = meta.cert?.bg;
-          if (old && old !== p.cert.bg) this.sql.exec(`DELETE FROM files WHERE aid = 'cert' AND id = ?`, old);
+          if (old && old !== p.cert.bg) this.dropFiles(`aid = 'cert' AND id = ?`, old);
           meta.cert = p.cert;
           this.audit(att, 'cert', p.cert.on ? 'on' : 'off');
         }
@@ -1439,7 +1719,7 @@ export class RoomDO extends DurableObject<Env> {
         this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
         this.sql.exec(`DELETE FROM board_objects WHERE aid = ?`, a.id);
-        this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
+        this.dropFiles(`aid = ?`, a.id);
         this.sql.exec(`DELETE FROM ratings WHERE aid = ?`, a.id);
         if (this.meta!.current === a.id) this.meta!.current = null;
         if (this.meta!.wall === a.id) this.meta!.wall = null;
@@ -1516,7 +1796,7 @@ export class RoomDO extends DurableObject<Env> {
           this.sql.exec(`DELETE FROM reactions WHERE aid = ?`, a.id);
           if (a.type === 'gallery') {
             this.sql.exec(`DELETE FROM ratings WHERE aid = ?`, a.id);
-            this.sql.exec(`DELETE FROM files WHERE aid = ?`, a.id);
+            this.dropFiles(`aid = ?`, a.id);
           }
           this.sql.exec(`DELETE FROM hidden_words WHERE aid = ?`, a.id);
           this.dropSpot(a.id);
@@ -2033,8 +2313,7 @@ export class RoomDO extends DurableObject<Env> {
   private dropGallery(a: ActRow, r: RespRow) {
     if (a.type !== 'gallery') return;
     const g = JSON.parse(r.payload) as { img?: string; thumb?: string };
-    if (g.img && g.thumb)
-      this.sql.exec(`DELETE FROM files WHERE aid = ? AND id IN (?, ?)`, a.id, g.img, g.thumb);
+    if (g.img && g.thumb) this.dropFiles(`aid = ? AND id IN (?, ?)`, a.id, g.img, g.thumb);
     this.sql.exec(`DELETE FROM ratings WHERE aid = ? AND target = ?`, a.id, r.id);
   }
 

@@ -3,6 +3,7 @@ import {
   AllowEntry,
   Cohost,
   DemoStatus,
+  StorageStatus,
   InviteInfo,
   InviteRes,
   Report,
@@ -90,6 +91,11 @@ export const exportXlsxUrl = (id: string) => `/api/sessions/${id}/export.xlsx${L
 export const getDemo = async () => DemoStatus.parse(await call('GET', '/api/admin/demo'));
 export const setDemo = async (patch: { enabled?: boolean; purge?: boolean }) =>
   DemoStatus.parse(await call('POST', '/api/admin/demo', patch));
+
+/* ---------- 儲存空間與 Google 雲端硬碟（擁有者） ---------- */
+export const getStorage = async () => StorageStatus.parse(await call('GET', '/api/admin/storage'));
+export const setStorage = async (patch: { on?: boolean; disconnect?: boolean }) =>
+  StorageStatus.parse(await call('POST', '/api/admin/storage', patch));
 
 /* ---------- 第 2 階段：議程範本、共同講師、報告 ---------- */
 export const listTemplates = async () => TemplateRow.array().parse(await call('GET', `/api/templates${LQ}`));
