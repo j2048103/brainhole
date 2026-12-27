@@ -477,7 +477,9 @@
                 </span>
                 <span class="chev ml-auto" aria-hidden="true">▾</span>
               </summary>
-              <div class="px-4 pb-4"><SessionPanel {room} {sid} {owner} {demo} {keyed} onstage={openStage} /></div>
+              <div class="px-4 pb-4">
+                <SessionPanel {room} {sid} {owner} {demo} {keyed} onstage={openStage} />
+              </div>
             </details>
           {/if}
         </div>

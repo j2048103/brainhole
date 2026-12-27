@@ -3,17 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>新手教學｜動動板安裝包</title>
-    <link rel="icon" href="app/public/favicon-kit.png" />
+    <title>新手教學｜腦洞安裝包</title>
+    <link rel="icon" href="app/public/favicon-32-kit.png" />
     <style>
       :root {
-        --board: #1d3f72;
-        --up: #2563c4;
-        --tint: #e8edf6;
-        --ink: #161d2a;
-        --soft: #4b5565;
-        --line: #cfd6e2;
-        --chalk: #f2c230;
+        --board: #9c3420;
+        --up: #bd432c;
+        --tint: #f1e9d8;
+        --ink: #26303a;
+        --soft: #665f53;
+        --line: #d9cbb0;
+        --chalk: #f2b63f;
       }
       * {
         box-sizing: border-box;
@@ -32,7 +32,7 @@
           'Noto Sans CJK TC',
           sans-serif;
         color: var(--ink);
-        background: #f4f5f8;
+        background: #f8f3e8;
       }
       main {
         width: min(820px, 100% - 32px);
@@ -156,19 +156,19 @@
   </head>
   <body>
     <main>
-      <h1>架一個你自己的動動板</h1>
+      <h1>架一個你自己的腦洞</h1>
       <p>不用會寫程式。準備好下面兩樣，大約 15 分鐘就能有自己的網站，網址、名字和樣子都由你決定。</p>
       <nav>
         <a href="#prepare">先準備</a><a href="#open">打開安裝精靈</a><a href="#steps">精靈會帶你做的事</a
-        ><a href="#google">Google 登入（選用）</a><a href="#update">更新到新版</a><a href="#faq">常見問題</a
-        ><a href="#remove">移除網站</a>
+        ><a href="#google">Google 登入和雲端硬碟（選用）</a><a href="#update">更新到新版</a
+        ><a href="#faq">常見問題</a><a href="#remove">移除網站</a>
       </nav>
 
       <h2 id="prepare">先準備</h2>
       <table>
         <tr>
           <th>一台電腦</th>
-          <td>Windows 10、11 或 Mac。只有安裝要用電腦，上課用平板和手機都可以。</td>
+          <td>Windows 10、11 或 Mac。只有安裝要用電腦，學員用手機就能參加。</td>
         </tr>
         <tr>
           <th>一個 Email</th>
@@ -209,7 +209,7 @@
 
       <h2 id="steps">精靈會帶你做的事</h2>
       <h3>1. 取名字、選顏色</h3>
-      <p>學生打開網頁會看到這個名字。圖示可以用內建的，也可以用自己的圖片或一兩個字。之後隨時能改。</p>
+      <p>學員打開網頁會看到這個名字。圖示可以用內建的，也可以用自己的圖片或一兩個字。之後隨時能改。</p>
       <figure>
         <img src="setup/img/look.webp" width="1200" height="800" loading="lazy" alt="取名字和選顏色的畫面" />
       </figure>
@@ -221,14 +221,14 @@
         >（允許）。
       </p>
       <h3>3. 決定網址</h3>
-      <p>網址像這樣：<b>https://my-class.wang-teacher.workers.dev</b>，兩段都由你取。</p>
+      <p>網址像這樣：<b>https://wang-lab.wang-teacher.workers.dev</b>，兩段都由你取。</p>
       <figure>
         <img src="setup/img/address.webp" width="1200" height="800" loading="lazy" alt="決定網址的畫面" />
       </figure>
       <h3>4. 等網站上線</h3>
       <p>大約 1 分鐘。新的網址有時要多等幾分鐘才打得開。</p>
-      <h3>5. 設定老師通行碼</h3>
-      <p>老師用通行碼登入開課。學生不需要它。請抄下來，精靈不會記住。</p>
+      <h3>5. 設定講師通行碼</h3>
+      <p>講師用通行碼登入開場次。學員不需要它，掃 QR Code 就能加入。請抄下來，精靈不會記住。</p>
       <figure>
         <img
           src="setup/img/done.webp"
@@ -237,23 +237,31 @@
           loading="lazy"
           alt="完成的畫面，有網址和 QR Code"
         />
-        <figcaption>完成。按「打開老師登入頁」就能上傳 PDF 開始上課。</figcaption>
+        <figcaption>完成。按「打開講師登入頁」就能建立第一個場次。</figcaption>
       </figure>
       <div class="note">
-        第一次在教室用之前，先拿一台學生平板連學校 Wi-Fi 打開網站看看。有些學校會擋新的網站，要請資訊組放行。
+        第一次正式用之前，先拿手機連現場的 Wi-Fi 打開網站看看。有些學校會擋新的網站，要請資訊組放行。
       </div>
 
       <h2 id="google">改用 Google 帳號登入（選用）</h2>
       <p>一個人用，通行碼就夠了。下面兩種情況才需要：</p>
       <ul>
-        <li>好幾位老師一起用，想要每個人只看得到自己的簡報。</li>
-        <li>想把上課結果自動存一份到自己的 Google 雲端硬碟。</li>
+        <li>好幾位講師一起用，想要每個人只看得到自己的場次。</li>
+        <li>想把學員照片和講義檔案存到自己的 Google 雲端硬碟。</li>
       </ul>
       <p>
         再雙擊一次「開始安裝」，選「改用 Google 帳號登入」。精靈會一頁一頁帶你在 Google 那邊設定，大約 10
-        分鐘。用通行碼時建立的簡報會留著，歸到你的帳號。
+        分鐘。用通行碼時建立的場次會留著，歸到你的帳號。
       </p>
-      <p>要連接雲端硬碟的話，設定好後用你的帳號登入網站，按「管理」，再按「連接 Google 雲端硬碟」。</p>
+      <h3 id="drive">把檔案存到 Google 雲端硬碟</h3>
+      <p>
+        平常照片和講義放在網站裡，免費空間共 5 GB，一般研習用不完。想放到自己的雲端硬碟，設定好 Google
+        登入後，用你的帳號登入網站，按「後台管理」，在「儲存空間」按<b class="key">連接 Google 雲端硬碟</b
+        >。學員和其他講師都不用另外設定。
+      </p>
+      <p>
+        檔案會放在你硬碟裡以網站名字命名的資料夾。請不要在硬碟裡刪除或搬走它們，不然網站上會看不到。網站只看得到自己放進去的檔案，看不到你硬碟裡的其他東西。
+      </p>
 
       <h2 id="update">更新到新版</h2>
       <ol>
@@ -261,7 +269,7 @@
         <li>雙擊新資料夾裡的「開始安裝」。</li>
         <li>精靈會自動找到原本的網站，按<b class="key">更新它</b>。</li>
       </ol>
-      <p>網址、名字、通行碼、簡報和上課紀錄都會保留。更新好後，舊的資料夾可以丟到資源回收筒。</p>
+      <p>網址、名字、通行碼、場次和學員作答都會保留。更新好後，舊的資料夾可以丟到資源回收筒。</p>
 
       <h2 id="faq">常見問題</h2>
       <details>
@@ -276,8 +284,8 @@
         <p>再雙擊一次「開始安裝」，會從上次的地方繼續。</p>
       </details>
       <details>
-        <summary>忘記老師通行碼</summary>
-        <p>再打開安裝精靈，按「換通行碼」設定一組新的。簡報和上課紀錄不會不見。</p>
+        <summary>忘記講師通行碼</summary>
+        <p>再打開安裝精靈，按「換通行碼」設定一組新的。場次和學員作答不會不見。</p>
       </details>
       <details>
         <summary>按了開始安裝，瀏覽器沒有打開</summary>
@@ -288,23 +296,34 @@
         <p>網站還在，不受影響。要改設定時，重新下載安裝包，打開後選「我以前裝過，只是換了電腦或資料夾」。</p>
       </details>
       <details>
-        <summary>iPad 主畫面的圖示沒有換成新的</summary>
-        <p>把主畫面上的圖示移除，再用 Safari 打開網站，重新「加入主畫面」。資料不會不見。</p>
+        <summary>手機主畫面的圖示沒有換成新的</summary>
+        <p>把主畫面上的圖示移除，再用瀏覽器打開網站，重新「加入主畫面」。資料不會不見。</p>
       </details>
       <details>
         <summary>出現看不懂的錯誤</summary>
         <p>按「複製訊息去問 AI 助理」，貼給 Claude 或 ChatGPT。訊息裡沒有你的密碼。</p>
       </details>
       <details>
-        <summary>可以把網站借給其他老師用嗎？</summary>
+        <summary>網頁最下面那行「使用開源專案腦洞製作」可以拿掉嗎？</summary>
+        <p>可以。打開安裝精靈，按「改名字、顏色、圖示、頁尾」，把它關掉，也可以改成你自己的字。</p>
+      </details>
+      <details>
+        <summary>可以改程式、拿去教別人或放在工作上用嗎？</summary>
         <p>
-          可以。用通行碼的話，知道通行碼的人會看到同一份簡報和上課紀錄，也能刪除。不想共用的話，請改用 Google
+          可以，程式是 MIT 授權。轉送或改作時，請保留資料夾裡的 LICENSE。原作者 Winnie
+          的頭像和標誌不在授權範圍，這個安裝包裡也沒有放。
+        </p>
+      </details>
+      <details>
+        <summary>可以把網站借給其他講師用嗎？</summary>
+        <p>
+          可以。用通行碼的話，知道通行碼的人會看到同樣的場次和作答，也能刪除。不想共用的話，請改用 Google
           登入，或讓對方用這個安裝包自己架一個。
         </p>
       </details>
 
       <h2 id="remove">移除網站</h2>
-      <div class="note">移除後，簡報、作答和上課紀錄都會刪掉，不能復原。要留的報告請先下載。</div>
+      <div class="note">移除後，場次、作答和上傳的檔案都會刪掉，不能復原。要留的報告請先下載。</div>
       <ol>
         <li>
           登入
@@ -315,7 +334,7 @@
         <li>把電腦上的安裝資料夾丟到資源回收筒。</li>
         <li>
           想一起清掉下載的工具：Windows 按 Win 鍵加 R，貼上 <b class="key">%LOCALAPPDATA%</b> 按確定，刪掉
-          moveboard-setup 資料夾。
+          brainhole-setup 資料夾。
         </li>
         <li>
           設定過 Google 登入的話，再到

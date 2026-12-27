@@ -1,30 +1,52 @@
 <p align="center">
-  <img src="apps/web/public/icon-192-v5.png" width="96" alt="腦洞 Brainhole 標誌">
+  <img src="apps/web/brand/default/public/icon-192-kit.png" width="96" alt="腦洞 Brainhole">
 </p>
 
 <h1 align="center">腦洞 Brainhole</h1>
 
 <p align="center">
-  大家的點子，一起開 —— 給研習講師用的即時互動教學工具<br>
-  <b>正式網站：<a href="https://irs.winnie.tw">irs.winnie.tw</a></b>　·　免登入體驗：<a href="https://irs.winnie.tw/demo">irs.winnie.tw/demo</a>　·　使用說明：<a href="https://irs.winnie.tw/help">irs.winnie.tw/help</a>
+  研習和上課用的即時互動網站，免費，可以架在你自己的 Cloudflare 帳號。<br>
+  先試試看：<a href="https://irs.winnie.tw/demo">免登入體驗</a>　·　<a href="https://irs.winnie.tw/help">使用說明</a>　·　<a href="#english">English</a>
 </p>
 
-> 🎈 **免登入體驗**：開 [irs.winnie.tw/demo](https://irs.winnie.tw/demo) 按「開始體驗」，就能以示範講師身分操作一場準備好的研習，
-> 再用手機掃投影畫面的 QR code 當學員。每位訪客資料各自獨立、24 小時後自動刪除；擁有者可在管理頁關閉這個入口。
+投票、文字雲、便利貼白板、測驗、分組、計時都在同一個網站。講師把畫面投影到大螢幕，30 到 100 位學員用手機掃一次 QR code 就加入，不用下載 App，也不用註冊。講師切換活動，學員的手機畫面跟著變，結果馬上出現在大螢幕上。
 
-> © 2026 Winnie Lab，保留一切權利。本倉庫公開僅供閱讀與評審，**不是開放原始碼**，詳見 [LICENSE](LICENSE)。
+| 講師控制台（電腦）                                             | 學員（手機）                                                        |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| ![講師控制台](apps/web/brand/default/public/help/console.webp) | ![學員手機作答](apps/web/brand/default/public/help/phone-poll.webp) |
 
-## 這是什麼
+## 下載安裝
 
-教師研習、工作坊上，講師常要同時開好幾個工具：投票一個、文字雲一個、白板又一個，
-學員要掃好幾次 QR、登入好幾次，時間都花在切換上。
+**[下載安裝包（ZIP）](https://github.com/j2048103/brainhole/releases/latest/download/brainhole-kit.zip)**
 
-**腦洞把這些整合成一個網站**：講師把畫面投影到大螢幕，30–100 位學員用手機掃一次 QR 就加入，
-不用下載 App、不用註冊。講師一鍵切換活動，學員手機畫面跟著變，結果即時出現在大螢幕上。
+1. 把 ZIP 解壓縮（一定要先解壓縮），放在不會誤刪的地方，例如「文件」。
+2. Windows 雙擊「開始安裝-Windows.bat」。Mac 打開「開始安裝-Mac.command」，第一次怎麼打開見「新手教學.html」。
+3. 瀏覽器會出現中文的安裝精靈，照著畫面做，大約 15 分鐘。
 
-| 講師控制台（電腦）                               | 學員（手機）                                          |
-| ------------------------------------------------ | ----------------------------------------------------- |
-| ![講師控制台](apps/web/public/help/console.webp) | ![學員手機作答](apps/web/public/help/phone-poll.webp) |
+不用會寫程式。第一次使用，請先打開資料夾裡的「新手教學.html」，每一步都有說明。請下載上面的安裝包，不要用 GitHub 的「Code → Download ZIP」，那是給開發者的原始碼。
+
+![安裝精靈](kit/setup/img/look.webp)
+
+### 要準備什麼
+
+- 一台 Windows 10、11 或 Mac 電腦，和網路。安裝時會自動下載約 250 MB 的工具，請不要用手機流量。
+- 一個 Email，用來註冊 Cloudflare。免費方案就夠用，不用填信用卡，也不用自己買網址。
+
+名字、顏色、圖示和頁尾都能在精靈裡改。講師用通行碼登入；好幾位講師要各自管理場次，或想把照片和講義存到自己的 Google 雲端硬碟，再照精靈的步驟改用 Google 登入。
+
+安裝流程每次改版都會自動從頭測到尾，但還沒有在各種 Windows 和 Mac 電腦上實際裝過，遇到問題歡迎[回報](https://github.com/j2048103/brainhole/issues)。
+
+### 請 AI 助理幫忙
+
+解壓縮後，用 Claude Code 或 Codex 打開那個資料夾，輸入「請幫我安裝這個網站」。
+
+### 更新到新版
+
+重新下載安裝包，解壓縮後雙擊裡面的「開始安裝」，會自動找到原本的網站。網址、名字、場次和學員作答都會保留。
+
+### 資料放在哪裡
+
+都在你自己的 Cloudflare 帳號（有連接的話，照片和檔案在你的 Google 雲端硬碟），不會傳給作者。通行碼和密鑰只存在 Cloudflare，不會寫進電腦的檔案。要分享給別人，請給這個頁面的網址，不要給安裝過的資料夾。
 
 ## 功能
 
@@ -44,11 +66,11 @@
 
 **體驗入口**：不用登入就能用示範講師身分試一整場；每位訪客資料獨立、24 小時自動刪除、有次數上限，擁有者在管理頁一鍵開關。
 
-| 大螢幕：投票結果                                   | 大螢幕：便利貼白板                                       |
-| -------------------------------------------------- | -------------------------------------------------------- |
-| ![投票結果](apps/web/public/help/stage-poll.webp)  | ![便利貼白板](apps/web/public/help/act-board.webp)       |
-| **大螢幕：文字雲**                                 | **倒數計時的不同樣式**                                   |
-| ![文字雲](apps/web/public/help/act-wordcloud.webp) | ![倒數樣式](apps/web/public/help/tool-timer-styles.webp) |
+| 大螢幕：投票結果                                                 | 大螢幕：便利貼白板                                                     |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| ![投票結果](apps/web/brand/default/public/help/stage-poll.webp)  | ![便利貼白板](apps/web/brand/default/public/help/act-board.webp)       |
+| **大螢幕：文字雲**                                               | **倒數計時的不同樣式**                                                 |
+| ![文字雲](apps/web/brand/default/public/help/act-wordcloud.webp) | ![倒數樣式](apps/web/brand/default/public/help/tool-timer-styles.webp) |
 
 ## 設計重點
 
@@ -57,7 +79,25 @@
 - **教室網路慢也能用**：學員手機下載的程式控制在 150 KB（gzip）以內，CI 每次自動檢查；不載入網路字型。
 - **可安裝成 App（PWA）**：加到主畫面就像 App，改版時會提示更新。
 - **無障礙**：以 axe 自動檢查 40 個畫面（淺色、深色）0 項問題；尊重「減少動態效果」設定。
-- **資料安全**：所有權限都在伺服器端判斷；講師用 Google 登入並經白名單核准；講師可匯出或刪除自己的全部資料。
+- **資料安全**：所有權限都在伺服器端判斷；講師用通行碼或 Google 帳號登入；講師可匯出或刪除自己的全部資料。
+
+## 授權
+
+程式以 [MIT 授權](LICENSE)釋出，可以免費使用、修改、分享，請保留授權聲明。軟體依現狀提供，不附任何保證。用到的其他程式見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+**例外**：[`apps/web/brand/winnie/`](apps/web/brand/winnie/LICENSE) 裡 Winnie 的頭像、標誌影片、圖示、名稱和頁尾文字保留一切權利，請不要用在你的網站。安裝包和預設建置都不含這些內容。
+
+<a id="english"></a>
+
+## English
+
+Brainhole is a free live-interaction site for workshops and classrooms: polls, word clouds, sticky-note boards, quizzes, groups and timers. Participants join by scanning a QR code. Every screen can switch between Chinese and English.
+
+Self-hosting runs on Cloudflare's free plan. Download the [installer](https://github.com/j2048103/brainhole/releases/latest/download/brainhole-kit.zip), unzip it and double-click the start file; the setup wizard itself is in Traditional Chinese. The code is MIT licensed, except for the artwork and names in `apps/web/brand/winnie/`.
+
+---
+
+以下給想看或想改程式的人。
 
 ## 開發方式：Winnie 與 AI（Claude）協作
 
@@ -85,8 +125,6 @@
 | 2026-11-28 | 研習工具（提問牆、分組、計時、證明、作品牆、報告匯出）；真人實測後修正 4 輪                     |
 | 2026-12    | 深色模式、五種視覺化倒數、我的場次、舊 iPhone 相容、課程資料與課後複習頁                        |
 | 2026-12-19 | 競賽公開準備、五項優化、冷門功能全面檢查、講師端與使用說明全部可切換英文                        |
-
-著作權屬於 Winnie Lab，AI 協作不影響本作品「保留一切權利」的聲明（見 [LICENSE](LICENSE)）。
 
 ## 技術架構
 
@@ -118,6 +156,9 @@
 apps/web          前端（講師控制台、舞台、學員畫面共用一個應用，用路徑區分）
 apps/edge         Worker（API、閘道）與 RoomDO（場次房間）
 packages/shared   訊息協定、加入碼、型別與驗證（前後端共用）
+apps/web/brand    兩套外觀：default（分享版，中性）、winnie（irs.winnie.tw 專用，不在 MIT 範圍）
+kit               安裝精靈、新手教學、給 AI 助理的說明
+tools/kit         打包安裝包、自動測試安裝流程、重拍說明截圖
 tools/bots        壓測機器人
 ```
 
@@ -144,7 +185,17 @@ pnpm bots --url http://127.0.0.1:8787 --n 50   # 對已啟動的本機站壓測�
 
 報告存在 `reports/`。
 
-## 部署（Cloudflare）
+```bash
+node tools/kit/build.mjs --zip         # 打包安裝包 → out/
+node tools/kit/test.mjs                # 用真的瀏覽器走一遍安裝精靈（假的 Cloudflare 帳號、真的網站）
+node tools/kit/help-shots.mjs          # 介面改了之後，重拍分享版的說明截圖
+```
+
+前端預設建置成分享版的外觀；要看 irs.winnie.tw 的外觀，在指令前加 `BRAND=winnie`。
+
+## 維護 irs.winnie.tw 的部署設定
+
+自己架站請用上面的安裝包，不需要看這一段。
 
 一次性設定（都填在 GitHub 倉庫 Settings → Secrets and variables → Actions）：
 
@@ -168,11 +219,11 @@ pnpm bots --url http://127.0.0.1:8787 --n 50   # 對已啟動的本機站壓測�
 沿用登入的用戶端與回呼網址（`/api/auth/callback`），不需要新的密鑰。權限只用 `drive.file`，網站只看得到自己建立的檔案。
 體驗入口的檔案與 64 KB 以下的小圖留在 Cloudflare。
 
-之後：合併到 `main` 會自動上傳預覽版本；確認沒問題再手動發布 `production`。
+部署時一定要用 `BRAND=winnie` 建置前端（`deploy.yml` 已設定），否則會變成分享版的外觀。合併到 `main` 會自動上傳預覽版本；確認沒問題再手動發布 `production`。
 
 ## PWA 規則（每次改版都要遵守）
 
-- 換圖示一律用新檔名（`icon-192-v2.png`…），同步改 `index.html`、`manifest.webmanifest`、`public/sw.js`。
+- 換圖示一律用新檔名（`icon-192-v6.png`…），改 `apps/web/brand/<外觀>/site.json` 的檔名後綴，其他地方會自動跟著換。
 - 每次部署把 `public/sw.js` 的 `CACHE_NAME` 版本號 +1。
 - iPhone／iPad 主畫面圖示不會自動更新，需移除後重新「加入主畫面」。
 

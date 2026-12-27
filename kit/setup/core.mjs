@@ -132,7 +132,10 @@ export function setLook(b) {
       return [k, buf];
     });
     // 每次換圖都用新檔名，手機才會更新
-    icon = createHash('sha256').update(files.find(([k]) => k === 'icon-512')[1]).digest('hex').slice(0, 10);
+    icon = createHash('sha256')
+      .update(files.find(([k]) => k === 'icon-512')[1])
+      .digest('hex')
+      .slice(0, 10);
     mkdirSync(join(MINE, 'icons'), { recursive: true });
     for (const [k, buf] of files) writeFileSync(join(MINE, 'icons', `${k}-${icon}.png`), buf);
   }
@@ -206,7 +209,15 @@ export function render(s = settings, out = BUILT) {
   fillDir(pub, site, '-' + Date.now());
   writeFileSync(
     join(out, 'wrangler.json'),
-    JSON.stringify({ ...KIT.wrangler, name: s.worker || 'my-class', vars: { KIT: 'brainhole', KIT_NAME: s.name, DEMO_DEFAULT: 'off' } }, null, 2),
+    JSON.stringify(
+      {
+        ...KIT.wrangler,
+        name: s.worker || 'my-class',
+        vars: { KIT: 'brainhole', KIT_NAME: s.name, DEMO_DEFAULT: 'off' },
+      },
+      null,
+      2,
+    ),
   );
   return out;
 }
@@ -451,7 +462,7 @@ export async function setKey(key) {
 
 /* ---------- Google 登入 ---------- */
 
-export const backUrls = () => ['auth', 'drive'].map((k) => `${settings.siteUrl}/api/${k}/callback`);
+export const backUrl = () => `${settings.siteUrl}/api/auth/callback`;
 export async function setGoogle({ file, email }) {
   let web;
   try {
@@ -461,10 +472,9 @@ export async function setGoogle({ file, email }) {
   }
   if (!web?.client_id || !web.client_secret)
     throw new Stop('這個用戶端的類型不是「網頁應用程式」。請回到上一步重新建立一個。');
-  const missing = backUrls().filter((u) => !web.redirect_uris?.includes(u));
-  if (missing.length)
+  if (!web.redirect_uris?.includes(backUrl()))
     throw new Stop(
-      `Google 那邊的「已授權的重新導向 URI」少了：${missing.join(' 和 ')}。請補上、儲存，再重新下載一次檔案。`,
+      `Google 那邊的「已授權的重新導向 URI」少了：${backUrl()}。請補上、儲存，再重新下載一次檔案。`,
     );
   email = text(email, 200).toLowerCase();
   if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email)) throw new Stop('Gmail 的格式不對，請再看一次。');
@@ -474,7 +484,7 @@ export async function setGoogle({ file, email }) {
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code: 'check',
-      redirect_uri: backUrls()[0],
+      redirect_uri: backUrl(),
       client_id: web.client_id,
       client_secret: web.client_secret,
     }),
@@ -576,6 +586,6 @@ export const status = () => ({
   built: KIT.built,
   update: !!settings.siteUrl && settings.deployed !== KIT.built,
   old: findOld(),
-  back: settings.siteUrl ? backUrls() : [],
+  back: settings.siteUrl ? backUrl() : '',
   folder: ROOT,
 });

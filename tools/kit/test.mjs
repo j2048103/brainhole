@@ -186,6 +186,42 @@ async function newPage(o = {}) {
 const p = await newPage();
 p.setDefaultTimeout(15_000);
 const shot = async (name, pg = p) => SHOTS && pg.screenshot({ path: join(SHOTS, name + '.png') });
+/** 新手教學用的截圖：測試用的怪名字和本機網址先換成一般的樣子，拍完換回來 */
+const guide = async (name) => {
+  if (!SHOTS) return;
+  await p.evaluate(() => {
+    const nice = 'https://wang-lab.wang-teacher.workers.dev';
+    const fix = (t) => t.replace('<b>', '').replace(/http:\/\/127\.0\.0\.1:\d+/, nice);
+    const undo = (window.undo = []);
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const old = n.data;
+      if (fix(old) === old) continue;
+      n.data = fix(old);
+      undo.push(() => (n.data = old));
+    }
+    for (const i of document.querySelectorAll('input')) {
+      const old = i.value;
+      if (i.type === 'file' || fix(old) === old) continue;
+      i.value = fix(old);
+      undo.push(() => (i.value = old));
+    }
+    for (const e of document.querySelectorAll('.err')) {
+      e.style.display = 'none';
+      undo.push(() => (e.style.display = ''));
+    }
+    const qr = document.querySelector('.qr');
+    if (qr) {
+      const q = window.qrcode(0, 'M');
+      q.addData(nice);
+      q.make();
+      qr.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    }
+    document.activeElement?.blur();
+  });
+  await shot(name);
+  await p.evaluate(() => window.undo.forEach((f) => f()));
+};
 const click = (name, pg = p) => pg.getByRole('button', { name }).first().click();
 const h1 = (t, timeout = 15_000) => p.locator('h1', { hasText: t }).waitFor({ timeout });
 /** 用通行碼登入，回傳場次數 */
@@ -200,12 +236,12 @@ const login = async (key) => {
 try {
   await p.goto(await openWizard(KIT));
   await h1('架一個你自己的腦洞');
-  await shot('start');
+  await guide('start');
   await click('開始');
   await p.getByLabel('網站的名字').fill('王老師的研習<b>');
   await p.getByLabel('英文名字').fill('Wang Lab');
   await click('墨水藍');
-  await shot('look');
+  await guide('look');
   await p.getByText('網頁最下面放自己的標籤').click();
   await p.getByLabel('要放').check();
   await p.getByLabel('標籤文字').fill('王老師的教學實驗室');
@@ -224,7 +260,7 @@ try {
   await p.locator('.err', { hasText: '已經有人用了' }).waitFor();
   check('網址被用走時請使用者換一個', true);
   await p.getByLabel('你的英文名字或學校簡稱').fill('wang-teacher');
-  await shot('address');
+  await guide('address');
   await click('用這個網址');
   await h1('設定講師通行碼', 60_000);
   const c = cloud.scripts['wang-lab'];
@@ -232,7 +268,7 @@ try {
   await p.locator('input.key').fill('test-pass-1234');
   await click('抄好了，用這組');
   await h1('完成，可以開場了', 60_000);
-  await shot('done');
+  await guide('done');
 
   // 網站本身
   const home = await newPage();
@@ -327,7 +363,7 @@ try {
   await click('其他設定');
   await click('改用 Google 帳號登入');
   for (let i = 0; i < 3; i++) await click('做好了，下一頁');
-  const uris = ['auth', 'drive'].map((k) => `${SITE}/api/${k}/callback`);
+  const uris = [`${SITE}/api/auth/callback`];
   const json = (redirect_uris) => ({
     name: 'client_secret.json',
     mimeType: 'application/json',
@@ -337,7 +373,7 @@ try {
       }),
     ),
   });
-  await p.locator('input[type=file]').setInputFiles(json([uris[0]]));
+  await p.locator('input[type=file]').setInputFiles(json(['https://example.com/x']));
   await p.getByLabel('你的 Gmail').fill('wang@example.com');
   await click('改用 Google 登入');
   await p.locator('.err', { hasText: '少了' }).waitFor();

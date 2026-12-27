@@ -1,6 +1,6 @@
 # 給 AI 助理的說明
 
-這個資料夾是「腦洞」的安裝包：上課用的互動簡報網站，架在使用者自己的 Cloudflare 帳號。使用者多半是不會寫程式的老師。請全程用繁體中文、白話，一次只請他做一件事，並說明做完會看到什麼。
+這個資料夾是「腦洞」的安裝包：研習和上課用的即時互動網站（投票、文字雲、便利貼白板、測驗等），架在使用者自己的 Cloudflare 帳號。使用者多半是不會寫程式的老師或講師。請全程用繁體中文、白話，一次只請他做一件事，並說明做完會看到什麼。
 
 ## 使用者說「幫我安裝」時
 
@@ -25,8 +25,10 @@
 
 ## 運作方式
 
-- `app/`：已經建置好的網站範本，裡面的 `{{NAME}}` 等位置由精靈填入。`app/worker/index.js` 是 Cloudflare Worker，資料都存在三個 Durable Object（`RoomDO`、`DeckDO`、`DirectoryDO`）內建的 SQLite。
+- `app/`：已經建置好的網站範本，裡面的 `{{NAME}}` 等位置由精靈填入。`app/worker/index.js` 是 Cloudflare Worker，資料都存在兩個 Durable Object（`RoomDO` 每個場次一個、`DirectoryDO` 整站一個）內建的 SQLite。
 - `my-site/settings.json`：使用者的設定。`my-site/site/` 每次上線都從 `app/` 重新產生，改了會被蓋掉。
-- 機密只存在 Cloudflare：`TEACHER_KEY`（通行碼），或 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`ADMIN_EMAILS`（三個都有就改用 Google 登入，通行碼失效）。
-- 工具放在 `%LOCALAPPDATA%\moveboard-setup`（Windows）或 `~/Library/Application Support/moveboard-setup`（Mac）。
+- 機密只存在 Cloudflare：`TEACHER_KEY`（通行碼），或 `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET`、`OWNER_EMAILS`（三個都有就改用 Google 登入，通行碼失效）。
+- 工具放在 `%LOCALAPPDATA%\brainhole-setup`（Windows）或 `~/Library/Application Support/brainhole-setup`（Mac）。
 - 本機看網站：先 `node setup/setup.mjs render`，再到 `my-site/site` 用 wrangler 執行 `dev`。
+- 雲端硬碟（選用）：只有 Google 登入的網站可以連。擁有者在網站的「後台管理」→「儲存空間」連接，授權存在 `DirectoryDO`，不用再設定密鑰。連不上時，先確認 Google 後台啟用了 Google Drive API，而且 OAuth 已經「發布應用程式」。
+- 要改網站功能的話，這裡只有建置好的檔案。原始碼在 https://github.com/j2048103/brainhole 。
