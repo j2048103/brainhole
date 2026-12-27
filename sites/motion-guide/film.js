@@ -163,7 +163,7 @@ const FILM = [
           T(c, 0, 0, 150, C.ink, { al: 'center', w: 900 }),
         );
       });
-      at(cx, cy + pick(342, 360), pick(1, 0.8) * seg(t, 3.3, 0.5, back), () => {
+      at(cx, cy + pick(342, 360), (FX.cover ? 0 : pick(1, 0.8)) * seg(t, 3.3, 0.5, back), () => {
         rr(-300, -38, 600, 76, 38, C.ink);
         T('兩分多鐘，看懂怎麼用', 0, 0, 42, C.yel, { al: 'center', w: 900 });
       });

@@ -325,7 +325,9 @@
     }
     if (dirty && stageSeen) {
       ctx.setTransform(film.width / (tall ? 900 : 1600), 0, 0, film.height / (tall ? 1350 : 900), 0, 0);
+      FX.cover = !started;
       renderFilm(ctx, time, tall);
+      FX.cover = false;
       ui();
       dirty = false;
     }

@@ -24,7 +24,7 @@ const NOTES = ['#fff07a', '#ffb98a', '#b9e4a6', '#a9dcf8', '#f7b7d2', '#cdbdf0']
 const FONT = '"Guide TC","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif';
 
 let g = null; // 目前的畫布
-const FX = { full: true }; // 動態效果：完整／減少
+const FX = { full: true, cover: false }; // full 動態效果：完整／減少；cover 封面（片名下的字換成播放按鈕）
 
 /* ---------- 時間 ---------- */
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
