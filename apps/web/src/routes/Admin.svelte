@@ -8,6 +8,7 @@
   import Card from '../lib/ui/Card.svelte';
   import Field from '../lib/ui/Field.svelte';
   import Confirm from '../lib/ui/Confirm.svelte';
+  import StorageCard from './host/StorageCard.svelte';
   import * as api from '../lib/api';
   import { router } from '../lib/router.svelte';
   import { t } from '../lib/strings';
@@ -60,10 +61,12 @@
 </script>
 
 <main class="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 px-4 py-6">
-  <header class="toolbar flex items-center justify-between gap-3">
+  <header class="toolbar flex flex-wrap items-center justify-between gap-3">
     <Brand size={52} />
     <span class="flex items-center gap-2"
-      ><LangSwitch /><Button variant="ghost" onclick={() => router.go('/host')}>{t.back}</Button></span
+      ><LangSwitch /><Button variant="ghost" class="whitespace-nowrap" onclick={() => router.go('/host')}
+        >{t.back}</Button
+      ></span
     >
   </header>
   <div class="flex flex-wrap items-center justify-between gap-3">
@@ -96,6 +99,7 @@
           </div>
         </div>
       </Card>
+      <StorageCard />
       <h2 class="m-0">{keyed ? t.admin.keyTitle : t.admin.title}</h2>
     {/if}
     {#if keyed}

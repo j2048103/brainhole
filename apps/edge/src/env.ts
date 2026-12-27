@@ -23,4 +23,8 @@ export interface Env {
   DEV_LOGIN?: string;
   /** 壓測專用金鑰：部署流程從 CLOUDFLARE_API_TOKEN 推導，沒設定時壓測登入關閉 */
   LOADTEST_KEY?: string;
+  /** 分享版：安裝時取的網站名字（安裝精靈填的） */
+  KIT_NAME?: string;
+  /** 只在本機測試（DEV_LOGIN=1）有效：假的 Google 伺服器網址 */
+  GOOGLE_MOCK?: string;
 }

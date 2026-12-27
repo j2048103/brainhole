@@ -193,6 +193,46 @@ export const tHost = {
       '這個網站用通行碼登入，知道通行碼的人都共用同一份場次。要換通行碼，或改成每位講師用自己的 Google 帳號登入，請在電腦上打開安裝精靈。',
     guide: '📘 開發與操作說明',
   },
+  storage: {
+    title: '儲存空間',
+    site: '網站空間（Cloudflare）',
+    siteHint:
+      '場次、作答與還沒搬走的檔案。每天更新一次，上傳檔案時也會更新。快滿時會先停止上傳檔案，作答不受影響。',
+    drive: '你的 Google 雲端硬碟',
+    intro:
+      '連接你的 Google 雲端硬碟後，照片、簡報、講義等檔案會自動搬過去，網站空間就不容易滿。講師和學員照常使用，不用另外授權。',
+    connect: '連接 Google 雲端硬碟',
+    reconnect: '重新連接',
+    privacy: '網站只看得到自己放進去的檔案，看不到你硬碟裡的其他東西。體驗入口的檔案不會放進你的硬碟。',
+    notConfigured: '這個網站還沒設定 Google 登入，所以不能連接雲端硬碟。檔案會照常存在網站空間。',
+    connected: (email: string, files: number, size: string) =>
+      `已連接 ${email}，已搬 ${files} 個檔案（${size}）。`,
+    toggle: '把上傳的檔案搬到雲端硬碟',
+    toggleHint: '上傳約 2 分鐘後在背景搬。關閉後新檔案留在網站，已搬的照常讀取。',
+    keep: '請不要刪除或搬走資料夾裡的檔案，不然網站上就看不到了。要刪除檔案，請在腦洞裡刪。',
+    openFolder: '打開硬碟資料夾',
+    disconnect: '中斷連接',
+    disconnectConfirm: (files: number) =>
+      files
+        ? `有 ${files} 個檔案已經在你的硬碟，中斷後網站會讀不到，用同一個 Google 帳號重新連接就會恢復。只是不想再搬新檔案，請改用上面的開關。`
+        : '之後的檔案會存在網站空間。',
+    lost: (email: string, files: number) =>
+      `有 ${files} 個檔案在 ${email} 的硬碟，現在讀不到。用同一個帳號重新連接就會恢復。`,
+    failed: '讀不到儲存空間資訊，請重新整理再試一次。',
+    errors: {
+      revoked: 'Google 的授權失效了，請重新連接。在那之前，已搬走的檔案暫時讀不到，新檔案會先存在網站。',
+      full: '你的 Google 雲端硬碟滿了，新檔案會先存在網站。清出空間後會自動繼續搬。',
+    } as Record<string, string>,
+    results: {
+      ok: '已連接 Google 雲端硬碟，原有的檔案會陸續搬過去。',
+      cancel: '你取消了連接，沒有任何變更。',
+      scope:
+        '沒有勾選雲端硬碟的權限。請再按一次連接，在 Google 的畫面勾選「查看、編輯、建立及刪除…」那一項。',
+      other: '網站的檔案還在原本連接的 Google 帳號，請用同一個帳號連接。',
+      api: 'Google 後台還沒啟用「Google Drive API」。啟用後等幾分鐘，再按一次連接。',
+      failed: '沒有連接成功，請再試一次。',
+    } as Record<string, string>,
+  },
   guide: {
     title: '腦洞的開發與上線',
     back: '← 回後台管理',

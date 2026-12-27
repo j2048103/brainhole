@@ -248,6 +248,51 @@ export const enHost = {
     badEmail: 'Invalid email',
     guide: '📘 Development & operations guide',
   },
+  storage: {
+    title: 'Storage',
+    site: 'Site storage (Cloudflare)',
+    siteHint:
+      'Sessions, responses and files that haven’t been moved yet. Updated daily and on each upload. When it’s nearly full, file uploads stop first; responses keep working.',
+    drive: 'Your Google Drive',
+    intro:
+      'Connect your Google Drive and photos, slides and handouts are moved there automatically, so site storage doesn’t fill up. Hosts and participants don’t need to do anything.',
+    connect: 'Connect Google Drive',
+    reconnect: 'Reconnect',
+    privacy:
+      'The site can only see files it created, nothing else in your Drive. Files from the demo are never stored in your Drive.',
+    notConfigured:
+      'Google sign-in isn’t set up on this site, so Drive can’t be connected. Files are kept in site storage as usual.',
+    connected: (email: string, files: number, size: string) =>
+      `Connected to ${email}. Files moved: ${files} (${size}).`,
+    toggle: 'Move uploaded files to Drive',
+    toggleHint:
+      'Moved in the background about 2 minutes after upload. When off, new files stay on the site and moved files still open.',
+    keep: 'Don’t delete or move files in that folder, or they’ll disappear from the site. Delete them in Brainhole instead.',
+    openFolder: 'Open Drive folder',
+    disconnect: 'Disconnect',
+    disconnectConfirm: (files: number) =>
+      files
+        ? `Files already in your Drive: ${files}. The site can’t open them after you disconnect, until you reconnect the same Google account. To only stop moving new files, use the switch above.`
+        : 'New files will be kept in site storage.',
+    lost: (email: string, files: number) =>
+      `Files in ${email}’s Drive that can’t be opened right now: ${files}. Reconnect the same account to restore them.`,
+    failed: 'Couldn’t load storage information. Please refresh and try again.',
+    errors: {
+      revoked:
+        'Google access has expired. Please reconnect. Until then, moved files can’t be opened and new files stay on the site.',
+      full: 'Your Google Drive is full, so new files stay on the site. Moving resumes once you free up space.',
+    } as Record<string, string>,
+    results: {
+      ok: 'Google Drive connected. Existing files will be moved over time.',
+      cancel: 'You cancelled. Nothing was changed.',
+      scope:
+        'Drive permission wasn’t ticked. Connect again and tick the “See, edit, create, and delete…” box on Google’s screen.',
+      other:
+        'The site’s files are still in the Google account connected before. Please connect that account.',
+      api: 'The Google Drive API isn’t enabled in Google Cloud. Enable it, wait a few minutes, then connect again.',
+      failed: 'Couldn’t connect. Please try again.',
+    } as Record<string, string>,
+  },
   guide: {
     title: 'How Brainhole is built and deployed',
     back: '← Back to Admin',

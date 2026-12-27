@@ -104,6 +104,7 @@ const base = {
     nameRequired: '請輸入姓名',
     ended: '這個場次已結束',
     locked: '講師已暫停接受新學員',
+    full: '這個場次的人數已滿',
     joining: '加入中…',
     failed: '加入失敗，請再試一次',
     teacherLink: '我是講師',

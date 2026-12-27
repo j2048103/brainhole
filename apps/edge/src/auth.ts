@@ -6,6 +6,7 @@
  * 所以頁面不必載入 Google 的程式，內容安全政策維持只允許自己的網域。
  */
 import type { Env } from './env';
+import { DRIVE_SCOPE, consentUrl, exchangeCode } from './drive';
 import { randomId, sign, verify } from './token';
 
 export const SESSION_COOKIE = 'irs_s';
@@ -163,6 +164,44 @@ export async function finishLogin(
       name: String(claims.name ?? claims.email).slice(0, 60),
     },
   };
+}
+
+/**
+ * 擁有者連接 Google 雲端硬碟：和登入共用同一個回呼網址（/api/auth/callback），
+ * 所以 Google 後台不必再多填一個網址；用簽章過的 state cookie 分辨是哪一種。
+ */
+export async function startDrive(req: Request, env: Env, email: string): Promise<Response> {
+  const state = randomId(16);
+  const signed = await sign({ s: state, drive: email, exp: Date.now() + 10 * 60 * 1000 }, env.TOKEN_SECRET);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: consentUrl(env, redirectUri(req), state, email),
+      'set-cookie': cookie(STATE_COOKIE, signed, 600, isSecure(req)),
+    },
+  });
+}
+
+/** 這次回呼是連接硬碟嗎？是的話回傳發起的擁有者 Email */
+export async function driveCallback(req: Request, env: Env): Promise<string | null> {
+  const c = getCookie(req, STATE_COOKIE);
+  const st = c ? await verify<{ s: string; drive?: string; exp: number }>(c, env.TOKEN_SECRET) : null;
+  return st?.drive && st.s === new URL(req.url).searchParams.get('state') ? st.drive : null;
+}
+
+export async function finishDrive(
+  req: Request,
+  env: Env,
+): Promise<{ ok: true; refresh: string; access: string; email: string } | { ok: false; reason: string }> {
+  const code = new URL(req.url).searchParams.get('code');
+  if (!code) return { ok: false, reason: 'cancel' };
+  const t = await exchangeCode(env, code, redirectUri(req)).catch(() => null);
+  if (!t) return { ok: false, reason: 'failed' };
+  // Google 的同意畫面可以只勾一部分：沒勾硬碟就不能用
+  if (!(t.scope ?? '').split(' ').includes(DRIVE_SCOPE)) return { ok: false, reason: 'scope' };
+  const email = t.id_token ? decodeJwtPayload(t.id_token)?.email : null;
+  if (!t.refresh_token || typeof email !== 'string') return { ok: false, reason: 'failed' };
+  return { ok: true, refresh: t.refresh_token, access: t.access_token, email: email.toLowerCase() };
 }
 
 export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
