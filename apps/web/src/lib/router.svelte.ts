@@ -15,6 +15,7 @@ export type Route =
   | { name: 'help' }
   | { name: 'quickstart' }
   | { name: 'demo' }
+  | { name: 'privacy' }
   | { name: 'notfound' };
 
 export function match(path: string): Route {
@@ -25,6 +26,7 @@ export function match(path: string): Route {
   if (p === '/help') return { name: 'help' };
   if (p === '/help/start') return { name: 'quickstart' };
   if (p === '/host') return { name: 'dashboard' };
+  if (p === '/privacy') return { name: 'privacy' };
   if (p === '/demo') return { name: 'demo' };
   if (p === '/admin') return { name: 'admin' };
   if (p === '/admin/guide') return { name: 'guide' };

@@ -213,7 +213,7 @@ node tools/kit/help-shots.mjs          # 介面改了之後，重拍分享版的
 沒有連接時，照片與課程檔案存在 Cloudflare（免費方案整個帳號共 5 GB）。連接後會在背景搬到擁有者的硬碟，講師和學員不必授權：
 
 1. 在同一個 Google Cloud 專案啟用 [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)。
-2. OAuth 的發布狀態改成「實際運作中」（In production）。停在「測試中」的話，授權 7 天就會失效。
+2. 在 Google 後台的「品牌」頁填首頁網址與隱私權政策網址（網站的 `/privacy`），再把 OAuth 的發布狀態改成「實際運作中」（In production）。停在「測試中」的話，授權 7 天就會失效。
 3. 擁有者登入後到 `/admin` 的「儲存空間」按「連接 Google 雲端硬碟」。
 
 沿用登入的用戶端與回呼網址（`/api/auth/callback`），不需要新的密鑰。權限只用 `drive.file`，網站只看得到自己建立的檔案。

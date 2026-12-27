@@ -33,6 +33,7 @@
     help: host(() => import('./routes/Help.svelte')),
     quickstart: host(() => import('./routes/QuickStart.svelte')),
     review: host(() => import('./routes/Review.svelte')),
+    privacy: () => import('./routes/Privacy.svelte'),
     demo: host(() => import('./routes/Demo.svelte')),
   };
 </script>
