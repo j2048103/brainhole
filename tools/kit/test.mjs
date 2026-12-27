@@ -362,7 +362,15 @@ try {
   // 換 Google 登入
   await click('其他設定');
   await click('改用 Google 帳號登入');
-  for (let i = 0; i < 3; i++) await click('做好了，下一頁');
+  for (let i = 0; i < 2; i++) await click('做好了，下一頁');
+  await h1('填網站網址，然後發布');
+  await p.getByText(`${SITE}/privacy`, { exact: true }).waitFor();
+  await shot('google-publish');
+  await home.goto(`${SITE}/privacy`);
+  await home.getByRole('heading', { name: '隱私權說明' }).waitFor();
+  check('給 Google 的隱私權網址打得開', true);
+  await shot('site-privacy', home);
+  for (let i = 0; i < 2; i++) await click('做好了，下一頁');
   const uris = [`${SITE}/api/auth/callback`];
   const json = (redirect_uris) => ({
     name: 'client_secret.json',
