@@ -354,7 +354,8 @@
   if ('serviceWorker' in navigator) {
     const had = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker
-      .register('sw.js')
+      .register('/sw.js') // 和腦洞共用同一個 Service Worker
+
       .then((reg) => {
         setInterval(() => reg.update(), 30 * 60 * 1000);
         document.addEventListener('visibilitychange', () => {

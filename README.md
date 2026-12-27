@@ -6,7 +6,7 @@
 
 <p align="center">
   大家的點子，一起開 —— 給研習講師用的即時互動教學工具<br>
-  <b>正式網站：<a href="https://irs.winnie.tw">irs.winnie.tw</a></b>　·　免登入體驗：<a href="https://irs.winnie.tw/demo">irs.winnie.tw/demo</a>　·　使用說明：<a href="https://irs.winnie.tw/help">irs.winnie.tw/help</a>
+  <b>正式網站：<a href="https://irs.winnie.tw">irs.winnie.tw</a></b>　·　免登入體驗：<a href="https://irs.winnie.tw/demo">irs.winnie.tw/demo</a>　·　使用說明：<a href="https://irs.winnie.tw/help">irs.winnie.tw/help</a>　·　動畫說明：<a href="https://irs.winnie.tw/motion">irs.winnie.tw/motion</a>
 </p>
 
 > 🎈 **免登入體驗**：開 [irs.winnie.tw/demo](https://irs.winnie.tw/demo) 按「開始體驗」，就能以示範講師身分操作一場準備好的研習，
