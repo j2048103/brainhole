@@ -5,4 +5,5 @@ export { default as mascot } from './art/logo.webp';
 export { default as waiting } from './art/waiting.webp';
 export const logoVideo: BrandArt['logoVideo'] = null;
 export const quickPdf: BrandArt['quickPdf'] = null;
+export const motionGuide: BrandArt['motionGuide'] = null;
 export const googleOnly = false;

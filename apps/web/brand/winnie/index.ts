@@ -12,4 +12,6 @@ export const quickPdf: BrandArt['quickPdf'] = {
   zh: '/help/quickstart-v2.pdf',
   en: '/help/quickstart-en-v1.pdf',
 };
+/** 靜態網頁，在 public/motion/ */
+export const motionGuide: BrandArt['motionGuide'] = '/motion/';
 export const googleOnly = true;

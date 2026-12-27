@@ -5,6 +5,7 @@
   import Card from '../lib/ui/Card.svelte';
   import { link } from '../lib/router.svelte';
   import { t } from '../lib/strings';
+  import { motionGuide } from '$brand';
   import {
     helpActivities,
     helpFaq,
@@ -99,12 +100,20 @@
   <div class="flex flex-col gap-3">
     <h1>{t.help.title}</h1>
     <p class="m-0 text-[length:var(--fs-body)]">{helpIntro}</p>
-    <a
-      href="/help/start"
-      use:link
-      class="quick flex items-center gap-3 self-start rounded-[var(--radius)] border-2 border-primary bg-primary-soft px-4 py-3 font-bold text-on-primary-soft no-underline"
-      >{t.quick.banner}<span aria-hidden="true">→</span></a
-    >
+    <div class="flex flex-wrap gap-3">
+      <a
+        href="/help/start"
+        use:link
+        class="quick flex items-center gap-3 rounded-[var(--radius)] border-2 border-primary bg-primary-soft px-4 py-3 font-bold text-on-primary-soft no-underline"
+        >{t.quick.banner}<span aria-hidden="true">→</span></a
+      >
+      <!-- 獨立的靜態網頁，不走前端路由；只有提供這一頁的外觀才顯示 -->
+      {#if motionGuide}<a
+          href={motionGuide}
+          class="flex items-center gap-3 rounded-[var(--radius)] border-2 border-border bg-surface px-4 py-3 font-bold text-text no-underline"
+          >{t.quick.motion}</a
+        >{/if}
+    </div>
   </div>
 
   <!-- 目錄固定在上方，捲到哪裡都能切換（手機可左右滑） -->

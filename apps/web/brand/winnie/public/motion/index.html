@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <title>腦洞動態使用說明</title>
+    <meta
+      name="claude:search"
+      content="腦洞 Brainhole 的動態使用說明網站，給講師看的 motion graphic 操作教學。按播放看兩分多鐘的動畫，從建立場次、投影、學員加入到收尾；下面有九種活動和八個研習工具的小動畫，點開看步驟。彩色色塊配米色紙張介面。Animated how-to guide, tutorial video for an audience response tool."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="兩分多鐘動畫，看懂怎麼用腦洞帶一場互動研習。" />
+    <meta name="theme-color" content="#f2b63f" />
+    <link rel="icon" href="favicon-v1.ico" sizes="32x32" />
+    <link rel="icon" type="image/png" href="icon-192-v1.png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="apple-touch-icon-v1.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="hero" id="hero">
+      <header class="top">
+        <a class="logo" href="#hero"
+          ><img src="img/mascot.webp" alt="" width="52" height="52" /><b>腦洞</b></a
+        >
+        <h1>動態使用說明</h1>
+        <nav>
+          <a href="#acts">九種活動</a>
+          <a href="#tools">研習工具</a>
+          <a class="go" href="https://irs.winnie.tw" target="_blank" rel="noopener">打開腦洞</a>
+        </nav>
+      </header>
+      <section class="player" id="player" aria-label="動畫播放器">
+        <div class="stage" id="stage">
+          <canvas id="film" role="img" aria-label="腦洞操作示範動畫"></canvas>
+          <button type="button" class="bigplay first" id="bigplay" aria-label="播放">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5l13 7.5-13 7.5z" /></svg>
+            <span>播放動畫</span>
+          </button>
+          <button type="button" class="sound-hint" id="soundHint">打開聲音</button>
+        </div>
+        <div class="bar" id="bar">
+          <div
+            class="track"
+            id="track"
+            role="slider"
+            tabindex="0"
+            aria-label="播放進度"
+            aria-valuemin="0"
+            aria-valuenow="0"
+          ></div>
+          <div class="ctl">
+            <button type="button" id="prev" aria-label="上一段">
+              <svg viewBox="0 0 24 24"><path d="M18 5v14L8 12zM5 5v14" /></svg>
+            </button>
+            <button type="button" id="play" class="main" aria-label="播放"></button>
+            <button type="button" id="next" aria-label="下一段">
+              <svg viewBox="0 0 24 24"><path d="M6 5v14l10-7zM19 5v14" /></svg>
+            </button>
+            <span class="now" id="now"></span>
+            <span class="time" id="time"></span>
+            <button type="button" id="sound" aria-label="聲音"></button>
+            <button type="button" id="gear" aria-label="設定">
+              <svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5" /></svg>
+            </button>
+            <button type="button" id="full" aria-label="全螢幕">
+              <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+      <ol class="chapters" id="chapters" aria-label="段落"></ol>
+    </div>
+
+    <main>
+      <section id="acts">
+        <h2>九種活動</h2>
+        <p>點一張，看怎麼開。</p>
+        <div class="grid" id="actGrid"></div>
+      </section>
+      <section id="tools">
+        <h2>研習工具</h2>
+        <p>不管現在進行哪個活動，都能隨時打開。</p>
+        <div class="grid four" id="toolGrid"></div>
+      </section>
+      <section class="try">
+        <img src="img/waiting.webp" alt="" width="260" height="293" loading="lazy" />
+        <div>
+          <h2>自己按一次最快</h2>
+          <p>「體驗入口」不用登入。電腦當講師，再拿手機掃 QR code 當學員。</p>
+          <p class="links">
+            <a class="b pri" href="https://irs.winnie.tw/demo" target="_blank" rel="noopener">打開體驗入口</a>
+            <a class="b" href="https://irs.winnie.tw/help" target="_blank" rel="noopener">看圖文說明</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wl-foot">
+      <span class="wl-brand" tabindex="0"
+        ><span class="wl-bear" aria-hidden="true">🐻</span>Winnie EdTech Lab</span
+      >
+      <p class="wl-copy">
+        <span>© 2026 Developed by Winnie Lab</span><span class="wl-sep">｜</span
+        ><span>專業讓你稱職 熱情使你傑出&nbsp;🚀</span>
+      </p>
+    </footer>
+
+    <dialog id="dlg" aria-labelledby="dlgT">
+      <div class="in">
+        <button type="button" class="close" id="dlgX" aria-label="關閉">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h3 id="dlgT"></h3>
+        <canvas id="dlgC" role="img"></canvas>
+        <ol id="dlgS"></ol>
+        <div class="pn">
+          <button type="button" class="b" id="dlgP">上一個</button>
+          <button type="button" class="b" id="dlgN">下一個</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="set" aria-labelledby="setT">
+      <div class="in">
+        <button type="button" class="close" id="setX" aria-label="關閉">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h3 id="setT">設定</h3>
+        <fieldset id="fx">
+          <legend>動態效果</legend>
+          <label><input type="radio" name="fx" value="full" checked />完整</label>
+          <label><input type="radio" name="fx" value="less" />減少</label>
+        </fieldset>
+        <fieldset id="sp">
+          <legend>播放速度</legend>
+          <label><input type="radio" name="sp" value="0.75" />慢一點</label>
+          <label><input type="radio" name="sp" value="1" checked />正常</label>
+          <label><input type="radio" name="sp" value="1.5" />快一點</label>
+        </fieldset>
+      </div>
+    </dialog>
+
+    <div class="update" id="update" hidden>
+      有新版本了！<button type="button" id="reload">重新整理</button>
+    </div>
+
+    <script src="draw.js"></script>
+    <script src="parts.js"></script>
+    <script src="film.js"></script>
+    <script src="sound.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
