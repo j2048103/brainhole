@@ -162,6 +162,8 @@ export const en = {
     privacy: 'Privacy',
     trial: 'Try it now',
     trialHint: 'Teacher? Try it without signing in',
+    compare: 'Not sure which tool?',
+    compareHint: 'For teachers (in Chinese)',
   },
   room: {
     youAre: 'You are',

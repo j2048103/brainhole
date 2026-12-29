@@ -10,6 +10,7 @@
   import { normalizeJoinCode, isJoinCode } from '@irs/shared';
   import { t } from '../lib/strings';
   import { authConfig } from '../lib/api';
+  import { site } from '../lib/site';
 
   let code = $state('');
   /** 體驗入口（擁有者在管理頁開關） */
@@ -84,15 +85,31 @@
       >{t.joinPage.privacy}</a
     >
   </nav>
+  {#if site.compare}
+    <a
+      href={site.compare}
+      target="_blank"
+      rel="noopener"
+      class="compare mx-auto flex min-h-[var(--tap)] items-center gap-3 rounded-[var(--radius)] border-2 border-border bg-surface px-5 py-2 text-text no-underline"
+    >
+      <span class="flex flex-col">
+        <span class="text-[length:var(--fs-button)] font-bold">{t.joinPage.compare}</span>
+        <span class="text-[length:var(--fs-small)] text-muted">{t.joinPage.compareHint}</span>
+      </span>
+      <span aria-hidden="true" class="text-[length:var(--fs-h2)] text-primary-ink">→</span>
+    </a>
+  {/if}
 </main>
 
 <style>
-  .trial {
+  .trial,
+  .compare {
     transition:
       transform 0.15s,
       background 0.15s;
   }
-  .trial:hover {
+  .trial:hover,
+  .compare:hover {
     background: var(--c-surface-2);
     transform: translateY(-1px);
   }

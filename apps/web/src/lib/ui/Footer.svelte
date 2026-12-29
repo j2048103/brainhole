@@ -16,7 +16,12 @@
       {:else}
         <span class="lab" tabindex="-1">{t.footerLab}</span>
       {/if}
-      {#if t.footerCopy}<span class="copy">{t.footerCopy}</span>{/if}
+      {#if t.footerCopy}
+        <!-- 放不下時只在「｜」後面換行，不拆開詞語 -->
+        <span class="copy"
+          >{#each t.footerCopy.split(/(?<=｜)/) as part, i (i)}<span class="part">{part}</span>{/each}</span
+        >
+      {/if}
     {/if}
     {#if site.credit && !compact}
       <a class="credit" href={SOURCE_URL} target="_blank" rel="noopener">{t.footerCredit}</a>
@@ -64,6 +69,9 @@
   }
   .copy {
     line-height: 1.5;
+  }
+  .part {
+    display: inline-block;
   }
   .compact {
     padding: 6px 16px;

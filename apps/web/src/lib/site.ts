@@ -14,6 +14,8 @@ export interface Site {
   footer: { emoji: string; badge: string; link: string; copy: string } | null;
   /** 頁尾最下面的「使用開源專案腦洞製作」小字 */
   credit: boolean;
+  /** 首頁「不知道選哪個？」按鈕要打開的比較網站；空字串 = 不顯示（分享版沒有） */
+  compare: string;
 }
 
 const FALLBACK: Site = {
@@ -24,6 +26,7 @@ const FALLBACK: Site = {
   logo: '',
   footer: null,
   credit: false,
+  compare: '',
 };
 
 function read(): Site {
