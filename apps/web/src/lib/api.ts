@@ -167,6 +167,14 @@ export function loadToken(role: 'participant' | 'stage', key: string): Stored | 
     return null;
   }
 }
+/** 這台裝置用場次碼加入過 */
+export function joinedBefore(): boolean {
+  try {
+    return Object.keys(localStorage).some((x) => x.startsWith(k('participant', '')));
+  } catch {
+    return false;
+  }
+}
 export function dropToken(role: 'participant' | 'stage', key: string) {
   try {
     localStorage.removeItem(k(role, key));

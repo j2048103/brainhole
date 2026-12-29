@@ -6,3 +6,7 @@ onlyBuiltDependencies:
   - esbuild
   - workerd
   - sharp
+
+# 只影響開發工具（wrangler 的相依套件）：舊版 ws 有已知漏洞
+overrides:
+  ws: '>=8.23.0'

@@ -9,14 +9,19 @@
   import { link, router } from '../lib/router.svelte';
   import { normalizeJoinCode, isJoinCode } from '@irs/shared';
   import { t } from '../lib/strings';
-  import { authConfig } from '../lib/api';
+  import { authConfig, joinedBefore } from '../lib/api';
   import { site } from '../lib/site';
 
   let code = $state('');
   /** 體驗入口（擁有者在管理頁開關） */
   let trial = $state(false);
+  /** 比較按鈕是給老師看的：講師登入後一定看得到；用場次碼加入過的裝置（學員）看不到 */
+  let compare = $state(false);
   authConfig().then(
-    (c) => (trial = !!c.trial),
+    (c) => {
+      trial = !!c.trial;
+      compare = !!c.signedIn || !joinedBefore();
+    },
     () => {},
   );
   let codeErr = $state('');
@@ -85,7 +90,7 @@
       >{t.joinPage.privacy}</a
     >
   </nav>
-  {#if site.compare}
+  {#if site.compare && compare}
     <a
       href={site.compare}
       target="_blank"
