@@ -1,6 +1,6 @@
 // Service Worker。每次部署請把 CACHE_NAME 版本號 +1；換圖示用新檔名（brand/<品牌>/site.json 的 icon）。
 // 分享版由安裝精靈在每次上架時填入不同的 VERSION。
-const CACHE_NAME = 'brainhole-v59{{VERSION}}';
+const CACHE_NAME = 'brainhole-v60{{VERSION}}';
 const PRECACHE = [
   '/',
   '/manifest.webmanifest',

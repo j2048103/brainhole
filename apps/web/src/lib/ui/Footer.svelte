@@ -6,6 +6,8 @@
   import { site, SOURCE_URL } from '../site';
   import { t } from '../strings';
   let { compact = false }: { compact?: boolean } = $props();
+  /** 在「｜」後面切開。不用 lookbehind 正規式：iOS 16.4 以前不支援，整頁會空白 */
+  const parts = $derived(t.footerCopy.split('｜').map((s, i, a) => (i < a.length - 1 ? s + '｜' : s)));
 </script>
 
 {#if site.footer || (site.credit && !compact)}
@@ -19,7 +21,7 @@
       {#if t.footerCopy}
         <!-- 放不下時只在「｜」後面換行，不拆開詞語 -->
         <span class="copy"
-          >{#each t.footerCopy.split(/(?<=｜)/) as part, i (i)}<span class="part">{part}</span>{/each}</span
+          >{#each parts as part, i (i)}<span class="part">{part}</span>{/each}</span
         >
       {/if}
     {/if}
