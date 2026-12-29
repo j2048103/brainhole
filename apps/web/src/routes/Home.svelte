@@ -92,7 +92,7 @@
       rel="noopener"
       class="compare mx-auto flex min-h-[var(--tap)] items-center gap-3 rounded-[var(--radius)] border-2 border-border bg-surface px-5 py-2 text-text no-underline"
     >
-      <span class="flex flex-col">
+      <span class="flex flex-wrap items-baseline gap-x-3">
         <span class="text-[length:var(--fs-button)] font-bold">{t.joinPage.compare}</span>
         <span class="text-[length:var(--fs-small)] text-muted">{t.joinPage.compareHint}</span>
       </span>

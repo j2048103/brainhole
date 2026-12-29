@@ -112,7 +112,7 @@ const base = {
     trial: '體驗入口',
     trialHint: '老師想先試試？不用登入',
     compare: '不知道選哪個？',
-    compareHint: '老師看這裡，三個課堂工具比一比',
+    compareHint: '老師看這裡',
   },
   room: {
     youAre: '你是',
